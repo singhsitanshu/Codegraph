@@ -111,6 +111,79 @@ def test_ignored(source):
     assert extract(source) == []
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        'import { T } from "x"; const a = (b: T): T => b;',
+        'import T from "x"; let a: Promise<T[]>;',
+        'import { B as T } from "x"; class A extends C<T> implements T {}',
+        'import * as ns from "x"; let a: ns.T; let b: ns.x.T; let c: typeof ns.y;',
+        'import { T } from "x"; interface A extends T { a: T; T: string }',
+        'import { T } from "x"; type A = { [K in T]: `${T}` } | keyof typeof T;',
+        'import { T } from "x"; const a = b as T; const c = d satisfies T;',
+        'import { T } from "x"; f<T>(); // T\nconst a = { T: "T" }; a.T();',
+        'import { T, U } from "x"; type A = T | U;',
+        'import { T, type U } from "x"; type A = T;',
+        'import { T } from "x"; export type A = T;',
+        'import { T } from "x"; class A { constructor(private a: T) {} }',
+        'import { T } from "x"; @D() class A implements T { a = f<T>(); }',
+        'import { T } from "x"; @D class A {} class B { a: T; }',
+    ],
+)
+def test_imports_used_only_as_types_are_erased(source):
+    assert extract(source) == [("x", "type_only")]
+    assert extract(source, ".js")[0] == ("x", "runtime")
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'import { T } from "x";',
+        'import {} from "x"; let a: T;',
+        'import T = require("x"); let a: T;',
+        'import { T } from "x"; let a: T = new T();',
+        'import { T } from "x"; let a: T; const b = { T };',
+        'import { T } from "x"; let a: T; export { T };',
+        'import { T } from "x"; let a: T; export default T;',
+        'import { T } from "x"; class A extends T { a: T; }',
+        'import { T } from "x"; class A extends T<string> {}',
+        'import { T } from "x"; let a: T; @T() class B {}',
+        'import { T } from "x"; let a: T; const b = typeof T;',
+        'import { T } from "x"; let a: T; import B = T.C;',
+        'import { T } from "x"; let a: T; enum E { A = T }',
+        'import { T } from "x"; let a: T; a instanceof T;',
+        'import { T } from "x"; let a: T; `${T}`;',
+        'import { T } from "x"; let a: T; class B { [T]: string }',
+        'import { T, U } from "x"; let a: T = U;',
+        'import { T, U } from "x"; let a: T;',
+        'import T, * as ns from "x"; let a: ns.T;',
+        'import { T } from "x"; let a: ns.T; type B = { T: string };',
+        'import { T } from "x"; function f<T>(a: T) {}',
+        'import { T } from "x"; let a: T; const = ;',
+        'import { T } from "x"; @D() class A { constructor(a: T) {} }',
+        'import { T } from "x"; @D() export class A { a: Promise<T>; }',
+        'import { T } from "x"; export @D class A { f(): T {} }',
+        'import { T } from "x"; class A { @D() a: T; }',
+        'import { T } from "x"; class A { constructor(@D() a: T) {} }',
+        'import * as ns from "x"; @D() class A { a: ns.T; }',
+    ],
+)
+def test_imports_that_may_have_a_value_use_stay_runtime(source):
+    assert extract(source) == [("x", "runtime")]
+
+
+def test_jsx_counts_as_a_value_use():
+    def kinds(source):
+        return [kind for _, kind in extract(source, ".tsx")]
+
+    assert kinds('import { T } from "x"; let a: T; <T />;') == ["runtime"]
+    assert kinds('import * as T from "x"; let a: T.B; <T.C></T.C>;') == ["runtime"]
+    assert kinds('import { T } from "x"; let a: T; <b c={d}>T</b>;') == ["type_only"]
+    # Compiled JSX calls React without the source saying so.
+    assert kinds('import React from "x"; let a: React.FC; <b />;') == ["runtime"]
+    assert kinds('/** @jsx T */ import T from "x"; let a: T; <b />;') == ["runtime"]
+
+
 def test_order_line_and_statement():
     source = b'import {\n  a,\n  b,\n} from "x";\n\nconst c = require("y");\n'
     first, second = ADAPTER.extract(".js", source).imports

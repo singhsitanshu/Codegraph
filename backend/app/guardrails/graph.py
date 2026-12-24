@@ -29,7 +29,7 @@ from app.guardrails.model import (
 from app.guardrails.snapshot import GitRepository, TreeEntry
 
 # Bump when extraction or resolution changes, so stale on-disk facts are ignored.
-ENGINE_VERSION = 1
+ENGINE_VERSION = 2
 MAX_SOURCE_BYTES = 1_500_000
 _KEPT_STATES = 4
 

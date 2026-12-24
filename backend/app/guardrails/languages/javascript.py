@@ -38,12 +38,14 @@ _IMPORTS_QUERY = """
 (export_statement source: (string)) @static
 (call_expression function: (import)) @dynamic
 (call_expression function: (identifier) @name (#eq? @name "require")) @require
+(decorator) @decorator
 """
 # `import type from "x"` imports a default binding that is called `type`.
 _TYPE_STATEMENT = re.compile(
     r"""^(?:import|export)\s+type(?:of)?\b(?!\s*(?:,|=|from\s*["']))"""
 )
 _TYPE_SPECIFIER = re.compile(r"^type(?:of)?\s+(?!as\b)")
+_TYPESCRIPT = {".ts", ".tsx", ".mts", ".cts"}
 _PROMISE_METHODS = {b"then", b"catch", b"finally"}
 _TYPE_CONTEXTS = {
     "type_annotation",
@@ -168,28 +170,177 @@ def _is_generated(root: Node) -> bool:
     return False
 
 
+# Names that are not references: keys, labels, text.
+_INERT_NODES = {
+    "property_identifier",
+    "private_property_identifier",
+    "statement_identifier",
+    "comment",
+    "string_fragment",
+    "jsx_text",
+    "regex_pattern",
+}
+_CLASSES = {"class", "class_declaration", "abstract_class_declaration"}
+_TYPE_DECLARATIONS = _CLASSES | {
+    "interface_declaration",
+    "type_alias_declaration",
+    "type_parameter",
+    "mapped_type_clause",
+}
+_QUALIFIED_NAMES = {
+    "member_expression",
+    "nested_identifier",
+    "instantiation_expression",
+}
+# Compiled JSX may call these although the source never mentions them.
+_JSX_FACTORIES = {b"React", b"Fragment", b"h", b"jsx", b"createElement"}
+_WORD = re.compile(rb"[A-Za-z_$\x80-\xff][\w$\x80-\xff]*")
+_JSX_PRAGMA = re.compile(rb"@jsx(?:Frag)?\s+([\w$]+)")
+
+
+def _bound_names(statement: Node) -> list[bytes]:
+    """Local names of an import, without inline ``type`` specifiers."""
+    names: list[Node | None] = []
+    for clause in statement.named_children:
+        if clause.type != "import_clause":
+            continue
+        for part in clause.named_children:
+            if part.type == "identifier":
+                names.append(part)
+            elif part.type == "namespace_import":
+                names += part.named_children
+            elif part.type == "named_imports":
+                names += [
+                    item.child_by_field_name("alias")
+                    or item.child_by_field_name("name")
+                    for item in part.named_children
+                    if item.type == "import_specifier"
+                    and not _TYPE_SPECIFIER.match(_text(item))
+                ]
+    return [node.text for node in names if node is not None and node.text]
+
+
+def _is_type_reference(node: Node) -> bool:
+    parent = node.parent
+    if parent is None:
+        return False
+    if node.type == "type_identifier":
+        if parent.type in {"infer_type", "extends_clause"}:
+            return False
+        declared = parent.type in _TYPE_DECLARATIONS
+        return not declared or parent.child_by_field_name("name") != node
+    if node.type != "identifier":
+        return False
+    # Left are `typeof x.y` and the namespace of `x.y.T`. Anything else, such as a
+    # parameter name inside a function type, counts as a value to stay safe.
+    while parent is not None and parent.type in _QUALIFIED_NAMES:
+        parent = parent.parent
+    if parent is None:
+        return False
+    return parent.type in {"type_query", "nested_type_identifier"}
+
+
+def _decorated_classes(decorators: list[Node]) -> set[int]:
+    """Ids of classes with a decorator on them, a member or a parameter."""
+    classes: set[int] = set()
+    for decorator in decorators:
+        node = decorator.parent
+        while node is not None and node.type not in _CLASSES | {"export_statement"}:
+            node = node.parent
+        if node is not None and node.type == "export_statement":
+            node = node.child_by_field_name("declaration")
+        if node is not None:
+            classes.add(node.id)
+    return classes
+
+
+def _is_reflected(node: Node, decorated: set[int]) -> bool:
+    """Whether ``emitDecoratorMetadata`` could keep this type at run time."""
+    annotated = False
+    parent = node.parent
+    while parent is not None:
+        annotated = annotated or parent.type == "type_annotation"
+        if annotated and parent.id in decorated:
+            return True
+        parent = parent.parent
+    return False
+
+
+def _type_only_names(
+    root: Node, source: bytes, statements: list[Node], decorators: list[Node]
+) -> set[bytes]:
+    """Imported names that are used, and only where the compiler erases them."""
+    names = {name for statement in statements for name in _bound_names(statement)}
+    if b"/>" in source or b"</" in source:
+        names -= _JSX_FACTORIES
+        names.difference_update(_JSX_PRAGMA.findall(source))
+    if not names:
+        return set()
+    code = bytearray(source)
+    for statement in statements:
+        start, end = statement.start_byte, statement.end_byte
+        code[start:end] = b" " * (end - start)
+    decorated = _decorated_classes(decorators)
+    types: set[bytes] = set()
+    values: set[bytes] = set()
+    # Searching the text first avoids a Python object for every identifier.
+    for match in _WORD.finditer(code):
+        name = match[0]
+        if name not in names or name in values:
+            continue
+        node = root.descendant_for_byte_range(*match.span())
+        if node is None or node.type in _INERT_NODES:
+            continue
+        parent = node.parent
+        if node.type == "type_identifier" and parent is not None:
+            if parent.type == "nested_type_identifier":  # the T of `ns.T`
+                continue
+        erased = (
+            (node.start_byte, node.end_byte) == match.span()
+            and _is_type_reference(node)
+            and not (decorated and _is_reflected(node, decorated))
+        )
+        (types if erased else values).add(name)
+    return types - values
+
+
 def _extract(extension: str, source: bytes) -> FileFacts:
     root, query = _parse(extension, source)
-    found: list[tuple[int, RawImport]] = []
-    for capture, nodes in QueryCursor(query).captures(root).items():
-        if capture == "name":
-            continue
-        for node in nodes:
-            if capture == "static":
-                specifier, kind = _static_specifier(node), _static_kind(node)
-            else:
-                specifier = _call_specifier(node)
-                dynamic = capture == "dynamic"
-                kind = _dynamic_kind(node) if dynamic else ImportKind.RUNTIME
-            if specifier:
-                statement = " ".join(_text(node).split())
-                line = node.start_point[0] + 1
-                raw = RawImport(specifier, line, statement, kind=kind)
-                found.append((node.start_byte, raw))
-    found.sort(key=lambda item: item[0])
-    return FileFacts(
-        imports=tuple(raw for _, raw in found), generated=_is_generated(root)
-    )
+    captures = QueryCursor(query).captures(root)
+    found: list[tuple[Node, str, ImportKind]] = []
+    for node in captures.get("static", []):
+        if specifier := _static_specifier(node):
+            found.append((node, specifier, _static_kind(node)))
+    for node in captures.get("dynamic", []):
+        if specifier := _call_specifier(node):
+            found.append((node, specifier, _dynamic_kind(node)))
+    for node in captures.get("require", []):
+        if specifier := _call_specifier(node):
+            found.append((node, specifier, ImportKind.RUNTIME))
+    found.sort(key=lambda item: item[0].start_byte)
+
+    erased: set[bytes] = set()
+    # A syntax error may hide a value use, so such files keep what is written.
+    if extension in _TYPESCRIPT and not root.has_error:
+        statements = [
+            node
+            for node, _, kind in found
+            if node.type == "import_statement" and kind is ImportKind.RUNTIME
+        ]
+        if statements:
+            decorators = captures.get("decorator", [])
+            erased = _type_only_names(root, source, statements, decorators)
+
+    imports: list[RawImport] = []
+    for node, specifier, kind in found:
+        if erased and node.type == "import_statement" and kind is ImportKind.RUNTIME:
+            names = _bound_names(node)
+            if names and erased.issuperset(names):
+                kind = ImportKind.TYPE_ONLY
+        statement = " ".join(_text(node).split())
+        line = node.start_point[0] + 1
+        imports.append(RawImport(specifier, line, statement, kind=kind))
+    return FileFacts(imports=tuple(imports), generated=_is_generated(root))
 
 
 # --- Paths and configuration files ------------------------------------------
