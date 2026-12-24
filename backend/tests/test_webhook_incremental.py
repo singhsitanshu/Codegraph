@@ -13,7 +13,7 @@ from app.config import settings
 from app.main import app
 from app.repositories.names import GitHubRepository
 from app.webhooks.github_events import PushChangeSet, parse_push_change_set
-from app.webhooks.pipeline import process_push_change_set
+from app.webhooks.pipeline import MAX_CONCURRENT_FILE_FETCHES, process_push_change_set
 
 
 REPOSITORY = GitHubRepository(owner="owner", name="repository")
@@ -150,14 +150,37 @@ def test_fetch_failure_does_not_update_graph():
     save = AsyncMock()
     with (
         patch("app.webhooks.pipeline.fetch_raw_file_content", new=AsyncMock(side_effect=RuntimeError("fetch failed"))),
-        patch("app.webhooks.pipeline.ingest_identified_files", new=save),
+        patch("app.webhooks.pipeline.apply_repository_changes", new=save),
     ):
         asyncio.run(process_push_change_set(change_set(updated=["src/a.py"])))
     save.assert_not_awaited()
 
 
+def test_large_push_bounds_concurrent_fetches_and_keeps_file_order():
+    active = peak = 0
+
+    async def fetch(_owner, _repo, _file_path, _commit_sha):
+        nonlocal active, peak
+        active += 1
+        peak = max(active, peak)
+        await asyncio.sleep(0)
+        active -= 1
+        return "x = 1\n"
+
+    paths = [f"src/{index:03}.py" for index in range(5 * MAX_CONCURRENT_FILE_FETCHES)]
+    save = AsyncMock()
+    with (
+        patch("app.webhooks.pipeline.fetch_raw_file_content", new=fetch),
+        patch("app.webhooks.pipeline.apply_repository_changes", new=save),
+    ):
+        asyncio.run(process_push_change_set(change_set(updated=paths)))
+
+    assert peak == MAX_CONCURRENT_FILE_FETCHES
+    assert [file.file_path for file in save.await_args.args[0]] == paths
+
+
 def test_removed_file_is_passed_to_incremental_writer():
     save = AsyncMock()
-    with patch("app.webhooks.pipeline.ingest_identified_files", new=save):
+    with patch("app.webhooks.pipeline.apply_repository_changes", new=save):
         asyncio.run(process_push_change_set(change_set(deleted=["src/old.py"])))
     save.assert_awaited_once_with([], repo_name="owner/repository", deleted_file_paths=["src/old.py"])

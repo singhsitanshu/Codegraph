@@ -2,7 +2,7 @@ import asyncio
 import logging
 
 from app.ingestion.github_download import fetch_raw_file_content
-from app.ingestion.graph_ingestion import ingest_identified_files
+from app.ingestion.graph_ingestion import apply_repository_changes
 from app.parsing.parse_results import IdentifiedFile
 from app.parsing.parser import CodeParser
 from app.parsing.source_identity import identify_parsed_source
@@ -10,6 +10,7 @@ from app.webhooks.github_events import PushChangeSet
 
 
 logger = logging.getLogger(__name__)
+MAX_CONCURRENT_FILE_FETCHES = 8
 
 
 async def process_push_change_set(change_set: PushChangeSet) -> None:
@@ -26,14 +27,16 @@ async def process_push_change_set(change_set: PushChangeSet) -> None:
 
     try:
         code_parser = CodeParser()
+        fetch_slots = asyncio.Semaphore(MAX_CONCURRENT_FILE_FETCHES)
 
         async def fetch_and_parse(file_path: str) -> IdentifiedFile:
-            source_code = await fetch_raw_file_content(
-                repository.owner,
-                repository.name,
-                file_path,
-                change_set.commit_sha,
-            )
+            async with fetch_slots:
+                source_code = await fetch_raw_file_content(
+                    repository.owner,
+                    repository.name,
+                    file_path,
+                    change_set.commit_sha,
+                )
             parsed_source = await code_parser.parse_file(
                 file_path, source_code.encode("utf-8")
             )
@@ -43,30 +46,27 @@ async def process_push_change_set(change_set: PushChangeSet) -> None:
                 file_path=file_path,
             )
 
-        parsed_results = await asyncio.gather(
-            *(fetch_and_parse(file_path) for file_path in modified_files)
-        )
-        parsed_relationships = list(parsed_results)
+        # One failed file abandons the push, so its remaining fetches are cancelled.
+        async with asyncio.TaskGroup() as parsing:
+            tasks = [
+                parsing.create_task(fetch_and_parse(file_path))
+                for file_path in modified_files
+            ]
+        parsed_files = [task.result() for task in tasks]
         logger.info(
             "Tree-sitter stage complete: parsed %d of %d changed file(s)",
-            len(parsed_relationships),
+            len(parsed_files),
             len(modified_files),
         )
 
-        await ingest_identified_files(
-            parsed_relationships,
+        await apply_repository_changes(
+            parsed_files,
             repo_name=repository.full_name,
             deleted_file_paths=change_set.deleted_paths,
         )
         logger.info(
             "Neo4j stage complete: persisted %d parsed file(s)",
-            len(parsed_relationships),
-        )
-
-        await asyncio.sleep(0)
-        logger.info(
-            "LangGraph/Claude stage placeholder: analyze blast radius for files=%s",
-            modified_files,
+            len(parsed_files),
         )
     except Exception:
         # BackgroundTasks execute after the response, so errors must be captured

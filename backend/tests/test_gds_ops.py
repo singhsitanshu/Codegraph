@@ -52,7 +52,8 @@ def test_run_leiden_clustering_projects_writes_and_drops_graph() -> None:
         result = asyncio.run(run_leiden_clustering("owner/repository"))
 
     assert result == {"communityCount": 3, "modularity": 0.42}
-    graph_name = "codebase_graph_owner/repository"
+    graph_name = session.run.await_args_list[1].kwargs["graph_name"]
+    assert graph_name.startswith("codebase_graph_owner/repository_")
     assert session.run.await_args_list == [
         call(
             COUNT_REPOSITORY_FUNCTIONS_QUERY,
@@ -109,6 +110,7 @@ def test_run_leiden_clustering_drops_graph_when_projection_consume_fails() -> No
     ):
         asyncio.run(run_leiden_clustering("owner/repository"))
 
+    graph_name = session.run.await_args_list[1].kwargs["graph_name"]
     assert session.run.await_args_list == [
         call(
             COUNT_REPOSITORY_FUNCTIONS_QUERY,
@@ -116,15 +118,56 @@ def test_run_leiden_clustering_drops_graph_when_projection_consume_fails() -> No
         ),
         call(
             PROJECT_CODEBASE_GRAPH_QUERY,
-            graph_name="codebase_graph_owner/repository",
+            graph_name=graph_name,
             repo_name="owner/repository",
         ),
         call(
             DROP_CODEBASE_GRAPH_QUERY,
-            graph_name="codebase_graph_owner/repository",
+            graph_name=graph_name,
         ),
     ]
     dropped.consume.assert_awaited_once_with()
+
+
+def test_repeatedly_cancelled_clustering_still_drops_its_projection() -> None:
+    """A streaming server cancels the task again while it is cleaning up."""
+
+    dropped = asyncio.Event()
+
+    async def block_in_leiden() -> None:
+        await asyncio.Event().wait()
+
+    async def drop() -> None:
+        await asyncio.sleep(0.01)
+        dropped.set()
+
+    leiden = MagicMock()
+    leiden.data = AsyncMock(side_effect=block_in_leiden)
+    drop_result = MagicMock()
+    drop_result.consume = AsyncMock(side_effect=drop)
+    driver, _ = _mock_driver(
+        [
+            _data_result([{"node_count": 12}]),
+            _consumable_result(),
+            leiden,
+            drop_result,
+        ]
+    )
+
+    async def scenario() -> None:
+        clustering = asyncio.create_task(run_leiden_clustering("owner/repository"))
+        await asyncio.sleep(0)
+        for _ in range(2):
+            clustering.cancel()
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+        with pytest.raises(asyncio.CancelledError):
+            await clustering
+        async with asyncio.timeout(1):
+            await dropped.wait()
+
+    with patch("app.communities.clustering.get_neo4j_driver", return_value=driver):
+        asyncio.run(scenario())
 
 
 def test_run_leiden_clustering_skips_empty_repository(caplog) -> None:

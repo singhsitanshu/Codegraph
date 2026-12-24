@@ -1,107 +1,67 @@
-"""Ingest the local Requests source tree into the Neo4j code graph."""
+"""Rebuild one repository's code graph from a local checkout.
 
-from __future__ import annotations
+Usage: python ingest_local_repo.py <path> <owner/repository>
+"""
 
+import argparse
 import asyncio
-import os
 import sys
 from pathlib import Path
-from typing import Any
 
-from app.database.driver import close_neo4j_driver, get_neo4j_driver
-from app.ingestion.graph_ingestion import ingest_identified_files
+from app.database.driver import close_neo4j_driver
+from app.ingestion.graph_ingestion import rebuild_repository_graph
+from app.ingestion.repository_ingestion import identify_repository_files
+from app.ingestion.source_discovery import discover_repository_source_files
 from app.parsing.batch_parsing import parse_changed_files
-from app.parsing.source_identity import identify_parsed_source
+from app.repositories.names import normalize_repository_name
 
 
-TARGET_REPO_PATH = "/Users/sitanshusingh/Downloads/requests"
-TARGET_REPO_NAME = "psf/requests"
-IGNORED_DIRECTORIES = frozenset(
-    {".git", "__pycache__", "venv", ".venv", "build", "tests", "docs"}
-)
-NODE_COUNT_QUERY = "MATCH (n) RETURN labels(n) AS type, count(n) AS count"
+async def ingest_local_repository(path: Path, repo_name: str) -> int:
+    """Replace ``repo_name``'s graph with the sources in ``path``; return the file count."""
 
+    if not path.is_dir():
+        raise NotADirectoryError(f"Repository directory does not exist: {path}")
+    source_files = discover_repository_source_files(path)
+    if not source_files:
+        raise RuntimeError(f"No supported source files found in {path}")
 
-def discover_python_files(repo_path: str) -> list[str]:
-    """Return sorted Python files beneath ``repo_path``, excluding non-core trees."""
-    files_to_parse: list[str] = []
+    batch = await parse_changed_files(source_files)
+    if len(batch.files) != len(source_files):
+        raise RuntimeError("A supported source file could not be parsed")
 
-    for root, directory_names, file_names in os.walk(repo_path):
-        directory_names[:] = sorted(
-            name for name in directory_names if name not in IGNORED_DIRECTORIES
-        )
-        for file_name in sorted(file_names):
-            if file_name.endswith(".py"):
-                files_to_parse.append(os.path.join(root, file_name))
-
-    files_to_parse.sort()
-    return files_to_parse
-
-
-async def verify_ingestion() -> list[dict[str, Any]]:
-    """Query Neo4j node counts by label and return JSON-like records."""
-    async with get_neo4j_driver().session() as session:
-        result = await session.run(NODE_COUNT_QUERY)
-        return await result.data()
-
-
-async def ingest_repository() -> None:
-    """Discover, parse, persist, and verify the configured local repository."""
-    if not os.path.isdir(TARGET_REPO_PATH):
-        raise FileNotFoundError(
-            f"Target repository does not exist: {TARGET_REPO_PATH}"
-        )
-
-    files_to_parse = discover_python_files(TARGET_REPO_PATH)
-    print(f"Discovered {len(files_to_parse)} Python files in {TARGET_REPO_PATH}")
-    if not files_to_parse:
-        raise RuntimeError("No Python files were discovered; ingestion aborted")
-
-    parsed_batch = await parse_changed_files(files_to_parse)
-    if len(parsed_batch.files) != len(files_to_parse):
-        raise RuntimeError(
-            "Full ingestion aborted because a discovered source file could not be parsed"
-        )
-    repository_root = Path(TARGET_REPO_PATH).resolve()
-    identified_files = [
-        identify_parsed_source(
-            parsed_source,
-            repository=TARGET_REPO_NAME,
-            file_path=Path(parsed_source.file_path)
-            .resolve()
-            .relative_to(repository_root)
-            .as_posix(),
-        )
-        for parsed_source in parsed_batch.files
-    ]
-    print(f"Successfully parsed {len(identified_files)} Python files")
-    if not identified_files:
-        raise RuntimeError("Tree-sitter produced no parsed data; ingestion aborted")
-
-    await ingest_identified_files(
-        identified_files,
-        repo_name=TARGET_REPO_NAME,
-        replace_existing=True,
-        total_repo_tokens=parsed_batch.source_tokens,
+    await rebuild_repository_graph(
+        identify_repository_files(batch.files, path, repo_name),
+        repo_name=repo_name,
+        total_repo_tokens=batch.source_tokens,
     )
-    print(f"Persisted AST data for {len(identified_files)} files")
-
-    counts = await verify_ingestion()
-    print("Neo4j node counts:")
-    for record in counts:
-        print(f"  {record['type']}: {record['count']}")
+    return len(source_files)
 
 
-async def main() -> int:
-    """Run ingestion and return a shell-compatible status code."""
+def _repository_name(value: str) -> str:
+    """Report an invalid name as a usage error with its reason."""
+
     try:
-        await ingest_repository()
+        return normalize_repository_name(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must use the 'owner/repository' format") from exc
+
+
+async def main(argv: list[str] | None = None) -> int:
+    """Run ingestion and return a shell-compatible status code."""
+
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("path", type=Path, help="local repository checkout")
+    parser.add_argument("repository", type=_repository_name, help="owner/repository graph name")
+    arguments = parser.parse_args(argv)
+
+    try:
+        file_count = await ingest_local_repository(arguments.path, arguments.repository)
     except Exception as exc:
         print(f"Ingestion failed: {exc}", file=sys.stderr)
         return 1
     finally:
         await close_neo4j_driver()
-
+    print(f"Ingested {file_count} files into {arguments.repository}")
     return 0
 
 

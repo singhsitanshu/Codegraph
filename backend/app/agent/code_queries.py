@@ -61,9 +61,9 @@ MATCH (node:Function)
   SEARCH node IN (
     VECTOR INDEX {FUNCTION_EMBEDDING_INDEX}
     FOR $query_vector
+    WHERE node.repo_name = $repo_name
     LIMIT $top_k
   ) SCORE AS score
-WHERE node.repo_name = $repo_name
 RETURN coalesce(node.qualified_name, node.name) AS function_name,
        node.file_path AS file_path,
        score

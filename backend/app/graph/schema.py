@@ -26,24 +26,31 @@ DATABASE_INDEX_QUERIES = (
     "CREATE INDEX func_repo_community IF NOT EXISTS "
     "FOR (fn:Function) ON (fn.repo_name, fn.leiden_community)",
     f"CREATE VECTOR INDEX `{FUNCTION_EMBEDDING_INDEX}` IF NOT EXISTS "
-    "FOR (fn:Function) ON (fn.embedding) "
+    "FOR (fn:Function) ON (fn.embedding) WITH [fn.repo_name] "
     "OPTIONS {indexConfig: {"
     f"`vector.dimensions`: {EMBEDDING_DIMENSIONS}, "
     "`vector.similarity_function`: 'cosine'"
     "}}",
 )
 AWAIT_INDEXES_QUERY = "CALL db.awaitIndexes(300)"
+# Databases set up before searches were filtered by repository still have this
+# index over embeddings alone.
+DROP_UNFILTERED_VECTOR_INDEX_QUERY = "DROP INDEX function_embeddings IF EXISTS"
 
 
 async def initialize_database() -> None:
-    """Create and await the indexes required by repository-scoped merges.
+    """Create and await the indexes required by repository-scoped queries.
 
     Every statement is idempotent, so a repeated startup leaves the schema as
     it is. An unreachable or misconfigured Neo4j raises here and fails startup.
     """
 
     async with get_neo4j_driver().session() as session:
-        for query in (*DATABASE_INDEX_QUERIES, AWAIT_INDEXES_QUERY):
+        for query in (
+            *DATABASE_INDEX_QUERIES,
+            AWAIT_INDEXES_QUERY,
+            DROP_UNFILTERED_VECTOR_INDEX_QUERY,
+        ):
             result = await session.run(query)
             await result.consume()
 

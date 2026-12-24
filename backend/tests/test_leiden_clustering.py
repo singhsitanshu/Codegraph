@@ -10,10 +10,11 @@ import pytest
 from neo4j import Driver
 
 from app.database.driver import close_neo4j_driver
-from app.ingestion.graph_ingestion import ingest_identified_files
+from app.ingestion.graph_ingestion import rebuild_repository_graph
 from app.parsing.parse_results import IdentifiedFile
 from app.parsing.parser import CodeParser
 from app.parsing.source_identity import identify_parsed_source
+
 
 TEST_REPO_NAME = "test/leiden-two-groups"
 CLEANUP_QUERY = "MATCH (n {repo_name: $repo_name}) DETACH DELETE n"
@@ -70,10 +71,10 @@ def test_two_connected_groups_produce_exactly_two_communities(
 
     async def save() -> None:
         try:
-            await ingest_identified_files(
+            await rebuild_repository_graph(
                 parsed_data,
                 TEST_REPO_NAME,
-                replace_existing=True,
+                total_repo_tokens=1,
             )
         finally:
             await close_neo4j_driver()

@@ -27,8 +27,9 @@ from app.graph.writer import (
 from app.ingestion import ingestion_progress
 from app.ingestion.batching import chunk_data
 from app.ingestion.graph_ingestion import (
-    ingest_identified_files,
-    ingest_identified_files_with_progress,
+    apply_repository_changes,
+    rebuild_repository_graph,
+    rebuild_repository_graph_with_progress,
 )
 from app.parsing.entity_identity import generate_function_entity_id
 from app.parsing.parse_results import IdentifiedFile, IdentifiedFunction
@@ -111,7 +112,7 @@ def _identified_file(
     )
 
 
-def _save(driver, parsed_data, repo_name=REPO, **kwargs):
+def _run_ingestion(driver, ingestion):
     with (
         patch("app.graph.writer.get_neo4j_driver", return_value=driver),
         patch(
@@ -127,8 +128,22 @@ def _save(driver, parsed_data, repo_name=REPO, **kwargs):
             new=AsyncMock(),
         ) as label_communities,
     ):
-        asyncio.run(ingest_identified_files(parsed_data, repo_name, **kwargs))
+        asyncio.run(ingestion)
     return embed_batch, cluster_graph, label_communities
+
+
+def _rebuild(driver, files, repo_name=REPO, total_repo_tokens=50):
+    return _run_ingestion(
+        driver,
+        rebuild_repository_graph(files, repo_name, total_repo_tokens),
+    )
+
+
+def _apply_changes(driver, changed_files, deleted_file_paths=()):
+    return _run_ingestion(
+        driver,
+        apply_repository_changes(changed_files, REPO, list(deleted_file_paths)),
+    )
 
 
 def _batches(transaction, query):
@@ -190,23 +205,23 @@ def test_three_pass_write_receives_repository_scope() -> None:
     )
     entity_id = parsed_file.functions[0].entity_id
 
-    embed_batch, cluster_graph, label_communities = _save(
+    embed_batch, cluster_graph, label_communities = _rebuild(
         driver,
         [parsed_file],
-        replace_existing=True,
     )
 
     assert [call.args[0] for call in transaction.run.await_args_list] == [
         DELETE_REPOSITORY_QUERY,
+        MERGE_REPOSITORY_TOKENS_QUERY,
         MERGE_FILES_QUERY,
         MERGE_FUNCTIONS_QUERY,
         MERGE_EXTERNAL_CALLS_QUERY,
     ]
     session.run.assert_not_awaited()
-    assert transaction.run.await_args_list[1].kwargs["batch"] == [
+    assert transaction.run.await_args_list[2].kwargs["batch"] == [
         {"path": "src/example.py"}
     ]
-    assert transaction.run.await_args_list[2].kwargs["batch"] == [
+    assert transaction.run.await_args_list[3].kwargs["batch"] == [
         {
             "entity_id": entity_id,
             "name": "example",
@@ -224,7 +239,7 @@ def test_three_pass_write_receives_repository_scope() -> None:
             "embedding": [0.1, 0.2, 0.3],
         }
     ]
-    assert transaction.run.await_args_list[3].kwargs["batch"] == [
+    assert transaction.run.await_args_list[4].kwargs["batch"] == [
         {
             "caller_id": entity_id,
             "target_name": "external_call",
@@ -258,7 +273,7 @@ def test_same_named_definitions_remain_separate_functions() -> None:
         ),
     ]
 
-    _save(driver, parsed_data, replace_existing=True)
+    _rebuild(driver, parsed_data)
 
     functions = _functions_by_name(transaction)
     persisted = _batches(transaction, MERGE_FUNCTIONS_QUERY)
@@ -306,7 +321,7 @@ def test_call_resolution_prefers_scope_then_file_then_unique_name() -> None:
         _parse("src/two.py", "def shared():\n    pass\n"),
     ]
 
-    _save(driver, parsed_data, replace_existing=True)
+    _rebuild(driver, parsed_data)
 
     functions = _functions_by_name(transaction)
     validate = functions["Service.validate"][0]
@@ -339,7 +354,7 @@ def test_typescript_declaration_only_overloads_are_not_persisted() -> None:
     )
     assert len(parsed_file.functions) == 1
 
-    _save(driver, [parsed_file], replace_existing=True)
+    _rebuild(driver, [parsed_file])
 
     persisted = _batches(transaction, MERGE_FUNCTIONS_QUERY)
     assert [function["signature"] for function in persisted] == ["(value: any)"]
@@ -349,7 +364,7 @@ def test_writer_persists_entity_ids_from_the_cg002a_utility() -> None:
     driver, _, transaction = _mock_driver()
     parsed_file = _parse("src/example.py", "def example():\n    pass\n")
 
-    _save(driver, [parsed_file], replace_existing=True)
+    _rebuild(driver, [parsed_file])
 
     assert _batches(transaction, MERGE_FUNCTIONS_QUERY)[0]["entity_id"] == (
         generate_function_entity_id(
@@ -371,7 +386,7 @@ def test_entity_id_scoped_to_another_repository_is_rejected() -> None:
     )
 
     with pytest.raises(ValueError, match="identified for repository"):
-        _save(driver, [parsed_file], replace_existing=True)
+        _rebuild(driver, [parsed_file])
     session.execute_write.assert_not_awaited()
 
 
@@ -386,15 +401,15 @@ def test_large_repository_uses_one_transaction_per_micro_batch() -> None:
         for index in range(205)
     ]
 
-    embed_batch, cluster_graph, label_communities = _save(
+    embed_batch, cluster_graph, label_communities = _rebuild(
         driver,
         parsed_data,
         repo_name="owner/large-repository",
-        replace_existing=True,
     )
 
-    # One replacement, three file chunks, three function chunks, no calls.
-    assert session.execute_write.await_count == 7
+    # One replacement, one token baseline, three file chunks, three function
+    # chunks, no calls.
+    assert session.execute_write.await_count == 8
     batch_calls = [
         call
         for call in transaction.run.await_args_list
@@ -433,7 +448,7 @@ def test_incremental_write_replaces_only_affected_files() -> None:
     parsed_file = _parse("src/a.py", "def caller():\n    shared()\n")
     caller_id = parsed_file.functions[0].entity_id
 
-    _save(
+    _apply_changes(
         driver,
         [parsed_file],
         deleted_file_paths=["src/gone.py", "src/a.py"],
@@ -503,11 +518,10 @@ def test_full_ingestion_stores_repository_token_baseline() -> None:
         _identified_file("src/helper.py", repository="owner/repository"),
     ]
 
-    _save(
+    _rebuild(
         driver,
         parsed_data,
         repo_name="owner/repository",
-        replace_existing=True,
         total_repo_tokens=50,
     )
 
@@ -551,7 +565,7 @@ def test_incremental_write_keeps_repository_token_baseline() -> None:
     driver, _, transaction = _mock_driver()
     parsed_file = _parse("src/a.py", "def a():\n    pass\n")
 
-    _save(driver, [parsed_file])
+    _apply_changes(driver, [parsed_file])
 
     assert MERGE_REPOSITORY_TOKENS_QUERY not in [
         call.args[0] for call in transaction.run.await_args_list
@@ -562,8 +576,8 @@ def _progress_values(driver, parsed_data, **kwargs) -> list[int]:
     async def collect() -> list[int]:
         return [
             update.progress
-            async for update in ingest_identified_files_with_progress(
-                parsed_data, REPO, **kwargs
+            async for update in rebuild_repository_graph_with_progress(
+                parsed_data, REPO, total_repo_tokens=50, **kwargs
             )
         ]
 

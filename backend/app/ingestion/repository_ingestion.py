@@ -10,6 +10,7 @@ import asyncio
 import logging
 import zipfile
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from app.ingestion import ingestion_progress
 from app.ingestion.github_download import download_and_extract_repo
 from app.ingestion.graph_ingestion import (
     IngestionProgress,
-    ingest_identified_files_with_progress,
+    rebuild_repository_graph_with_progress,
 )
 from app.ingestion.source_discovery import discover_repository_source_files
 from app.parsing.batch_parsing import parse_changed_files_with_progress
@@ -154,14 +155,16 @@ async def ingest_github_repository(
 
             current_progress = ingestion_progress.DATABASE_STARTED
             yield IngestionProgress("Batching data to Neo4j...", current_progress)
-            async for graph_progress in ingest_identified_files_with_progress(
-                identified_files,
-                repo_name=canonical_repo_name,
-                replace_existing=True,
-                total_repo_tokens=total_repo_tokens,
-            ):
-                current_progress = graph_progress.progress
-                yield graph_progress
+            async with aclosing(
+                rebuild_repository_graph_with_progress(
+                    identified_files,
+                    repo_name=canonical_repo_name,
+                    total_repo_tokens=total_repo_tokens,
+                )
+            ) as graph_updates:
+                async for graph_progress in graph_updates:
+                    current_progress = graph_progress.progress
+                    yield graph_progress
 
             yield IngestionComplete(canonical_repo_name, total_repo_tokens)
     except httpx.HTTPStatusError as exc:

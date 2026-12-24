@@ -1,7 +1,9 @@
 """Repository-scoped Neo4j Graph Data Science operations."""
 
+import asyncio
 import logging
 from typing import Any
+from uuid import uuid4
 
 from app.database.driver import get_neo4j_driver
 
@@ -20,7 +22,7 @@ RETURN count(f) AS node_count
 # share. File and ExternalFunction nodes only provide structure; community IDs
 # are written back to Function nodes.
 PROJECT_CODEBASE_GRAPH_QUERY = """
-CALL {
+CALL () {
   MATCH (s:Function {repo_name: $repo_name})
   OPTIONAL MATCH (s)-[r:CALLS]->(t)
   WHERE t.repo_name = $repo_name AND (t:Function OR t:ExternalFunction)
@@ -89,6 +91,22 @@ RETURN graphName
 """
 
 
+# The event loop keeps only weak references to running tasks.
+_pending_drops: set[asyncio.Task[None]] = set()
+
+
+async def _drop_projection(graph_name: str) -> None:
+    """Free one projection's memory, in a session no cancellation has closed."""
+
+    async with get_neo4j_driver().session() as session:
+        dropped = await session.run(
+            DROP_CODEBASE_GRAPH_QUERY,
+            graph_name=graph_name,
+        )
+        await dropped.consume()
+    logger.info("Released GDS projection %s", graph_name)
+
+
 async def run_leiden_clustering(repo_name: str) -> dict[str, Any]:
     """Write Leiden community IDs for one repository's function-call graph."""
 
@@ -106,7 +124,8 @@ async def run_leiden_clustering(repo_name: str) -> dict[str, Any]:
             )
             return {"communityCount": 0, "modularity": 0.0}
 
-        graph_name = f"codebase_graph_{repo_name}"
+        # GDS projection names are shared by everything using the database.
+        graph_name = f"codebase_graph_{repo_name}_{uuid4().hex}"
         try:
             projection = await session.run(
                 PROJECT_CODEBASE_GRAPH_QUERY,
@@ -153,9 +172,9 @@ async def run_leiden_clustering(repo_name: str) -> dict[str, Any]:
                 )
             return summary
         finally:
-            dropped = await session.run(
-                DROP_CODEBASE_GRAPH_QUERY,
-                graph_name=graph_name,
-            )
-            await dropped.consume()
-            logger.info("Released GDS projection %s", graph_name)
+            # A disconnected ingestion client cancels every await in this task,
+            # and nothing would ever reuse or drop the uniquely named projection.
+            drop = asyncio.create_task(_drop_projection(graph_name))
+            _pending_drops.add(drop)
+            drop.add_done_callback(_pending_drops.discard)
+            await asyncio.shield(drop)

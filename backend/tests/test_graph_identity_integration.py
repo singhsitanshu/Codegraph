@@ -24,13 +24,14 @@ from app.graph.writer import (
     MERGE_FILES_QUERY,
     MERGE_FUNCTIONS_QUERY,
 )
-from app.ingestion.graph_ingestion import ingest_identified_files
+from app.ingestion.graph_ingestion import apply_repository_changes, rebuild_repository_graph
 from app.parsing.parser import CodeParser
 from app.parsing.source_identity import identify_parsed_source
 
+
 REPO = "integration/identity"
 PASSWORD = "integration-password"
-IMAGE = "neo4j:5.26"
+IMAGE = "neo4j:2026.07.1"
 
 
 @pytest.fixture(scope="module")
@@ -135,7 +136,7 @@ def test_persisted_identity_calls_source_and_refresh(disposable_neo4j):
                 patch("app.ingestion.graph_ingestion.run_leiden_clustering", new=AsyncMock()),
                 patch("app.ingestion.graph_ingestion.label_and_store_communities", new=AsyncMock()),
             ):
-                await ingest_identified_files([auth, payments], REPO, replace_existing=True)
+                await rebuild_repository_graph([auth, payments], REPO, total_repo_tokens=1)
                 graph = await fetch_graph_view(REPO)
                 validates = [n for n in graph["nodes"] if n["data"].get("name") == "validate"]
                 assert len(validates) == 2
@@ -153,7 +154,7 @@ def test_persisted_identity_calls_source_and_refresh(disposable_neo4j):
                 assert [n["data"]["name"] for n in externals] == ["remote"]
                 assert "Function" not in externals[0]["labels"]
 
-                await ingest_identified_files([auth, payments], REPO, replace_existing=True)
+                await rebuild_repository_graph([auth, payments], REPO, total_repo_tokens=1)
                 with sync_driver.session() as session:
                     record = session.run("MATCH (f:Function {repo_name: $repo}) RETURN count(f) AS n, count(DISTINCT f.entity_id) AS distinct_ids", repo=REPO).single()
                     assert (record["n"], record["distinct_ids"]) == (3, 3)
@@ -163,14 +164,14 @@ def test_persisted_identity_calls_source_and_refresh(disposable_neo4j):
                     assert session.run("MATCH (e:ExternalFunction {repo_name: $repo}) RETURN count(e) AS n", repo=REPO).single()["n"] == 1
 
                 changed = await parse("src/auth.py", b"def validate():\n return 'auth-v2'\ndef added(): pass\n")
-                await ingest_identified_files([changed], REPO, deleted_file_paths=["src/payments.py"])
+                await apply_repository_changes([changed], REPO, deleted_file_paths=["src/payments.py"])
                 with sync_driver.session() as session:
                     names = session.run("MATCH (f:Function {repo_name: $repo}) RETURN collect(f.name) AS names", repo=REPO).single()["names"]
                     assert set(names) == {"validate", "added"}
                     assert session.run("MATCH (f:Function {repo_name: $repo})-[r:CALLS]->() RETURN count(r) AS n", repo=REPO).single()["n"] == 0
                     assert session.run("MATCH (e:ExternalFunction {repo_name: $repo}) RETURN count(e) AS n", repo=REPO).single()["n"] == 0
 
-                await ingest_identified_files([payments], REPO, replace_existing=True)
+                await rebuild_repository_graph([payments], REPO, total_repo_tokens=1)
                 with sync_driver.session() as session:
                     assert session.run("MATCH (f:Function {repo_name: $repo}) RETURN collect(f.file_path) AS paths", repo=REPO).single()["paths"] == ["src/payments.py"]
         finally:

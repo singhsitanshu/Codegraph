@@ -13,6 +13,7 @@ from typing import Any
 from neo4j import AsyncSession
 
 from app.database.driver import get_neo4j_driver
+from app.graph.repository_lock import repository_write_lock
 
 
 # Records written per transaction, so each Neo4j transaction stays small.
@@ -257,17 +258,13 @@ async def open_repository_graph_writer(
 
 
 async def delete_repository_graph(repo_name: str) -> None:
-    """Delete every graph node scoped to one canonical repository name."""
+    """Delete one repository's graph once no other write to it is running."""
 
-    async def delete(transaction: Any) -> None:
-        result = await transaction.run(
-            DELETE_REPOSITORY_QUERY,
-            repo_name=repo_name,
-        )
-        await result.consume()
-
-    async with get_neo4j_driver().session() as session:
-        await session.execute_write(delete)
+    async with (
+        repository_write_lock(repo_name),
+        open_repository_graph_writer(repo_name) as graph,
+    ):
+        await graph.delete_repository()
 
 
 async def delete_all_repository_graphs() -> None:

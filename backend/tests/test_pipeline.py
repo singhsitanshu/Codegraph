@@ -11,19 +11,25 @@ import pytest
 from fastapi.testclient import TestClient
 from neo4j import Driver
 
+from app.agent.code_queries import search_functions_by_embedding
 from app.agent.graph import (
     CodeAgentAnswer,
     GraphRagMetrics,
     build_repository_tools,
 )
 from app.database.driver import close_neo4j_driver
+from app.embeddings.constants import EMBEDDING_DIMENSIONS
 from app.graph.schema import initialize_database
 from app.graph.writer import delete_repository_graph
-from app.ingestion.graph_ingestion import ingest_identified_files
+from app.ingestion.graph_ingestion import (
+    apply_repository_changes,
+    rebuild_repository_graph,
+)
 from app.main import app
 from app.parsing.parse_results import IdentifiedFile
 from app.parsing.parser import CodeParser
 from app.parsing.source_identity import identify_parsed_source
+
 
 TEST_FILE_PATH = "TEST_MOCK_FILE.py"
 TEST_REPO_NAME = "test/mock-repository"
@@ -96,7 +102,11 @@ def _save_mock_ast() -> None:
 
     async def save() -> None:
         try:
-            await ingest_identified_files(MOCK_DATA, repo_name=TEST_REPO_NAME)
+            await rebuild_repository_graph(
+                MOCK_DATA,
+                repo_name=TEST_REPO_NAME,
+                total_repo_tokens=1,
+            )
         finally:
             await close_neo4j_driver()
 
@@ -396,11 +406,15 @@ def test_blast_radius_does_not_cross_repository_boundaries(
 
     async def save_and_query() -> tuple[dict[str, object], dict[str, object]]:
         try:
-            await ingest_identified_files(repository_b, OTHER_TEST_REPO_NAME)
-            await ingest_identified_files(
+            await rebuild_repository_graph(
+                repository_b,
+                OTHER_TEST_REPO_NAME,
+                total_repo_tokens=1,
+            )
+            await rebuild_repository_graph(
                 repository_a,
                 TEST_REPO_NAME,
-                replace_existing=True,
+                total_repo_tokens=1,
             )
             blast_radius_a, blast_radius_b = (
                 next(
@@ -493,10 +507,10 @@ def test_incremental_update_keeps_identity_and_incoming_edges(
 
     async def save() -> None:
         try:
-            await ingest_identified_files(
-                first_version, TEST_REPO_NAME, replace_existing=True
+            await rebuild_repository_graph(
+                first_version, TEST_REPO_NAME, total_repo_tokens=1
             )
-            await ingest_identified_files(
+            await apply_repository_changes(
                 second_version,
                 TEST_REPO_NAME,
                 deleted_file_paths=["src/obsolete.py"],
@@ -543,3 +557,45 @@ def test_incremental_update_keeps_identity_and_incoming_edges(
     assert files == ["src/app.py", library_path]
     assert incoming == ["repository_unique"]
 
+
+
+def test_semantic_search_is_not_crowded_out_by_another_repository(
+    db_cleanup: Driver,
+) -> None:
+    """Closer functions in a larger repository do not use up the result limit."""
+
+    def embedding(offset: float) -> list[float]:
+        return [1.0, offset] + [0.0] * (EMBEDDING_DIMENSIONS - 2)
+
+    functions = [
+        {"repo_name": repo_name, "name": f"function_{index}", "embedding": vector}
+        for repo_name, count, vector in (
+            (OTHER_TEST_REPO_NAME, 30, embedding(0.0)),
+            (TEST_REPO_NAME, 2, embedding(1.0)),
+        )
+        for index in range(count)
+    ]
+
+    async def search() -> list[dict[str, object]]:
+        try:
+            await initialize_database()
+            with db_cleanup.session() as session:
+                session.run(
+                    "UNWIND $functions AS function "
+                    "CREATE (fn:Function) SET fn = function",
+                    functions=functions,
+                ).consume()
+            return await search_functions_by_embedding(
+                TEST_REPO_NAME,
+                embedding(0.0),
+                top_k=5,
+            )
+        finally:
+            await close_neo4j_driver()
+
+    matches = asyncio.run(search())
+
+    assert {match["function_name"] for match in matches} == {
+        "function_0",
+        "function_1",
+    }

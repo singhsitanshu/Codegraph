@@ -130,7 +130,7 @@ def test_ingest_repository_uses_relative_paths_and_always_cleans_up(
             new=parse_with_progress,
         ),
         patch(
-            "app.ingestion.repository_ingestion.ingest_identified_files_with_progress",
+            "app.ingestion.repository_ingestion.rebuild_repository_graph_with_progress",
             new=save_with_progress,
         ),
     ):
@@ -177,7 +177,6 @@ def test_ingest_repository_uses_relative_paths_and_always_cleans_up(
             ),
             {
                 "repo_name": "psf/requests",
-                "replace_existing": True,
                 "total_repo_tokens": 23,
             },
         )
@@ -212,7 +211,7 @@ def test_full_ingest_does_not_replace_graph_after_parse_failure(tmp_path: Path) 
     with (
         patch("app.ingestion.repository_ingestion.download_and_extract_repo", new=_fake_download(tmp_path, released)),
         patch("app.ingestion.repository_ingestion.parse_changed_files_with_progress", new=failed_parse),
-        patch("app.ingestion.repository_ingestion.ingest_identified_files_with_progress", new=save),
+        patch("app.ingestion.repository_ingestion.rebuild_repository_graph_with_progress", new=save),
     ):
         response = TestClient(app).post(
             "/api/ingest-repo", json={"url": "https://github.com/psf/requests"}
@@ -258,7 +257,7 @@ def test_neo4j_failure_ends_the_stream_with_a_failure_record(tmp_path: Path) -> 
             new=parse,
         ),
         patch(
-            "app.ingestion.repository_ingestion.ingest_identified_files_with_progress",
+            "app.ingestion.repository_ingestion.rebuild_repository_graph_with_progress",
             new=unavailable_database,
         ),
     ):
