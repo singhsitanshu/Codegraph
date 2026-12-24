@@ -103,3 +103,9 @@ not seen step 1. Up to 60 notes are judged, chosen by hash order; if there are f
 - **Fail:** drop guardrails. There is no third version. Reuse the import engine for the
   visual pull request review.
 - **Inconclusive:** too quiet to matter in 12,000 changes, so treated as a fail.
+
+### Freeze
+
+The tool for step 1b is frozen at `9df0832`. The eight repositories were picked before that by
+script, and nothing had been run on them. Test-only imports do not count towards "first";
+the note says "outside tests" when they exist. That was decided before the freeze.
