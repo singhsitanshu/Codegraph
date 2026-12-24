@@ -1,5 +1,11 @@
 # Architecture guardrails: results
 
+> **Closed on 2026-12-23. Not merged.** Blocking on documented rules failed its gates (below), and
+> so did two advisory versions ([ADVISORY_PLAN.md](ADVISORY_PLAN.md)). No real team was asked.
+> If anything is reused, it should be the import engine: `app/guardrails/languages/`,
+> `snapshot.py`, `graph.py` and the types they need from `model.py`. Look first at why 21%
+> of Apache Iceberg's non-test imports do not resolve.
+
 **Verdict: rethink.** Three of the four gates fixed in advance failed, on data that met
 the minimum size. Enforcing rules transcribed from documentation, as tested here, flags
 too much that maintainers would not agree with. No product should be built on it as is.
