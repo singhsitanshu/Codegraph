@@ -50,8 +50,6 @@ async def parse_changed_files_with_progress(
             return index, result, source_tokens
         except FileNotFoundError:
             logger.info("Skipping missing or deleted source file: %s", file_path)
-        except UnicodeDecodeError as exc:
-            logger.warning("Skipping source file %s: %s", file_path, exc)
         except OSError as exc:
             logger.warning("Unable to read source file %s: %s", file_path, exc)
         except ValueError as exc:

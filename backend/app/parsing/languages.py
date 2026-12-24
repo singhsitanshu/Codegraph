@@ -4,7 +4,8 @@ Each supported language is described by exactly one :class:`LanguageSpec`.
 Supported extensions, parsers, compiled queries, parse locks and every
 language-specific node type the parser inspects are derived from
 :data:`LANGUAGES`, so supporting a new language means adding one entry here
-plus its grammar package in ``backend/requirements.txt``.
+plus its grammar package in ``backend/requirements.txt`` and a sample in
+``tests/test_parser_service.py``.
 """
 
 from collections.abc import Callable
@@ -24,6 +25,8 @@ class LanguageSpec:
 
     Queries use the captures ``@name`` and ``@definition`` for function
     definitions, ``@call`` for the called name, and ``@name`` for classes.
+    Definitions must expose their parameters and body as the grammar fields
+    ``parameters`` and ``body``; the other fields the parser reads are set here.
     """
 
     name: str
@@ -45,6 +48,17 @@ class LanguageSpec:
     """Definitions whose parameters and body live on their ``value`` field."""
     receiver_method_node_types: frozenset[str] = frozenset()
     """Definitions qualified by the type named in their ``receiver`` field."""
+    optional_body_node_types: frozenset[str] = frozenset()
+    """Definitions that are executable even when they have no body node.
+
+    Any other definition without a body is a declaration-only signature.
+    """
+    scope_name_fields: tuple[str, ...] = ("name",)
+    """Fields that can name a scope node; the first one present is used."""
+    call_target_field: str = "function"
+    """Call node field holding the called expression."""
+    call_receiver_field: str | None = None
+    """Call node field holding the receiver, unless the target includes it."""
 
 
 PYTHON = LanguageSpec(
@@ -249,6 +263,8 @@ JAVA = LanguageSpec(
     ),
     call_node_types=frozenset({"method_invocation"}),
     anonymous_function_node_types=frozenset({"lambda_expression"}),
+    call_target_field="name",
+    call_receiver_field="object",
 )
 
 LANGUAGES: tuple[LanguageSpec, ...] = (PYTHON, JAVASCRIPT, TYPESCRIPT, TSX, GO, JAVA)

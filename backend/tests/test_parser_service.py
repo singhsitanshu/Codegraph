@@ -5,7 +5,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-
 from tree_sitter import Language
 
 from app.parsing.batch_parsing import (
@@ -65,6 +64,69 @@ def test_language_spec_node_types_exist_in_its_grammar(spec: LanguageSpec) -> No
         for node_type in node_types
         if language.id_for_node_kind(node_type, True)
     }
+
+
+# One sample per LANGUAGES entry, all expressing the same program: a type Client
+# whose method send(value) calls api.call() and helper(), and calls hidden()
+# inside an anonymous function.
+LANGUAGE_SAMPLES = {
+    "python": """
+class Client:
+    def send(self, value):
+        api.call()
+        helper()
+        return lambda: hidden()
+""",
+    "javascript": """
+class Client {
+  send(value) { api.call(); helper(); return () => hidden(); }
+}
+""",
+    "typescript": """
+class Client {
+  send(value: string): unknown { api.call(); helper(); return () => hidden(); }
+}
+""",
+    "tsx": """
+class Client {
+  send(value: string): unknown { api.call(); helper(); return () => <p>{hidden()}</p>; }
+}
+""",
+    "go": """
+package demo
+type Client struct{}
+func (c *Client) Send(value string) {
+	api.call()
+	helper()
+	run := func() { hidden() }
+}
+""",
+    "java": """
+class Client {
+  void send(String value) { api.call(); helper(); Runnable run = () -> hidden(); }
+}
+""",
+}
+
+
+@pytest.mark.parametrize("spec", LANGUAGES, ids=lambda spec: spec.name)
+def test_every_language_meets_the_parser_contract(spec: LanguageSpec) -> None:
+    assert spec.name in LANGUAGE_SAMPLES, f"Add a {spec.name} sample"
+    source = LANGUAGE_SAMPLES[spec.name].encode()
+
+    for extension in spec.extensions:
+        result = asyncio.run(CodeParser().parse_file(f"client{extension}", source))
+
+        assert result.language == spec.name
+        assert result.defined_classes == ("Client",)
+        assert result.declarations == ()
+        [send] = result.functions
+        assert send.qualified_name.lower() == "client.send"
+        assert "value" in (send.signature or "")
+        assert send.raw_code.encode() in source
+        assert [call.syntax for call in send.calls] == ["api.call", "helper"]
+        assert [call.name for call in result.unattributed_calls] == ["hidden"]
+        assert result.outgoing_calls == ("call", "helper", "hidden")
 
 
 @pytest.mark.parametrize(

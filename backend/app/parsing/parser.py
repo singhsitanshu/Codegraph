@@ -58,10 +58,14 @@ class _LoadedLanguage:
 
 @dataclass(frozen=True, slots=True)
 class _CapturedDefinition:
-    """A definition node, its body (``None`` for a declaration) and metadata."""
+    """A definition node, its body if it has one, and its metadata.
+
+    A definition that is not ``executable`` is a declaration-only signature.
+    """
 
     node: Node
     body: Node | None
+    executable: bool
     declaration: FunctionDeclaration
 
 
@@ -135,9 +139,11 @@ class CodeParser:
         parent = definition.parent
         while parent is not None:
             if parent.type in spec.scope_node_types:
-                name = parent.child_by_field_name("name")
-                if name is not None:
-                    scope.append(cls._text(name, source_code))
+                for field in spec.scope_name_fields:
+                    name = parent.child_by_field_name(field)
+                    if name is not None:
+                        scope.append(cls._text(name, source_code))
+                        break
             parent = parent.parent
         scope.reverse()
         return scope
@@ -229,10 +235,15 @@ class CodeParser:
             )
             key = (qualified_name, signature)
             occurrences[key] = occurrences.get(key, 0) + 1
+            body = cls._definition_body(spec, definition_node)
             definitions.append(
                 _CapturedDefinition(
                     node=definition_node,
-                    body=cls._definition_body(spec, definition_node),
+                    body=body,
+                    executable=(
+                        body is not None
+                        or definition_node.type in spec.optional_body_node_types
+                    ),
                     declaration=FunctionDeclaration(
                         name=name,
                         qualified_name=qualified_name,
@@ -282,18 +293,12 @@ class CodeParser:
                 call_node = call_node.parent
             if call_node.type not in spec.call_node_types:
                 continue
-            target = call_node.child_by_field_name("function")
-            if target is None:
-                target = call_node.child_by_field_name("name") or name_node
-                receiver = call_node.child_by_field_name("object")
-                syntax = (
-                    f"{cls._text(receiver, source_code)}."
-                    f"{cls._text(target, source_code)}"
-                    if receiver is not None
-                    else cls._text(target, source_code)
-                )
-            else:
-                syntax = cls._text(target, source_code)
+            target = call_node.child_by_field_name(spec.call_target_field) or name_node
+            syntax = cls._text(target, source_code)
+            if spec.call_receiver_field is not None:
+                receiver = call_node.child_by_field_name(spec.call_receiver_field)
+                if receiver is not None:
+                    syntax = f"{cls._text(receiver, source_code)}.{syntax}"
             call = CallSite(
                 name=cls._text(name_node, source_code),
                 syntax=syntax,
@@ -375,12 +380,12 @@ class CodeParser:
                     calls=tuple(owned_calls.get(definition.node.id, ())),
                 )
                 for definition in definitions
-                if definition.body is not None
+                if definition.executable
             ),
             declarations=tuple(
                 definition.declaration
                 for definition in definitions
-                if definition.body is None
+                if not definition.executable
             ),
             unattributed_calls=tuple(unattributed_calls),
             outgoing_calls=tuple(
