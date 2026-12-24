@@ -98,6 +98,11 @@ class ImportGraph:
     external_count: int = 0
 
 
+class Mode(StrEnum):
+    ADVISE = "advise"  # say so and leave the decision to the reviewer
+    BLOCK = "block"  # fail the check
+
+
 @dataclass(frozen=True, slots=True)
 class Exemption:
     """A stated exception to a rule. Both sides are globs."""
@@ -123,6 +128,7 @@ class Rule:
     allowed: tuple[str, ...] = ()  # modules exempt from a "*" rule
     exemptions: tuple[Exemption, ...] = ()
     include_type_only: bool = False
+    mode: Mode = Mode.ADVISE
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +140,8 @@ class RuleSet:
 
 @dataclass(frozen=True, slots=True, order=True)
 class Violation:
+    """An import that crosses a rule. Whether that matters is up to the rule's mode."""
+
     rule_id: str
     edge: ImportEdge
     source_module: str
@@ -141,17 +149,47 @@ class Violation:
 
 
 @dataclass(frozen=True, slots=True)
+class NotedImport:
+    """One statement that newly crosses a boundary. It may reach several files."""
+
+    edge: ImportEdge
+    targets: tuple[str, ...]
+    # (old path, new path) when the import is not new and only a move made it cross.
+    moved: tuple[tuple[str, str], ...] = ()
+    returned: bool = False  # the file it reaches imports this one back
+
+
+@dataclass(frozen=True, slots=True)
+class Note:
+    """What one change adds between two modules, with what a reader needs to judge it.
+
+    An advisory rule gets one only for the first import between the two. A blocking rule
+    gets one for every new import, first or not, moved or not.
+    """
+
+    rule: Rule
+    source_module: str
+    target_module: str
+    imports: tuple[NotedImport, ...]
+    first: bool  # base had no import this way outside tests, exempt ones included
+    opposite_files: int = 0  # files that imported the other way round in base
+    loop: bool = False  # some still do, so the two modules now depend on each other
+    tests_did: bool = False  # though its tests already had one
+
+
+@dataclass(frozen=True, slots=True)
 class CheckResult:
-    """See ``check.check`` for what counts as introduced. ``introduced`` decides the verdict. ``existing`` is debt, for information."""
+    """See ``check.check`` for what counts as introduced, and ``Note`` for what is said."""
 
     introduced: tuple[Violation, ...]
     existing: tuple[Violation, ...]
     resolved: tuple[Violation, ...] = ()  # present in base, gone in head
     unresolved_in_changed_files: int = 0
+    notes: tuple[Note, ...] = ()
 
     @property
-    def passed(self) -> bool:
-        return not self.introduced
+    def blocked(self) -> bool:
+        return any(note.rule.mode is Mode.BLOCK for note in self.notes)
 
 
 @dataclass(frozen=True, slots=True)

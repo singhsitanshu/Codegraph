@@ -9,12 +9,12 @@ from typing import Any
 
 import yaml
 
-from app.guardrails.model import Exemption, Rule, RuleSet
+from app.guardrails.model import Exemption, Mode, Rule, RuleSet
 
 EVERYTHING = "*"
 FORMAT_VERSION = 1
 
-_TEST_GLOBS = (
+TEST_GLOBS = (
     "**/tests/**",
     "**/test/**",
     "**/__tests__/**",
@@ -26,6 +26,14 @@ _TEST_GLOBS = (
     "**/testhelpers/**",
     "**/fixtures/**",
     "**/e2e/**",
+    # With a prefix or suffix, e.g. integration-tests-public. The word "tests" is required:
+    # integration/ and e2e-encryption/ are production code.
+    "**/*integration-tests*/**",
+    "**/*integration_tests*/**",
+    "**/*acceptance-tests*/**",
+    "**/*acceptance_tests*/**",
+    "**/*e2e-tests*/**",
+    "**/*e2e_tests*/**",
     "**/mocks/**",
     "**/src/*Test/**",  # Gradle source sets such as src/integrationTest
     "**/*_test.go",
@@ -52,7 +60,7 @@ _GENERATED_GLOBS = (
     "**/*_pb2.py",
     "**/*_pb2_grpc.py",
 )
-DEFAULT_EXCLUDE = _TEST_GLOBS + _VENDOR_GLOBS + _GENERATED_GLOBS
+DEFAULT_EXCLUDE = TEST_GLOBS + _VENDOR_GLOBS + _GENERATED_GLOBS
 
 
 class RuleError(ValueError):
@@ -233,7 +241,7 @@ class _Parser:
         where = f"rules[{index}]"
         if isinstance(value, dict) and isinstance(value.get("id"), str):
             where += f" ({_show(value['id'])})"
-        shared = {"reason", "except", "type_imports"}
+        shared = {"reason", "except", "type_imports", "mode"}
         layered = isinstance(value, dict) and "layers" in value
         if layered:
             data = _mapping(value, where, {"id", "layers"}, shared)
@@ -249,6 +257,9 @@ class _Parser:
                 f"{where}.type_imports: expected allow or forbid, got {_show(type_imports)}."
             )
         forbid_types = type_imports == "forbid"
+        mode = data.get("mode", Mode.ADVISE.value)
+        if not isinstance(mode, str) or mode not in tuple(Mode):
+            raise RuleError(f"{where}.mode: expected advise or block, got {_show(mode)}.")
 
         if layered:
             layers = self.known(_text_list(data["layers"], f"{where}.layers"), f"{where}.layers")
@@ -262,6 +273,7 @@ class _Parser:
                     reason,
                     exemptions=exemptions,
                     include_type_only=forbid_types,
+                    mode=Mode(mode),
                 )
                 for i, lower in enumerate(layers)
                 for higher in layers[:i]
@@ -285,7 +297,9 @@ class _Parser:
                 f"{where}: {_join(both)} is on both sides of the rule. "
                 "A module may always import itself; remove it from one side."
             )
-        return [Rule(rule_id, sources, targets, reason, allowed, exemptions, forbid_types)]
+        return [
+            Rule(rule_id, sources, targets, reason, allowed, exemptions, forbid_types, Mode(mode))
+        ]
 
 
 def load_ruleset(text: str) -> RuleSet:
@@ -353,6 +367,8 @@ def _rule_mapping(rule: Rule) -> dict[str, Any]:
         ]
     if rule.include_type_only:
         data["type_imports"] = "forbid"
+    if rule.mode is not Mode.ADVISE:
+        data["mode"] = rule.mode.value
     return data
 
 
@@ -375,6 +391,13 @@ def dump_rule(rule: Rule) -> str:
     """One rule as a YAML list item, for proposals."""
     lines = _to_yaml(_rule_mapping(rule)).splitlines()
     return "\n".join(("- " if i == 0 else "  ") + line for i, line in enumerate(lines))
+
+
+def dump_exemption(source: str, target: str) -> str:
+    """A ready to paste entry for `except`, on one line."""
+    entry = {"from": source, "to": target, "reason": "..."}
+    text = yaml.dump(entry, Dumper=_Dumper, sort_keys=False, default_flow_style=True, width=10**9)
+    return f"- {text.strip()}"
 
 
 def dump_ruleset(ruleset: RuleSet) -> str:

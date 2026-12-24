@@ -4,7 +4,7 @@ import textwrap
 
 import pytest
 
-from app.guardrails.model import Exemption, Rule, RuleSet
+from app.guardrails.model import Exemption, Mode, Rule, RuleSet
 from app.guardrails.rules import DEFAULT_EXCLUDE, PathMatcher, RuleError, dump_ruleset, load_ruleset
 
 HEADER = "version: 1\nmodules:\n  a: ['a/**']\n  b: ['b/**']\n  c: ['c/**']\n"
@@ -47,13 +47,14 @@ def test_globs(glob: str, path: str, expected: bool) -> None:
         "conftest.py", "x/a.test.ts", "x/a.spec.ts", "m/src/test/java/A.java", "x/testdata/a.go",
         "fixtures/a.ts", "e2e/a.ts", "mocks/a.go", "x/a.stories.tsx", "vendor/x/a.go",
         "web/node_modules/a.js", "third_party/a.go", "x/a.pb.go",
+        "web/integration-tests-public/a.ts", "e2e-tests/a.py", "x/acceptance-tests/a.go", "api_integration_tests/a.py",
     ],
 )  # fmt: skip
 def test_default_exclude_matches(path: str) -> None:
     assert PathMatcher(DEFAULT_EXCLUDE).matches(path)
 
 
-@pytest.mark.parametrize("path", ["x/contest.py", "latest/a.go", "x/testing.go", "x/attest_a.py"])
+@pytest.mark.parametrize("path", ["x/contest.py", "latest/a.go", "x/testing.go", "x/attest_a.py", "integration/a.py", "e2e-encryption/a.ts", "ab-tests/a.ts"])
 def test_default_exclude_leaves_production_code(path: str) -> None:
     assert not PathMatcher(DEFAULT_EXCLUDE).matches(path)
 
@@ -94,6 +95,19 @@ def test_layers_expand_to_lower_higher_pairs_and_round_trip() -> None:
     assert load_ruleset(dump_ruleset(ruleset)) == ruleset
 
 
+def test_mode_defaults_to_advise_and_round_trips() -> None:
+    ruleset = load(
+        """
+        rules:
+          - {id: x, from: [a], to: [b]}
+          - {id: y, from: [a], to: [c], mode: block}
+          - {id: z, layers: [a, b], mode: block}
+        """
+    )
+    assert [r.mode for r in ruleset.rules] == [Mode.ADVISE, Mode.BLOCK, Mode.BLOCK]
+    assert load_ruleset(dump_ruleset(ruleset)) == ruleset
+
+
 def test_round_trip_of_awkward_text() -> None:
     ruleset = RuleSet(
         {"on": ("src/[id]/**",), "123": ("ü/**",)},
@@ -124,6 +138,8 @@ def test_no_rules_yet_is_valid() -> None:
         ("rules: [{id: x, from: '*', to: [b], allowed: [b]}]", "both sides"),
         ("rules: [{id: x, from: [a], to: [b], type_imports: 'no'}]", "allow or forbid"),
         ("rules: [{id: x, from: [a], to: [b], except: [{from: a}]}]", r"except\[0\]: missing `to`"),
+        ("rules: [{id: x, from: [a], to: [b], mode: warn}]", "mode: expected advise or block"),
+        ("rules: [{id: x, from: [a], to: [b], mode: []}]", "mode: expected advise or block"),
         ("rules: [{id: x, layers: [a]}]", "at least two"),
         ("rules: [{id: x, layers: [a, b, a]}]", "more than once"),
         ("rules: [{id: x, layers: [a, b], from: [a]}]", "unknown key 'from'"),

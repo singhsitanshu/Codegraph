@@ -113,6 +113,20 @@ def test_phases_and_existing_debt_and_max_commits(tmp_path: Path) -> None:
     assert summary["replayed_until"] != sha["fix"]
 
 
+def test_old_crossings_stay_old_when_a_phase_moves_the_globs(tmp_path: Path) -> None:
+    repo = init(tmp_path / "repo")
+    since = commit(repo, {"core/a.toy": "import web/h\n", "web/h.toy": "ext x\n"}, "base")
+    commit(repo, {"README": "x"}, "docs")
+    git(repo, "mv", "web", "site")
+    moved = commit(repo, {"core/a.toy": "import site/h\n"}, "move web to site")
+    after = {**_RULESET, "modules": {"core": ["core/**"], "web": ["site/**"]}}
+    spec = {
+        "name": "x", "replay": {"since": since, "until": moved},
+        "phases": [{"start": since, "ruleset": _RULESET}, {"start": moved, "ruleset": after}],
+    }  # fmt: skip
+    assert _run(repo, spec, tmp_path / "out")["events"] == 0
+
+
 def test_cli_runs_and_reports_errors(tmp_path: Path, capsys) -> None:
     repo, sha = _history(tmp_path)
     spec_path = tmp_path / "spec.yml"

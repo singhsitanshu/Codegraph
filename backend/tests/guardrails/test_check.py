@@ -2,12 +2,15 @@
 
 from collections.abc import Iterable
 
+import pytest
+
 from app.guardrails.check import check, evaluate
 from app.guardrails.model import (
     Exemption,
     ImportEdge,
     ImportGraph,
     ImportKind,
+    Mode,
     RawImport,
     Rule,
     RuleSet,
@@ -117,13 +120,12 @@ def test_new_existing_and_resolved() -> None:
     assert pairs(result.introduced) == [("models/c.py", "services/b.py")]
     assert pairs(result.existing) == [("models/a.py", "services/a.py")]
     assert pairs(result.resolved) == [("models/b.py", "services/a.py")]
-    assert not result.passed
 
 
 def test_second_import_of_the_same_pair_is_not_new() -> None:
     first = edge("models/a.py", "services/a.py", 1)
     result = compare(graph(first), graph(first, edge("models/a.py", "services/a.py", 40)))
-    assert result.passed and len(result.existing) == 1
+    assert not result.introduced and len(result.existing) == 1
 
 
 def test_renamed_source_and_target_stay_existing() -> None:
@@ -132,7 +134,7 @@ def test_renamed_source_and_target_stay_existing() -> None:
         graph(edge("models/z/a.py", "services/z.py")),
         {"models/a.py": "models/z/a.py", "services/a.py": "services/z.py"},
     )
-    assert result.passed and len(result.existing) == 1 and not result.resolved
+    assert not result.introduced and len(result.existing) == 1 and not result.resolved
 
 
 def test_moving_a_file_into_a_lower_module_is_new() -> None:
@@ -148,12 +150,12 @@ def test_renamed_go_package() -> None:
     old, new = ["services/x/a.go", "services/x/b.go", "services/x/c.go"], ["services/y/a.go", "services/y/b.go"]
     base = graph(edge("models/a.go", "services/x"), files=old)
     renames = dict(zip(old, new, strict=False))
-    assert compare(base, graph(edge("models/a.go", "services/y"), files=new), renames).passed
+    assert not compare(base, graph(edge("models/a.go", "services/y"), files=new), renames).introduced
     # The old directory survives with one file: neither half counts as new.
     both = graph(
         edge("models/a.go", "services/y"), edge("models/a.go", "services/x"), files=[*new, "services/x/c.go"]
     )
-    assert compare(base, both, renames).passed
+    assert not compare(base, both, renames).introduced
 
 
 def test_reorganising_the_forbidden_module_is_not_new() -> None:
@@ -161,7 +163,7 @@ def test_reorganising_the_forbidden_module_is_not_new() -> None:
     base = graph(edge("models/a.go", "services"), files=["services/x.go"])
     head = graph(edge("models/a.go", "services/user"), files=["services/user/x.go"])
     result = compare(base, head)
-    assert result.passed and pairs(result.existing) == [("models/a.go", "services/user")]
+    assert not result.introduced and pairs(result.existing) == [("models/a.go", "services/user")]
 
 
 def test_a_second_forbidden_module_in_the_same_file_is_new() -> None:
@@ -174,7 +176,7 @@ def test_a_second_forbidden_module_in_the_same_file_is_new() -> None:
 def test_import_that_moves_to_another_file_is_not_new_but_a_copy_is() -> None:
     base = graph(edge("models/a.py", "services/a.py"))
     moved = graph(edge("models/b.py", "services/a.py"), files=["models/a.py"])
-    assert compare(base, moved).passed
+    assert not compare(base, moved).introduced
     copied = graph(edge("models/a.py", "services/a.py"), edge("models/b.py", "services/a.py"))
     assert pairs(compare(base, copied).introduced) == [("models/b.py", "services/a.py")]
     # One import left, two arrived: one of them is new.
@@ -197,3 +199,195 @@ def test_order_does_not_depend_on_input() -> None:
     head = graph(*edges)
     assert compare(graph(), head) == compare(graph(), head)
     assert [v.edge.source for v in compare(graph(), head).introduced] == ["models/a.py", "models/b.py", "models/c.py"]
+
+
+# -- edited rules ---------------------------------------------------------
+
+
+def moved_folder(new_glob: str) -> RuleSet:
+    return rules(modules={**MODULES, "services": (new_glob,)})
+
+
+def test_moving_a_folder_together_with_its_glob_introduces_nothing() -> None:
+    # ef-cms 4140d23251: the persistence folder moved, and so did its path in the rules.
+    base = graph(edge("models/a.py", "services/a.py"), edge("models/b.py", "services/b.py"))
+    head = graph(edge("models/a.py", "core/services/a.py"), edge("models/b.py", "core/services/b.py"))
+    renames = {f"services/{n}.py": f"core/services/{n}.py" for n in "ab"}
+    after = moved_folder("core/services/**")
+    assert len(check(after, base, head, renames).introduced) == 2  # what used to happen
+    result = check(after, base, head, renames, base_ruleset=rules())
+    assert not result.introduced and len(result.existing) == 2
+
+    # A new importer in the same change still counts, next to those that were there.
+    more = graph(*head.edges, edge("models/c.py", "core/services/a.py"))
+    result = check(after, base, more, renames, base_ruleset=rules())
+    assert pairs(result.introduced) == [("models/c.py", "core/services/a.py")]
+    # It is not the first, although base had nothing under the new globs.
+    assert not result.notes
+
+
+def test_moving_a_file_into_a_lower_module_is_new_even_if_the_rules_change_too() -> None:
+    result = check(
+        moved_folder("core/services/**"),
+        graph(edge("web/a.py", "services/a.py")),
+        graph(edge("models/a.py", "core/services/a.py")),
+        {"web/a.py": "models/a.py", "services/a.py": "core/services/a.py"},
+        base_ruleset=rules(),
+    )
+    assert len(result.introduced) == 1
+
+
+def test_narrowing_a_blocking_rule_gives_no_cover_to_a_new_import() -> None:
+    block = Rule("below", ("models",), ("services",), mode=Mode.BLOCK)
+    base = graph(edge("models/a.py", "services/open.py"))
+    head = graph(*base.edges, edge("models/a.py", "services/secret/x.py"))
+    narrowed = rules(block, modules={**MODULES, "services": ("services/secret/**",)})
+    result = check(narrowed, base, head, {}, base_ruleset=rules(block))
+    assert pairs(result.introduced) == [("models/a.py", "services/secret/x.py")] and result.blocked
+
+
+# -- notes ----------------------------------------------------------------
+
+
+def test_one_note_per_pair_of_modules() -> None:
+    both = Rule("below", ("models",), ("services", "web"))
+    head = graph(
+        edge("models/a.py", "services/a.py"),
+        edge("models/b.py", "services/a.py"),
+        edge("models/a.py", "web/a.py", 2),
+    )
+    notes = check(rules(both), graph(), head, {}).notes
+    assert [(n.source_module, n.target_module, len(n.imports), n.first) for n in notes] == [
+        ("models", "services", 2, True),
+        ("models", "web", 1, True),
+    ]
+
+
+def test_one_statement_reaching_two_files_is_one_import() -> None:
+    first, second = (ImportEdge("models/a.py", f"services/{n}.py", 1, "from services import a, b") for n in "ab")
+    (note,) = compare(graph(), graph(first, second)).notes
+    assert [i.targets for i in note.imports] == [("services/a.py", "services/b.py")]
+
+
+def test_advice_is_given_only_for_the_first_import_of_any_kind() -> None:
+    new = edge("models/new.py", "services/a.py")
+    exempted = Rule("r", ("models",), ("services",), exemptions=(Exemption("models/known.py", "services/**"),))
+
+    def advised(*before: ImportEdge, **kwargs) -> bool:
+        return bool(check(rules(exempted), graph(*before, **kwargs), graph(*before, new, **kwargs), {}).notes)
+
+    assert advised()
+    assert advised(edge("services/a.py", "models/a.py"))
+    assert not advised(edge("models/a.py", "services/b.py"))
+    assert not advised(edge("models/known.py", "services/a.py"))
+    assert not advised(edge("models/t.py", "services/a.py", kind=ImportKind.TYPE_ONLY))
+    assert not advised(edge("models/vendor/a.py", "services/a.py"))
+    assert not advised(edge("models/gen.py", "services/a.py"), generated=["models/gen.py"])
+
+
+def test_tests_do_not_use_up_the_first_import_but_are_mentioned() -> None:
+    new = edge("models/new.py", "services/a.py")
+    for before in (edge("models/tests/test_a.py", "services/a.py"), edge("models/a.py", "services/testdata/a.py")):
+        (note,) = compare(graph(before), graph(before, new)).notes
+        assert note.first and note.tests_did
+    assert not compare(graph(), graph(new)).notes[0].tests_did
+
+
+def test_first_sees_a_package_only_partly_in_the_module() -> None:
+    modules = {**MODULES, "services": ("services/a*.go",)}
+    files = ["services/a1.go", "services/b.go"]
+    base = graph(edge("models/x.go", "services"), files=files)
+    head = graph(*base.edges, edge("models/y.go", "services/a1.go"), files=files)
+    result = check(rules(modules=modules), base, head, {})
+    assert result.introduced and not result.notes
+
+
+def test_first_for_a_rule_about_everything_else() -> None:
+    rule = Rule("r", ("*",), ("models",), allowed=("services",))
+    new = edge("web/a.py", "models/a.py")
+    assert check(rules(rule), graph(), graph(new), {}).notes[0].first
+    allowed = edge("services/a.py", "models/a.py")
+    assert not check(rules(rule), graph(allowed), graph(allowed, new), {}).notes
+
+
+def test_blocking_rules_catch_every_new_crossing_and_come_first() -> None:
+    advise = Rule("a", ("models",), ("web",))
+    block = Rule("b", ("models",), ("services",), mode=Mode.BLOCK)
+    base = graph(edge("models/a.py", "services/a.py"))
+    head = graph(*base.edges, edge("models/b.py", "services/a.py"), edge("models/b.py", "web/a.py"))
+    result = check(rules(advise, block), base, head, {})
+    assert [(n.rule.id, n.first) for n in result.notes] == [("b", False), ("a", True)]
+    assert result.blocked
+
+
+def test_evidence_counts_the_usual_direction_and_spots_loops() -> None:
+    usual = [edge(f"services/{n}.py", "models/a.py") for n in "abc"]
+    base = graph(*usual, edge("services/tests/test_x.py", "models/a.py"))
+    (note,) = compare(base, graph(*base.edges, edge("models/b.py", "services/a.py"))).notes
+    assert (note.opposite_files, note.loop, note.imports[0].returned) == (3, True, False)
+    (note,) = compare(base, graph(*base.edges, edge("models/a.py", "services/a.py"))).notes
+    assert note.imports[0].returned
+    # The change also turned the usual imports around, so no loop is left.
+    (note,) = compare(base, graph(edge("models/b.py", "services/a.py"))).notes
+    assert (note.opposite_files, note.loop) == (3, False)
+
+
+# -- code that only moved -------------------------------------------------
+
+BLOCK = Rule("below", ("models",), ("services",), mode=Mode.BLOCK)
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "renames"),
+    [
+        # The importing file moved: baed7ab63ae2, 28846205e24e, 9061ddcb5b5b in screen-1.
+        (("web/a.py", "services/x.py"), ("models/a.py", "services/x.py"), {"web/a.py": "models/a.py"}),
+        # The imported file moved.
+        (("models/a.py", "web/x.py"), ("models/a.py", "services/x.py"), {"web/x.py": "services/x.py"}),
+        # A test helper became production code: 6a3b9c662b51.
+        (
+            ("models/test/a.py", "services/x.py"),
+            ("models/a.py", "services/x.py"),
+            {"models/test/a.py": "models/a.py"},
+        ),
+        # Both moved, but only the first of the moves changed module.
+        (
+            ("web/a.py", "services/x.py"),
+            ("models/a.py", "services/z/x.py"),
+            {"web/a.py": "models/a.py", "services/x.py": "services/z/x.py"},
+        ),
+    ],
+)
+def test_moved_code_is_silent_unless_the_rule_blocks(
+    before: tuple[str, str], after: tuple[str, str], renames: dict[str, str]
+) -> None:
+    base, head = graph(edge(*before)), graph(edge(*after))
+    assert compare(base, head, renames).introduced and not compare(base, head, renames).notes
+    (note,) = check(rules(BLOCK), base, head, renames).notes
+    assert note.imports[0].moved == (next(iter(renames.items())),)
+
+
+def test_java_neighbours_that_part_ways_only_moved() -> None:
+    # fa2917d397e5: inside one package Java needs no import, so base shows none.
+    base = graph(files=["models/Snapshot.java", "models/Update.java", "models/sub/Other.java"])
+    head = graph(edge("models/Snapshot.java", "services/Update.java"))
+    renames = {"models/Update.java": "services/Update.java"}
+    assert not compare(base, head, renames).notes
+    assert check(rules(BLOCK), base, head, renames).notes[0].imports[0].moved == tuple(renames.items())
+    # From another package it would have needed one, so there it is new.
+    assert compare(base, graph(edge("models/sub/Other.java", "services/Update.java")), renames).notes
+
+
+def test_a_new_import_is_not_excused_by_a_move_beside_it() -> None:
+    base = graph(edge("web/a.py", "services/x.py"))
+    head = graph(edge("models/a.py", "services/x.py"), edge("models/b.py", "services/x.py"))
+    (note,) = compare(base, head, {"web/a.py": "models/a.py"}).notes
+    assert [i.edge.source for i in note.imports] == ["models/b.py"]
+
+
+def test_a_new_import_in_a_moved_file_is_new() -> None:
+    renames, head = {"web/a.py": "models/a.py"}, graph(edge("models/a.py", "services/x.py"))
+    assert compare(graph(files=["web/a.py", "services/x.py"]), head, renames).notes
+    # A type that is now needed at run time is a new dependency as well.
+    typed = graph(edge("web/a.py", "services/x.py", kind=ImportKind.TYPE_ONLY))
+    assert compare(typed, head, renames).notes

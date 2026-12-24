@@ -1,21 +1,23 @@
 """``python -m app.guardrails suggest|check``.
 
-Exit codes: 0 pass, 1 new violations, 2 could not check. A check that could not run, or
-that had nothing to run, is never reported as a pass.
+``check`` advises. It exits with 1 only when a rule the team marked ``mode: block`` is newly
+crossed, with 0 otherwise, and with 2 when it could not check. In that last case standard
+output stays empty, so it cannot be mistaken for a clean result.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app.guardrails import report
 from app.guardrails.check import check, checked_files
-from app.guardrails.model import ImportGraph, RuleSet, Suggestion
+from app.guardrails.model import CheckResult, ImportGraph, Mode, RuleSet, Suggestion
 from app.guardrails.rules import (
     EVERYTHING,
     FORMAT_VERSION,
@@ -34,7 +36,7 @@ DEFAULT_RULES = ".codegraph/architecture.yml"
 DEFAULT_HISTORY = 4
 HISTORY_WINDOW = timedelta(days=365)
 
-PASS, VIOLATIONS, CANNOT_CHECK = 0, 1, 2
+PASS, BLOCKED, CANNOT_CHECK = 0, 1, 2
 
 
 class CannotCheck(Exception):
@@ -57,8 +59,10 @@ def _parser() -> argparse.ArgumentParser:
 
     verify = commands.add_parser(
         "check",
-        help="find imports that newly cross a boundary",
-        description="Compares commits. Uncommitted changes are not looked at.",
+        help="point out imports that newly cross a boundary",
+        description="Compares commits; uncommitted changes are not looked at. Exits with 1 only "
+        "if a rule with `mode: block` is newly crossed, and with 2 if it could not check. "
+        "Markdown output is empty when there is nothing to say.",
     )
     verify.add_argument("--repo", default=".")
     verify.add_argument("--base", required=True, metavar="REF")
@@ -69,6 +73,11 @@ def _parser() -> argparse.ArgumentParser:
         help="rule file inside the repository, read from head (default: %(default)s)",
     )
     source.add_argument("--rules-file", type=Path, metavar="PATH", help="rule file on disk")
+    verify.add_argument(
+        "--confirmed-only", action="store_true",
+        help="without a confirmed rule, stop with exit code 2 instead of advising on "
+        "boundaries read from the code",
+    )
     verify.add_argument("--format", choices=("text", "markdown", "json"), default="text")
     return parser
 
@@ -117,9 +126,11 @@ def _proposal_file(suggestions: Sequence[Suggestion]) -> str:
     for s in suggestions:
         modules.update(s.modules)
     lines = [
-        "# Architecture rules proposed by Codegraph. Nothing here is enforced yet.",
+        "# Architecture rules proposed by Codegraph. Nobody has confirmed them yet.",
         "# To confirm a rule, remove the '# ' in front of its lines. Delete the ones you",
         "# do not want, and any module left unused.",
+        "# A confirmed rule adds a note to the first change that crosses it. Add `mode: block`",
+        "# to a rule to make the check fail on every new crossing instead.",
         f"version: {FORMAT_VERSION}",
         "",
         *dump_modules(modules).splitlines(),
@@ -149,6 +160,13 @@ def _exists(path: Path) -> str:
     return f"{path} already exists and was left alone. Choose another path for --write."
 
 
+def _proposals(
+    repo: GitRepository, builder: GraphBuilder, ref: str, wanted: int
+) -> tuple[Suggestion, ...]:
+    earlier = (builder.build(commit) for commit in history_commits(repo, ref, wanted))
+    return suggest(builder.build(ref), earlier)
+
+
 def _run_suggest(args: argparse.Namespace) -> int:
     from app.guardrails.graph import GraphBuilder
     from app.guardrails.snapshot import GitRepository
@@ -160,12 +178,7 @@ def _run_suggest(args: argparse.Namespace) -> int:
         graph = builder.build(args.ref)
         if not graph.files:
             raise CannotCheck("no supported source files at this commit")
-
-        def history() -> Iterator[ImportGraph]:
-            for commit in history_commits(repo, args.ref, args.history):
-                yield builder.build(commit)
-
-        suggestions = suggest(graph, history())
+        suggestions = _proposals(repo, builder, args.ref, args.history)
     render = report.suggestions_json if args.format == "json" else report.suggestions_text
     sys.stdout.write(render(suggestions))
     if args.write and suggestions:
@@ -181,7 +194,7 @@ def _run_suggest(args: argparse.Namespace) -> int:
 
 def _read_text(repo: GitRepository, commit: str, path: str) -> str | None:
     sha = repo.tree(commit).get(path)
-    return None if sha is None else _decode(repo.read_blob(sha), path)
+    return None if sha is None else _decode(repo.read_blob(sha), f"{path} at {commit[:10]}")
 
 
 def _decode(data: bytes, path: object) -> str:
@@ -191,21 +204,15 @@ def _decode(data: bytes, path: object) -> str:
         raise RuleError(f"{path} is not UTF-8 text") from None
 
 
-def _missing_rules(repo: GitRepository, args: argparse.Namespace, base: str) -> str:
-    if args.rules in repo.tree(base) or args.rules in repo.tree(args.base):
-        return (
-            f"{args.rules} exists on the base but not on the head. "
-            "Restore it, or merge the base branch, so that the boundaries can be checked."
-        )
-    return (
-        f"{args.rules} not found. Create one with "
-        f"`python -m app.guardrails suggest --write {args.rules}` and commit it."
-    )
+def _blocking(ruleset: RuleSet) -> RuleSet:
+    return replace(ruleset, rules=tuple(r for r in ruleset.rules if r.mode is Mode.BLOCK))
 
 
 def _rule_changes(before: RuleSet, after: RuleSet) -> list[str]:
     old, new = ({r.id: r for r in s.rules} for s in (before, after))
+    still_blocking = {r.id for r in _blocking(after).rules}
     groups = {
+        "rules that no longer block": sorted({r.id for r in _blocking(before).rules} - still_blocking),
         "rules removed": sorted(old.keys() - new.keys()),
         "rules added": sorted(new.keys() - old.keys()),
         "rules edited": sorted(i for i in old.keys() & new.keys() if old[i] != new[i]),
@@ -218,37 +225,143 @@ def _rule_changes(before: RuleSet, after: RuleSet) -> list[str]:
     return [f"{label}: {', '.join(items)}" for label, items in groups.items() if items]
 
 
-def _rules_changed_notes(path: str, before: str | None, after: str, ruleset: RuleSet) -> list[str]:
-    if before == after:
-        return []
-    if before is None:
-        return [f"This change adds the architecture rules in {path}. Please review them."]
-    note = f"This change edits the architecture rules in {path}, and was checked with the edited rules."
+@dataclass(frozen=True, slots=True)
+class _Rules:
+    """Which rules apply, and what the change did to them."""
+
+    current: RuleSet | None  # None: nothing confirmed
+    previous: RuleSet | None = None  # only if the change edits the rule file
+    warnings: tuple[str, ...] = ()
+
+
+def _find_rules(repo: GitRepository, args: argparse.Namespace, base: str, head: str) -> _Rules:
+    if args.rules_file:
+        ruleset = load_ruleset(_decode(args.rules_file.read_bytes(), args.rules_file))
+        return _Rules(ruleset if ruleset.rules else None)
+
+    path = args.rules
+    after = _read_text(repo, head, path)
     try:
-        changes = _rule_changes(load_ruleset(before), ruleset)
+        before = _read_text(repo, base, path)
     except RuleError:
-        return [f"{note} The previous version could not be read, so compare it by hand."]
+        before = "[unreadable"  # dealt with below, like any other broken version
+    if before is None and after is None:
+        # A branch older than the rule file would otherwise be judged as if it had none.
+        before = after = _read_text(repo, args.base, path)
+    current = load_ruleset(after) if after is not None else None
+    if current and not current.rules:
+        current = None
+    if before == after:
+        return _Rules(current)
+    if before is None:
+        added = f"This change adds the architecture rules in {path}. Please review them."
+        return _Rules(current, None, (added,))
+
+    try:
+        previous = load_ruleset(before)
+    except RuleError as exc:
+        if current is None:
+            raise RuleError(f"{path} is gone or empty, and its version on the base is broken: {exc}") from exc
+        warning = f"This change edits {path}. The previous version could not be read, so compare it by hand."
+        return _Rules(current, None, (warning,))
+    if current is None:
+        what = "removes" if after is None else "leaves no confirmed rule in"
+        if _blocking(previous).rules:
+            ids = ", ".join(r.id for r in _blocking(previous).rules)
+            raise CannotCheck(
+                f"this change {what} {path}, which has rules that block ({ids}). Restore them, or "
+                "first change them to `mode: advise` in a change of its own."
+            )
+        gone = (f"This change {what} {path}.",) if previous.rules else ()
+        return _Rules(None, None, gone)
+    warning = f"This change edits the architecture rules in {path}, and was checked with the edited rules."
     # One warning each, so a long list cannot push the others out of view.
-    return [note, *(f"Rule file, {change}." for change in changes)]
+    changes = (f"Rule file, {change}." for change in _rule_changes(previous, current))
+    return _Rules(current, previous, (warning, *changes))
 
 
-def _coverage_notes(ruleset: RuleSet, base: ImportGraph, head: ImportGraph) -> list[str]:
-    """Rules that check nothing look exactly like rules that pass, so name them."""
+def _coverage(
+    ruleset: RuleSet, base: ImportGraph, head: ImportGraph
+) -> tuple[list[str], list[str]]:
+    """Modules that match nothing, as (caused by this change, true before it as well).
+
+    Rules that look at nothing are otherwise indistinguishable from rules that are kept.
+    """
     before, now = checked_files(ruleset, base), checked_files(ruleset, head)
-    empty = {name for name, count in now.items() if not count}
-    if all(
-        empty.issuperset(rule.targets) or (rule.sources != (EVERYTHING,) and empty.issuperset(rule.sources))
+    caused, standing = [], []
+    for name in (n for n, count in now.items() if not count):
+        text = f"Module {name} matches no source file, so its rules do not look at anything."
+        if before[name]:
+            caused.append(f"{text} It matched {before[name]} before this change.")
+        else:
+            standing.append(text)
+    return caused, standing
+
+
+def _covers_nothing(ruleset: RuleSet, head: ImportGraph) -> bool:
+    empty = {name for name, count in checked_files(ruleset, head).items() if not count}
+    return all(
+        empty.issuperset(rule.targets)
+        or (rule.sources != (EVERYTHING,) and empty.issuperset(rule.sources))
         for rule in ruleset.rules
-    ):
-        raise CannotCheck(
-            "no rule covers any source file at this commit. Update the paths under `modules`: "
-            f"{', '.join(sorted(empty))} matched nothing."
-        )
-    notes = []
-    for name in sorted(empty):
-        was = f" It matched {before[name]} before this change." if before[name] else ""
-        notes.append(f"Module {name} matches no checked source file, so rules do not cover it.{was}")
-    return notes
+    )
+
+
+def _no_longer_blocked(
+    previous: RuleSet, base: ImportGraph, head: ImportGraph, renames: dict[str, str], result: CheckResult
+) -> list[str]:
+    """New imports the old blocking rules would have stopped. Editing a rule must not hide them."""
+    stopped = {
+        (i.edge.source, target)
+        for note in result.notes if note.rule.mode is Mode.BLOCK
+        for i in note.imports for target in i.targets
+    }
+    missed: dict[str, list[str]] = {}
+    for v in check(_blocking(previous), base, head, renames).introduced:
+        if (v.edge.source, v.edge.target) not in stopped:
+            missed.setdefault(v.rule_id, []).append(f"{v.edge.source}:{v.edge.line}")
+    return [
+        f"Before this change edited it, the rule {rule_id} would have blocked "
+        f"{', '.join(places[:3])}{f' and {len(places) - 3} more' if len(places) > 3 else ''}."
+        for rule_id, places in missed.items()
+    ]
+
+
+def propose(
+    repo: GitRepository, builder: GraphBuilder, commit: str, history: int = DEFAULT_HISTORY
+) -> RuleSet:
+    """The boundaries ``check`` advises on while nobody has confirmed any."""
+    suggestions = _proposals(repo, builder, commit, history)
+    modules = {name: globs for s in suggestions for name, globs in s.modules.items()}
+    # The note gives fresher evidence than a reason written when the rule was proposed.
+    return RuleSet(modules, tuple(replace(s.rule, reason="") for s in suggestions))
+
+
+def advise(
+    repo: GitRepository,
+    builder: GraphBuilder,
+    base: str,
+    head: str,
+    ruleset: RuleSet | None = None,
+    *,
+    base_ruleset: RuleSet | None = None,
+) -> CheckResult:
+    """Compare two commits exactly as ``check`` does; ``.notes`` is what it would say.
+
+    Without a ``ruleset`` the boundaries are proposed from ``base``: never from ``head``, or
+    a change could argue its own imports into the pattern. Proposing takes far longer than
+    comparing, so a caller with many changes should pass the result of ``propose`` instead.
+    """
+    if ruleset is None:
+        ruleset = propose(repo, builder, base)
+    return check(
+        ruleset,
+        builder.build(base),
+        builder.build(head),
+        repo.renames(base, head),
+        changed=repo.changed(base, head),
+        base_ruleset=base_ruleset,
+    )
 
 
 def _run_check(args: argparse.Namespace) -> int:
@@ -258,38 +371,51 @@ def _run_check(args: argparse.Namespace) -> int:
     with GitRepository(args.repo) as repo:
         head = repo.resolve(args.head)
         base = repo.merge_base(args.base, head)
-        notes: list[str] = []
-        if args.rules_file:
-            ruleset = load_ruleset(_decode(args.rules_file.read_bytes(), args.rules_file))
-        else:
-            text = _read_text(repo, head, args.rules)
-            if text is None:
-                raise CannotCheck(_missing_rules(repo, args, base))
-            ruleset = load_ruleset(text)
-            before_text = None
-            try:
-                before_text = _read_text(repo, base, args.rules)
-            except RuleError:
-                before_text = ""
-            notes += _rules_changed_notes(args.rules, before_text, text, ruleset)
-        if not ruleset.rules:
-            detail = " ".join(notes)
-            raise CannotCheck(f"the rule file has no confirmed rule, so nothing was checked. {detail}")
+        rules = _find_rules(repo, args, base, head)
+        if rules.current is None and args.confirmed_only:
+            raise CannotCheck("there is no confirmed rule, and --confirmed-only was given")
 
-        builder: GraphBuilder = GraphBuilder(repo)
+        builder = GraphBuilder(repo)
         base_graph, head_graph = builder.build(base), builder.build(head)
-        notes += _coverage_notes(ruleset, base_graph, head_graph)
-        result = check(
-            ruleset, base_graph, head_graph, repo.renames(base, head), changed=repo.changed(base, head)
-        )
+        warnings, remarks = list(rules.warnings), []
+        if rules.current is None:
+            ruleset = propose(repo, builder, base)
+            if ruleset.rules:
+                remarks.append("There are no confirmed rules, so boundaries were read from the code.")
+            else:
+                remarks.append("There are no confirmed rules, and the code shows no clear boundary.")
+        else:
+            ruleset = rules.current
+            if _covers_nothing(ruleset, head_graph):
+                raise CannotCheck(
+                    "no rule covers any source file at this commit. Update the paths under `modules`."
+                )
+        caused, standing = _coverage(ruleset, base_graph, head_graph)
+        # Nobody wrote the modules of a proposal, so nobody needs to repair them.
+        (warnings if rules.current else remarks).extend(caused)
+        remarks += standing
+
+        result = advise(repo, builder, base, head, ruleset, base_ruleset=rules.previous)
+        if rules.previous:
+            renames = repo.renames(base, head)
+            warnings += _no_longer_blocked(rules.previous, base_graph, head_graph, renames, result)
+    context = report.Context(
+        confirmed=rules.current is not None,
+        rules_path=str(args.rules_file or args.rules),
+        rules_checked=len(ruleset.rules),
+        base=base,
+        head=head,
+        warnings=tuple(warnings),
+        remarks=tuple(remarks),
+    )
     render = {
         "text": report.check_text,
         "markdown": report.check_markdown,
         "json": report.check_json,
     }[args.format]
-    sys.stdout.write(render(result, ruleset, notes))
+    sys.stdout.write(render(result, context))
     sys.stdout.flush()
-    return PASS if result.passed else VIOLATIONS
+    return BLOCKED if result.blocked else PASS
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -297,7 +423,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     run = _run_suggest if args.command == "suggest" else _run_check
     try:
         return run(args)
-    # Python exits with 1 on an uncaught error, which here would mean "new violations".
+    # Python exits with 1 on an uncaught error, which here would mean "blocked".
     except RuleError as exc:
         message = f"rule file: {exc}"
     except Exception as exc:
