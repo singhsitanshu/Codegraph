@@ -68,6 +68,23 @@ rule), or `none`.
 Also reported, not gated: what happens if a team accepts every proposal unread, the
 share of imports left unresolved, and replay time.
 
-## Deviations
+## Deviations and clarifications
 
-None yet.
+The gates are unchanged. Everything here was written after the dev runs and before the
+engine was run on any held-out repository.
+
+- **"Introduced" is stricter than first planned.** On dev, refactors inside a forbidden
+  module ("move user model into models/user") re-flagged every file that already
+  imported it. A violation is now introduced only if the file did not already import
+  that forbidden module, and the import did not just move from another file. This cut
+  gitea from 49 events to 25.
+- **G4 unit.** A `layers` rule counts as one rule per pair, as the engine expands it.
+  *Mostly followed at the start* means at most 10% of the source files break it.
+  *Proposed* means the proposals forbid at least half of the file pairs it forbids.
+  Rules first documented mid-window are measured at the start of their phase.
+  *Contradicts* means the text permits the import that a proposal forbids; the two
+  reviewers judge that. Silence in the text is not a contradiction.
+- **Exposure.** The curator, who chose the repositories and wrote the rules, did not run
+  the engine. The JavaScript/Java developer reported running a trial script over the
+  shared clones, held-out ones included; it printed nothing and led to no change. One
+  developer had read access to all clones. No engine change was based on held-out code.
