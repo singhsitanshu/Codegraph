@@ -130,5 +130,5 @@ when it is most likely to matter was accurate and polite, but gave about one use
 in 3,000 changes. No real team was asked, because step 2 required passing this screen.
 
 **What is proven and worth keeping:** the import engine. It reads four language families
-from git alone, resolves 98% or more of non-test imports in seven of the eight fresh
+from git alone, resolves about 98% or more of non-test imports in seven of the eight fresh
 repositories (Iceberg: 79%), and all 13 notes it produced here were judged true.
