@@ -35,8 +35,9 @@ ORDER BY f.path
 FUNCTIONS_IN_FILE_QUERY = """
 MATCH (f:File {path: $file_path, repo_name: $repo_name})-[:DEFINES]->
       (fn:Function)
-RETURN coalesce(fn.qualified_name, fn.name) AS function_name
-ORDER BY fn.start_line, function_name
+RETURN coalesce(fn.qualified_name, fn.name) AS function_name,
+       fn.start_line AS start_line
+ORDER BY start_line, function_name
 """
 
 OUTGOING_DEPENDENCIES_QUERY = """
@@ -80,10 +81,44 @@ RETURN c.community_id AS id,
 ORDER BY function_count DESC
 """
 
-REPOSITORY_TOKEN_QUERY = """
-MATCH (repository:Repository {repo_name: $repo_name})
-RETURN coalesce(repository.total_tokens, 0) AS total_tokens
-LIMIT 1
+FIND_FUNCTIONS_BY_NAME_QUERY = """
+MATCH (fn:Function {repo_name: $repo_name})
+WHERE toLower(fn.name) CONTAINS toLower($func_name)
+   OR toLower(fn.qualified_name) CONTAINS toLower($func_name)
+RETURN coalesce(fn.qualified_name, fn.name) AS function_name,
+       fn.file_path AS file_path,
+       fn.signature AS signature,
+       fn.start_line AS start_line,
+       fn.end_line AS end_line
+ORDER BY CASE
+             WHEN $func_name IN [fn.name, fn.qualified_name] THEN 0
+             WHEN toLower($func_name) IN
+                  [toLower(fn.name), toLower(fn.qualified_name)] THEN 1
+             ELSE 2
+         END,
+         function_name, file_path, start_line, fn.start_column
+LIMIT $limit
+"""
+
+# Source is returned only for a single match, so listing the candidates for an
+# ambiguous name never loads their code.
+FUNCTION_SOURCE_QUERY = """
+MATCH (fn:Function {repo_name: $repo_name})
+WHERE (fn.name = $func_name OR fn.qualified_name = $func_name)
+  AND ($file_path IS NULL OR fn.file_path = $file_path)
+  AND ($start_line IS NULL OR fn.start_line = $start_line)
+WITH fn
+ORDER BY fn.file_path, fn.start_line, fn.start_column
+LIMIT $limit
+WITH collect(fn) AS matches
+UNWIND matches AS fn
+RETURN elementId(fn) AS node_id,
+       coalesce(fn.qualified_name, fn.name) AS function_name,
+       fn.file_path AS file_path,
+       fn.signature AS signature,
+       fn.start_line AS start_line,
+       fn.end_line AS end_line,
+       CASE WHEN size(matches) = 1 THEN fn.raw_code END AS code
 """
 
 
@@ -164,16 +199,35 @@ async def fetch_architectural_subsystems(repo_name: str) -> list[dict[str, Any]]
     return await _read_records(ARCHITECTURAL_SUBSYSTEMS_QUERY, repo_name=repo_name)
 
 
-async def fetch_repository_total_tokens(repo_name: str) -> int:
-    """Return the stored full-source token count for one repository."""
+async def find_functions_by_name(
+    repo_name: str,
+    function_name: str,
+    limit: int,
+) -> list[dict[str, Any]]:
+    """Return functions whose name contains the text, exact matches first."""
 
-    async with get_neo4j_driver().session() as session:
-        result = await session.run(
-            REPOSITORY_TOKEN_QUERY,
-            repo_name=repo_name,
-        )
-        record = await result.single()
-    if record is None:
-        return 0
-    total_tokens = record["total_tokens"]
-    return total_tokens if isinstance(total_tokens, int) else int(total_tokens)
+    return await _read_records(
+        FIND_FUNCTIONS_BY_NAME_QUERY,
+        repo_name=repo_name,
+        func_name=function_name,
+        limit=limit,
+    )
+
+
+async def fetch_function_source(
+    repo_name: str,
+    function_name: str,
+    file_path: str | None,
+    start_line: int | None,
+    limit: int,
+) -> list[dict[str, Any]]:
+    """Return the definitions with this name, with ``code`` only if just one."""
+
+    return await _read_records(
+        FUNCTION_SOURCE_QUERY,
+        repo_name=repo_name,
+        func_name=function_name,
+        file_path=file_path,
+        start_line=start_line,
+        limit=limit,
+    )

@@ -2,8 +2,14 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import Icon from "../../shared/Icon.jsx";
+import { ANSWER_COMPONENTS } from "./answerMarkdown.js";
+import OpenedFunctions from "./OpenedFunctions.jsx";
 
-export default function ChatMessage({ message }) {
+export default function ChatMessage({
+  message,
+  canOpenFunctions,
+  onOpenFunction,
+}) {
   const isUser = message.role === "user";
   return (
     <div className={`flex gap-3 ${isUser ? "justify-end" : "justify-start"}`}>
@@ -24,7 +30,10 @@ export default function ChatMessage({ message }) {
             message.content
           ) : (
             <div className="chat-markdown">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={ANSWER_COMPONENTS}
+              >
                 {message.content}
               </ReactMarkdown>
             </div>
@@ -35,6 +44,13 @@ export default function ChatMessage({ message }) {
             <i className="typing-dot [animation-delay:150ms]" />
             <i className="typing-dot [animation-delay:300ms]" />
           </span>
+        )}
+        {message.source && (
+          <OpenedFunctions
+            source={message.source}
+            disabled={!canOpenFunctions}
+            onOpenFunction={onOpenFunction}
+          />
         )}
       </div>
     </div>

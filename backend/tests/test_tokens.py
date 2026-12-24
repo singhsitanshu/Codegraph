@@ -20,7 +20,7 @@ def test_count_tokens_uses_requested_model_encoding() -> None:
         assert tokens.count_tokens("hello world", "gpt-4o") == 3
 
     encoding_for_model.assert_called_once_with("gpt-4o")
-    encoding.encode.assert_called_once_with("hello world")
+    encoding.encode.assert_called_once_with("hello world", disallowed_special=())
     tokens._encoding_for_model.cache_clear()
 
 
@@ -45,6 +45,10 @@ def test_count_tokens_falls_back_for_unknown_model() -> None:
 
     get_encoding.assert_called_once_with("cl100k_base")
     tokens._encoding_for_model.cache_clear()
+
+
+def test_count_tokens_treats_special_tokens_as_ordinary_text() -> None:
+    assert tokens.count_tokens('END = "<|endoftext|>"') > tokens.count_tokens('END = ""')
 
 
 def test_count_tokens_validates_inputs() -> None:

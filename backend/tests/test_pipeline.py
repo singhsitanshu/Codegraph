@@ -11,12 +11,12 @@ import pytest
 from fastapi.testclient import TestClient
 from neo4j import Driver
 
-from app.agent.code_queries import search_functions_by_embedding
+from app.agent.code_queries import fetch_function_source, search_functions_by_embedding
 from app.agent.graph import (
     CodeAgentAnswer,
-    GraphRagMetrics,
     build_repository_tools,
 )
+from app.agent.source_reading import OpenedFunction, SourceReading
 from app.database.driver import close_neo4j_driver
 from app.embeddings.constants import EMBEDDING_DIMENSIONS
 from app.graph.schema import initialize_database
@@ -342,13 +342,21 @@ def test_api_chat_endpoint() -> None:
     client = TestClient(app)
 
     with patch(
-        "app.agent.routes.ask_code_agent_with_metrics",
+        "app.agent.routes.ask_code_agent",
         new=AsyncMock(
             return_value=CodeAgentAnswer(
                 answer="Mocked LangGraph response",
-                metrics=GraphRagMetrics(
-                    full_repo_tokens=1_000,
-                    context_tokens=100,
+                source=SourceReading(
+                    functions=[
+                        OpenedFunction(
+                            node_id="4:abc:12",
+                            name="Session.send",
+                            file_path="src/sessions.py",
+                            start_line=10,
+                            end_line=42,
+                            tokens=312,
+                        )
+                    ],
                 ),
             )
         ),
@@ -364,11 +372,20 @@ def test_api_chat_endpoint() -> None:
     assert response.status_code == 200
     assert response.json() == {
         "response": "Mocked LangGraph response",
-        "metrics": {
-            "full_repo_tokens": 1_000,
-            "context_tokens": 100,
-            "tokens_saved": 900,
-            "efficiency_percentage": 90.0,
+        "source": {
+            "functions": [
+                {
+                    "node_id": "4:abc:12",
+                    "name": "Session.send",
+                    "file_path": "src/sessions.py",
+                    "start_line": 10,
+                    "end_line": 42,
+                    "tokens": 312,
+                }
+            ],
+            "tokens_used": 312,
+            "token_limit": 8_000,
+            "limit_reached": False,
         },
     }
 
@@ -377,7 +394,7 @@ def test_api_chat_rejects_unscoped_frontend_payload() -> None:
     """Keep the required repository context visible in the API contract."""
 
     code_agent = AsyncMock(return_value="This must not be called")
-    with patch("app.agent.routes.ask_code_agent_with_metrics", new=code_agent):
+    with patch("app.agent.routes.ask_code_agent", new=code_agent):
         response = TestClient(app).post(
             "/api/chat",
             json={"message": "What calls mock_func?"},
@@ -419,7 +436,9 @@ def test_blast_radius_does_not_cross_repository_boundaries(
             blast_radius_a, blast_radius_b = (
                 next(
                     graph_tool
-                    for graph_tool in build_repository_tools(repo_name)
+                    for graph_tool in build_repository_tools(
+                        repo_name, SourceReading()
+                    )
                     if graph_tool.name == "query_graph_blast_radius"
                 )
                 for repo_name in (TEST_REPO_NAME, OTHER_TEST_REPO_NAME)
@@ -459,6 +478,107 @@ def test_blast_radius_does_not_cross_repository_boundaries(
     assert "caller_from_b" not in caller_names_a
     assert "caller_from_b" in caller_names_b
     assert "caller_from_a" not in caller_names_b
+
+
+def test_agent_finds_and_reads_functions_in_its_own_repository(
+    db_cleanup: Driver,
+) -> None:
+    """Run the real name and source queries, including an ambiguous name."""
+
+    alpha_source = "def send(self):\n        return 'alpha'"
+    source = (
+        f"class Alpha:\n    {alpha_source}\n\n"
+        "class Beta:\n    def send(self):\n        return 'beta'\n\n"
+        "def resend():\n    return 'again'\n"
+    )
+    repository = [
+        _parse(source, file_path="src/a.py"),
+        _parse("def SEND():\n    return 'upper'\n", file_path="src/b.py"),
+    ]
+    other_repository = [
+        _parse(
+            "def send():\n    return 'other'\n\ndef secret():\n    pass\n",
+            repo_name=OTHER_TEST_REPO_NAME,
+        )
+    ]
+    reading = SourceReading()
+
+    async def save_and_query() -> tuple[dict[str, str], list[dict[str, object]]]:
+        try:
+            await rebuild_repository_graph(repository, TEST_REPO_NAME, total_repo_tokens=1)
+            await rebuild_repository_graph(
+                other_repository, OTHER_TEST_REPO_NAME, total_repo_tokens=1
+            )
+            tools = {
+                tool.name: tool
+                for tool in build_repository_tools(TEST_REPO_NAME, reading)
+            }
+            find, read = tools["find_functions_by_name"], tools["read_function_source"]
+            outputs = {
+                "in_file": await tools["list_functions_in_file"].ainvoke(
+                    {"file_path": "src/a.py"}
+                ),
+                "found": await find.ainvoke({"name": "send"}),
+                "ambiguous": await read.ainvoke({"function_name": "send"}),
+                "by_line": await read.ainvoke(
+                    {"function_name": "send", "file_path": "src/a.py", "start_line": 2}
+                ),
+                "by_qualified_name": await read.ainvoke({"function_name": "Beta.send"}),
+                "wrong_file": await read.ainvoke(
+                    {"function_name": "Beta.send", "file_path": "src/b.py"}
+                ),
+                "other_repository": await read.ainvoke({"function_name": "secret"}),
+            }
+            candidates = await fetch_function_source(
+                TEST_REPO_NAME, "send", None, None, limit=5
+            )
+            return outputs, candidates
+        finally:
+            await close_neo4j_driver()
+
+    with patch(
+        "app.ingestion.graph_ingestion.generate_embeddings",
+        side_effect=_fake_embeddings,
+    ), patch(
+        "app.ingestion.graph_ingestion.run_leiden_clustering",
+        new=AsyncMock(),
+    ), patch(
+        "app.ingestion.graph_ingestion.label_and_store_communities",
+        new=AsyncMock(),
+    ):
+        outputs, candidates = asyncio.run(save_and_query())
+
+    assert outputs["in_file"] == (
+        "Functions in src/a.py:\n"
+        "- Alpha.send (line 2)\n"
+        "- Beta.send (line 6)\n"
+        "- resend (line 9)"
+    )
+    assert outputs["found"] == (
+        'Functions matching "send":\n'
+        "- Alpha.send(self) (src/a.py:2-3)\n"
+        "- Beta.send(self) (src/a.py:6-7)\n"
+        "- SEND() (src/b.py:1-2)\n"
+        "- resend() (src/a.py:9-10)"
+    )
+    assert "Several functions match send" in outputs["ambiguous"]
+    assert "Alpha.send(self) (src/a.py:2-3)" in outputs["ambiguous"]
+    assert "Beta.send(self) (src/a.py:6-7)" in outputs["ambiguous"]
+    assert "SEND" not in outputs["ambiguous"]
+    assert [candidate["code"] for candidate in candidates] == [None, None]
+    assert outputs["by_line"].endswith(f":\n{alpha_source}")
+    assert outputs["by_qualified_name"].endswith("return 'beta'")
+    assert outputs["wrong_file"].startswith("No function matches")
+    assert outputs["other_repository"].startswith("No function matches")
+
+    assert [function.name for function in reading.functions] == ["Alpha.send", "Beta.send"]
+    with db_cleanup.session() as session:
+        stored_ids = session.run(
+            "MATCH (fn:Function {repo_name: $repo_name, name: 'send'}) "
+            "RETURN elementId(fn) ORDER BY fn.start_line",
+            repo_name=TEST_REPO_NAME,
+        ).value()
+    assert [function.node_id for function in reading.functions] == stored_ids
 
 
 def test_initialize_database_creates_function_identity_constraint(

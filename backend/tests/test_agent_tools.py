@@ -20,19 +20,19 @@ from app.agent.code_queries import (
 from app.agent.graph import (
     ARCHITECTURE_TOOL_NAME,
     CODE_AGENT_SYSTEM_PROMPT,
-    CodeAgentAnswer,
-    GraphRagMetrics,
-    _run_code_agent,
-    _tool_context_text,
-    ask_code_agent_with_metrics,
+    FIND_FUNCTIONS_TOOL_NAME,
+    READ_FUNCTION_TOOL_NAME,
+    ask_code_agent,
     build_repository_tools,
 )
+from app.agent.source_reading import SourceReading
 from app.embeddings.constants import FUNCTION_EMBEDDING_INDEX
 
 
 REPO = "owner/repository"
 TOOLS = {
-    graph_tool.name: graph_tool for graph_tool in build_repository_tools(REPO)
+    graph_tool.name: graph_tool
+    for graph_tool in build_repository_tools(REPO, SourceReading())
 }
 
 
@@ -50,6 +50,14 @@ def test_code_agent_system_prompt_requires_structured_markdown() -> None:
     assert ARCHITECTURE_TOOL_NAME in TOOLS
     assert "labeled architectural" in rendered_prompt
     assert "function count" in rendered_prompt
+    for tool_name in (FIND_FUNCTIONS_TOOL_NAME, READ_FUNCTION_TOOL_NAME):
+        assert f"`{tool_name}`" in rendered_prompt
+        assert tool_name in TOOLS
+    assert "8,000 tokens" in rendered_prompt
+    assert "Only the code of functions can be read" in rendered_prompt
+    assert "call tools before answering" in rendered_prompt
+    assert "never decline or ask to narrow the scope" in rendered_prompt
+    assert "unless a tool returned it" in rendered_prompt
 
 
 def _invoke_tool(tool, arguments, records):
@@ -92,15 +100,15 @@ def test_list_functions_in_file_formats_function_names() -> None:
             "file_path": " src/client.py ",
         },
         [
-            {"function_name": "build_request"},
-            {"function_name": "send_request"},
+            {"function_name": "build_request", "start_line": 4},
+            {"function_name": "send_request", "start_line": 19},
         ],
     )
 
     assert output == (
         "Functions in src/client.py:\n"
-        "- build_request\n"
-        "- send_request"
+        "- build_request (line 4)\n"
+        "- send_request (line 19)"
     )
     run_query.assert_awaited_once_with(
         FUNCTIONS_IN_FILE_QUERY,
@@ -302,6 +310,10 @@ def test_analyze_architectural_subsystems_returns_scoped_communities() -> None:
         ("semantic_code_search", {"query": "  "}),
         ("semantic_code_search", {"query": "payments", "top_k": 0}),
         ("semantic_code_search", {"query": "payments", "top_k": 21}),
+        ("find_functions_by_name", {"name": " "}),
+        ("read_function_source", {"function_name": " "}),
+        ("read_function_source", {"function_name": "send", "file_path": ""}),
+        ("read_function_source", {"function_name": "send", "start_line": 0}),
     ],
 )
 def test_tools_reject_invalid_llm_arguments_before_querying(
@@ -329,9 +341,9 @@ def test_code_agent_runs_with_tools_bound_to_the_requested_repository() -> None:
             return_value=compiled_agent,
         ) as create_agent,
     ):
-        response, _ = asyncio.run(_run_code_agent("Explain it", REPO))
+        result = asyncio.run(ask_code_agent("Explain it", REPO))
 
-    assert response == "Answer"
+    assert result.answer == "Answer"
     registered_tools = create_agent.call_args.kwargs["tools"]
     assert [registered_tool.name for registered_tool in registered_tools] == [
         "query_graph_blast_radius",
@@ -341,6 +353,8 @@ def test_code_agent_runs_with_tools_bound_to_the_requested_repository() -> None:
         "list_external_dependencies",
         "semantic_code_search",
         "analyze_architectural_subsystems",
+        "find_functions_by_name",
+        "read_function_source",
     ]
     output, run_query = _invoke_tool(
         registered_tools[1],
@@ -372,62 +386,3 @@ def test_model_supplied_repository_name_is_ignored() -> None:
         EXTERNAL_DEPENDENCIES_QUERY,
         repo_name=REPO,
     )
-
-
-def test_tool_context_includes_only_context_sent_by_graph_tools() -> None:
-    messages = [
-        SimpleNamespace(type="human", content="question"),
-        SimpleNamespace(type="tool", content="first graph result"),
-        SimpleNamespace(type="ai", content="planning"),
-        SimpleNamespace(type="tool", content={"community": 4}),
-    ]
-
-    assert _tool_context_text(messages) == (
-        'first graph result\n{"community": 4}'
-    )
-
-
-def test_code_agent_reports_graph_context_efficiency() -> None:
-    messages = [SimpleNamespace(type="tool", content="scoped context")]
-
-    with (
-        patch(
-            "app.agent.graph._run_code_agent",
-            new=AsyncMock(return_value=("Structured answer", messages)),
-        ),
-        patch(
-            "app.agent.code_queries.fetch_repository_total_tokens",
-            new=AsyncMock(return_value=1_000),
-        ) as fetch_total,
-        patch("app.agent.graph.count_tokens", return_value=125) as count,
-    ):
-        result = asyncio.run(
-            ask_code_agent_with_metrics(
-                "Explain the architecture",
-                "owner/repository",
-            )
-        )
-
-    assert result == CodeAgentAnswer(
-        answer="Structured answer",
-        metrics=GraphRagMetrics(full_repo_tokens=1_000, context_tokens=125),
-    )
-    assert result.metrics.as_dict() == {
-        "full_repo_tokens": 1_000,
-        "context_tokens": 125,
-        "tokens_saved": 875,
-        "efficiency_percentage": 87.5,
-    }
-    count.assert_called_once_with("scoped context")
-    fetch_total.assert_awaited_once_with("owner/repository")
-
-
-def test_metrics_without_a_repository_baseline_report_no_savings() -> None:
-    metrics = GraphRagMetrics(full_repo_tokens=0, context_tokens=125)
-
-    assert metrics.as_dict() == {
-        "full_repo_tokens": 0,
-        "context_tokens": 125,
-        "tokens_saved": 0,
-        "efficiency_percentage": 0.0,
-    }

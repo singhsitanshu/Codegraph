@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PrismLight as SyntaxHighlighter } from "react-syntax-highlighter";
 import go from "react-syntax-highlighter/dist/esm/languages/prism/go";
 import java from "react-syntax-highlighter/dist/esm/languages/prism/java";
@@ -62,6 +62,8 @@ export default function CodePanel({
   const [request, setRequest] = useState<SourceRequest>(NO_SOURCE_REQUEST);
   const source = request.status === "loaded" ? request.source : null;
   const loading = request.status === "loading";
+  const isOpen = Boolean(nodeId);
+  const panelRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!nodeId || !repoName) {
@@ -105,6 +107,24 @@ export default function CodePanel({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [nodeId, onClose]);
 
+  // Keyboard users opening a function from the chat land in the panel, and go
+  // back to where they were when it closes.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const panel = panelRef.current;
+    const opener = document.activeElement;
+    panel?.focus({ preventScroll: true });
+    return () => {
+      const focused = document.activeElement;
+      if (
+        opener instanceof HTMLElement &&
+        (focused === document.body || panel?.contains(focused))
+      ) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, [isOpen]);
+
   const language = useMemo(
     () => languageForFile(source?.file_path ?? ""),
     [source?.file_path],
@@ -112,11 +132,13 @@ export default function CodePanel({
 
   return (
     <aside
+      ref={panelRef}
+      tabIndex={-1}
       aria-hidden={!nodeId}
       aria-label="Function source code"
       inert={!nodeId}
       role="dialog"
-      className={`fixed right-0 top-0 z-[60] flex h-dvh w-full flex-col border-l border-slate-700 bg-[#0d1117] text-slate-100 shadow-[-18px_0_48px_rgba(15,23,42,0.28)] transition-transform duration-300 ease-out sm:w-[min(42rem,70vw)] xl:w-2/5 2xl:w-1/3 ${
+      className={`fixed right-0 top-0 z-[60] flex h-dvh w-full flex-col border-l border-slate-700 bg-[#0d1117] text-slate-100 outline-none shadow-[-18px_0_48px_rgba(15,23,42,0.28)] transition-transform duration-300 ease-out sm:w-[min(42rem,70vw)] xl:w-2/5 2xl:w-1/3 ${
         nodeId ? "translate-x-0" : "pointer-events-none translate-x-full"
       }`}
     >

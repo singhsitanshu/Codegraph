@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 
-from app.agent.graph import ask_code_agent_with_metrics
+from app.agent.graph import ask_code_agent
 from app.repositories.names import RepositoryName
 
 
@@ -36,7 +36,7 @@ async def chat(request: ChatRequest) -> dict[str, Any]:
     """Answer a code-graph question with the LangGraph Claude agent."""
 
     try:
-        agent_result = await ask_code_agent_with_metrics(
+        agent_result = await ask_code_agent(
             request.message,
             request.repo_name,
         )
@@ -48,5 +48,5 @@ async def chat(request: ChatRequest) -> dict[str, Any]:
         ) from exc
     return {
         "response": agent_result.answer,
-        "metrics": agent_result.metrics.as_dict(),
+        "source": agent_result.source.as_dict(),
     }

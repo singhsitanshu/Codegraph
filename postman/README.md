@@ -17,10 +17,10 @@ Follow the [project quick start](../README.md#quick-start): start Docker/Neo4j w
 The workflow automatically chains seven requests:
 
 1. Health confirms process liveness and clears dynamic values from an interrupted prior run.
-2. Ingestion parses each NDJSON line, rejects error records even when HTTP is `200`, and captures the API-returned canonical `repo_name` and token baseline.
+2. Ingestion parses each NDJSON line, rejects error records even when HTTP is `200`, and captures the API-returned canonical `repo_name`.
 3. Graph checks for nodes, excludes bulk source and embedding vectors, then captures an internal Function's ID and name.
 4. Source fetches that Function's code through the repository-scoped endpoint.
-5. Chat checks that its answer is nonempty and token metrics are internally consistent; it never compares model-generated wording.
+5. Chat checks that its answer is nonempty and that the reported source reads add up and stay within the limit; it never compares model-generated wording.
 6. Path-based delete permanently removes the selected repository graph.
 7. Cleanup reads the graph again, requires empty `nodes` and `edges`, then clears the captured values.
 

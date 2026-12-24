@@ -69,11 +69,12 @@ export default function useChat(abortRef) {
     const controller = new AbortController();
     abortRef.current = controller;
     let accumulated = "";
+    let source = null;
     const showAccumulatedResponse = () =>
       setMessages((current) =>
         current.map((message) =>
           message.id === assistantId
-            ? { ...message, content: accumulated }
+            ? { ...message, content: accumulated, source }
             : message,
         ),
       );
@@ -82,8 +83,9 @@ export default function useChat(abortRef) {
       const response = await requestChat(prompt, readyRepo, {
         signal: controller.signal,
       });
-      await readChatResponse(response, (text) => {
+      await readChatResponse(response, (text, openedSource) => {
         accumulated = text;
+        source = openedSource ?? null;
         showAccumulatedResponse();
       });
     } catch (error) {

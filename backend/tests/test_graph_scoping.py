@@ -5,10 +5,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.agent.code_queries import (
-    REPOSITORY_TOKEN_QUERY,
-    fetch_repository_total_tokens,
-)
 from app.graph.queries import GRAPH_QUERY, NODE_CODE_QUERY
 from app.graph.writer import (
     DEFAULT_BATCH_SIZE,
@@ -536,29 +532,6 @@ def test_full_ingestion_stores_repository_token_baseline() -> None:
         "tokenizer_model": "gpt-4o",
     }
     assert "MERGE (repository)-[:CONTAINS]->(f)" in MERGE_FILES_QUERY
-
-
-def test_repository_token_baseline_read_is_scoped() -> None:
-    result = MagicMock()
-    result.single = AsyncMock(return_value={"total_tokens": 12_345})
-    session = MagicMock()
-    session.run = AsyncMock(return_value=result)
-    session_context = MagicMock()
-    session_context.__aenter__ = AsyncMock(return_value=session)
-    session_context.__aexit__ = AsyncMock(return_value=None)
-    driver = MagicMock()
-    driver.session.return_value = session_context
-
-    with patch("app.agent.code_queries.get_neo4j_driver", return_value=driver):
-        total = asyncio.run(
-            fetch_repository_total_tokens("owner/repository")
-        )
-
-    assert total == 12_345
-    session.run.assert_awaited_once_with(
-        REPOSITORY_TOKEN_QUERY,
-        repo_name="owner/repository",
-    )
 
 
 def test_incremental_write_keeps_repository_token_baseline() -> None:

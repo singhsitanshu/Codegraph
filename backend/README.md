@@ -74,27 +74,37 @@ with an empty cache. Full re-ingestion in a new process took 30.9 seconds and ma
 no embedding requests. See [the benchmark report](benchmarks/FASTAPI_INGESTION.md)
 for raw measurements, graph verification, and the reproduction command.
 
-## Graph-RAG token efficiency
+## Source the agent may read
 
-Full repository ingestion counts every supported source file with the
-`gpt-4o` tiktoken encoding and stores the baseline on the repository's scoped
-`Repository` node. Chat requests count the Neo4j tool outputs actually added
-to the LangGraph trace and return the comparison alongside the answer:
+Chat answers structure questions from the graph. For behavior questions the
+agent can open one stored function at a time, up to `SOURCE_TOKEN_LIMIT` (8,000)
+tokens per question, set in `app/agent/source_reading.py`. A function that does
+not fit in what remains is refused whole. The response lists what was opened:
 
 ```json
 {
   "response": "...",
-  "metrics": {
-    "full_repo_tokens": 150000,
-    "context_tokens": 4200,
-    "tokens_saved": 145800,
-    "efficiency_percentage": 97.2
+  "source": {
+    "functions": [
+      {
+        "node_id": "4:abc:12",
+        "name": "Session.send",
+        "file_path": "src/sessions.py",
+        "start_line": 10,
+        "end_line": 42,
+        "tokens": 312
+      }
+    ],
+    "tokens_used": 312,
+    "token_limit": 8000,
+    "limit_reached": false
   }
 }
 ```
 
-Re-ingest repositories created before this feature to populate their token
-baseline. Until then, their full-repository metric is reported as zero.
+`limit_reached` is true once any read was refused for the limit. Tokens are
+counted with the `gpt-4o` tiktoken encoding, which only approximates Claude's
+tokenizer, so this caps our count of source, not billed usage.
 
 ## Extending the backend
 

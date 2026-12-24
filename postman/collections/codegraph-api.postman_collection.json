@@ -52,7 +52,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "['active_repo_name', 'ingestion_total_tokens', 'function_node_id', 'function_name'].forEach(function (key) {",
+                  "['active_repo_name', 'function_node_id', 'function_name'].forEach(function (key) {",
                   "    pm.collectionVariables.unset(key);",
                   "});",
                   "pm.test('Health returns HTTP 200 and JSON status ok', function () {",
@@ -79,7 +79,7 @@
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{base_url}}/api/ingest-repo",
-            "description": "Downloads a GitHub repository, replaces its Neo4j graph, and calls OpenAI for embeddings/community labels; this mutates state and depends on GitHub, Neo4j/GDS, and OpenAI. The response is newline-delimited JSON (NDJSON), not one JSON object. HTTP 200 alone does not prove success; the test script validates every record and captures the canonical repo_name and token baseline. Repeated or concurrent ingestion of the same scope can replace or partially rebuild data."
+            "description": "Downloads a GitHub repository, replaces its Neo4j graph, and calls OpenAI for embeddings/community labels; this mutates state and depends on GitHub, Neo4j/GDS, and OpenAI. The response is newline-delimited JSON (NDJSON), not one JSON object. HTTP 200 alone does not prove success; the test script validates every record and captures the canonical repo_name. Repeated or concurrent ingestion of the same scope can replace or partially rebuild data."
           },
           "event": [
             {
@@ -110,7 +110,6 @@
                   "    pm.expect(terminal.total_repo_tokens, 'repository token baseline').to.be.a('number');",
                   "    pm.expect(Number.isInteger(terminal.total_repo_tokens) && terminal.total_repo_tokens >= 0, 'nonnegative integer token baseline').to.be.true;",
                   "    pm.collectionVariables.set('active_repo_name', terminal.repo_name);",
-                  "    pm.collectionVariables.set('ingestion_total_tokens', String(terminal.total_repo_tokens));",
                   "});"
                 ]
               }
@@ -204,7 +203,7 @@
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{base_url}}/api/chat",
-            "description": "Asks a repository-scoped LangGraph/Claude agent and returns an answer plus context-selection metrics. It does not change the graph, but depends on Neo4j and Anthropic; semantic search may also call OpenAI. The test checks metric consistency, not model-generated wording, tool calls, community names, or latency. Chat is not streamed by the active backend."
+            "description": "Asks a repository-scoped LangGraph/Claude agent and returns an answer plus the functions whose source was opened. It does not change the graph, but depends on Neo4j and Anthropic; semantic search may also call OpenAI. The test checks that the source report is consistent, not model-generated wording, tool calls, community names, or latency. Chat is not streamed by the active backend."
           },
           "event": [
             {
@@ -212,29 +211,22 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Chat returns an answer and consistent token metrics', function () {",
+                  "pm.test('Chat returns an answer and a consistent source report', function () {",
                   "    pm.response.to.have.status(200);",
                   "    const body = pm.response.json();",
                   "    pm.expect(body.response).to.be.a('string');",
                   "    pm.expect(body.response.trim(), 'nonempty model answer').not.to.be.empty;",
-                  "    pm.expect(body.metrics).to.be.an('object');",
-                  "    const metrics = body.metrics;",
-                  "    ['full_repo_tokens', 'context_tokens', 'tokens_saved', 'efficiency_percentage'].forEach(function (key) {",
-                  "        pm.expect(metrics[key], key).to.be.a('number');",
-                  "        pm.expect(Number.isFinite(metrics[key]), 'finite ' + key).to.be.true;",
+                  "    const source = body.source;",
+                  "    pm.expect(source).to.be.an('object');",
+                  "    pm.expect(source.functions).to.be.an('array');",
+                  "    pm.expect(source.limit_reached).to.be.a('boolean');",
+                  "    source.functions.forEach(function (item) {",
+                  "        ['node_id', 'name', 'file_path'].forEach(function (key) { pm.expect(item[key], key).to.be.a('string').and.not.empty; });",
+                  "        ['start_line', 'end_line', 'tokens'].forEach(function (key) { pm.expect(Number.isInteger(item[key]) && item[key] > 0, 'positive integer ' + key).to.be.true; });",
                   "    });",
-                  "    const expectedTotal = Number(pm.collectionVariables.get('ingestion_total_tokens'));",
-                  "    pm.expect(Number.isInteger(expectedTotal) && expectedTotal >= 0, 'captured ingestion token baseline').to.be.true;",
-                  "    pm.expect(metrics.full_repo_tokens).to.eql(expectedTotal);",
-                  "    pm.expect(metrics.context_tokens).to.be.at.least(0);",
-                  "    if (metrics.full_repo_tokens > 0) {",
-                  "        pm.expect(metrics.tokens_saved).to.eql(metrics.full_repo_tokens - metrics.context_tokens);",
-                  "        const expectedEfficiency = Math.round(metrics.tokens_saved / metrics.full_repo_tokens * 10000) / 100;",
-                  "        pm.expect(Math.abs(metrics.efficiency_percentage - expectedEfficiency), 'efficiency rounding tolerance').to.be.at.most(0.01);",
-                  "    } else {",
-                  "        pm.expect(metrics.tokens_saved).to.eql(0);",
-                  "        pm.expect(metrics.efficiency_percentage).to.eql(0);",
-                  "    }",
+                  "    const total = source.functions.reduce(function (sum, item) { return sum + item.tokens; }, 0);",
+                  "    pm.expect(source.tokens_used).to.eql(total);",
+                  "    pm.expect(source.tokens_used).to.be.at.most(source.token_limit);",
                   "});"
                 ]
               }
@@ -285,7 +277,7 @@
                   "    const body = pm.response.json();",
                   "    pm.expect(body.nodes).to.deep.eql([]);",
                   "    pm.expect(body.edges).to.deep.eql([]);",
-                  "    ['active_repo_name', 'ingestion_total_tokens', 'function_node_id', 'function_name'].forEach(function (key) {",
+                  "    ['active_repo_name', 'function_node_id', 'function_name'].forEach(function (key) {",
                   "        pm.collectionVariables.unset(key);",
                   "    });",
                   "});"
@@ -772,7 +764,6 @@
   ],
   "variable": [
     { "key": "active_repo_name", "value": "" },
-    { "key": "ingestion_total_tokens", "value": "" },
     { "key": "function_node_id", "value": "" },
     { "key": "function_name", "value": "" },
     { "key": "negative_delete_repo_name", "value": "" },
