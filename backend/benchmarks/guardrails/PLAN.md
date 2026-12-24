@@ -88,3 +88,6 @@ engine was run on any held-out repository.
   the engine. The JavaScript/Java developer reported running a trial script over the
   shared clones, held-out ones included; it printed nothing and led to no change. One
   developer had read access to all clones. No engine change was based on held-out code.
+- **Freeze.** The engine is frozen at `c2ba3e4`, before any held-out run. A second round
+  of dev tuning for proposals (transitive layers, shorter lists) was unfinished and is
+  left out, so G4 is measured on the untuned proposals: 11 of 20 pairs on dev.
