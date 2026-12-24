@@ -1,0 +1,73 @@
+# Architecture guardrails: does the idea hold up?
+
+This plan was committed before the engine existed and before any repository was
+replayed. The gates below must not be edited after a held-out result is seen. If
+something has to change, add a dated entry under "Deviations" instead.
+
+## Question
+
+When a repository's documented architecture is turned into rules and replayed
+over its real history, are the violations we flag ones its maintainers would
+agree are real? And can Codegraph propose those rules from code alone?
+
+## What is being tested
+
+- **Rules** forbid imports from one set of paths to another. Direct imports only.
+- **A violation** is an import that crosses a rule and that the change introduced.
+  Existing violations are reported as debt and never fail a change.
+- **Exempt by default:** type-only imports, tests, generated and vendored code.
+- **An import that cannot be resolved with certainty is never a violation.** It is
+  counted as unresolved, so silence is not mistaken for coverage.
+- **No AI in the verdict.** Same commits and rules, same answer.
+
+The existing call graph is not used: it links calls by name, has no import edges,
+and its own docs call those links inferred. That is not good enough to block a merge.
+
+## Method
+
+1. A curator picks repositories that document their architecture, across Python,
+   TypeScript, Go and Java, and transcribes the rules with a quote, a permalink and
+   the date each rule was written. The curator does not run the engine.
+2. Repositories are split into **dev** and **held-out**. Bugs are fixed and
+   thresholds tuned on dev only. The engine is then frozen at a recorded commit.
+3. The frozen engine replays each repository's first-parent history. Each change is
+   compared with its parent, as a pull request check would do.
+4. **Unit of judgement:** an *event*, meaning all new violations of one rule in one
+   change. Above 25 events in one repository, 25 are sampled by hash order.
+5. Two reviewers judge each held-out event independently. Neither built the engine.
+   Disagreements are counted as noise unless direct maintainer evidence settles them.
+6. Separately, the engine proposes rules from the code at the start of the window,
+   and the proposals are compared with the documented rules.
+
+### Labels
+
+| Label | Meaning |
+| --- | --- |
+| `real` | The import exists, the documented text covers it, and no exception was in force. |
+| `noise` | Wrong resolution, not covered by the text, covered by an exception, or the maintainers later relaxed the rule to permit it. |
+
+Each event also records **maintainer evidence**, kept separate because reviewers are
+not the maintainers: `agrees` (they later removed it because of the boundary, listed
+it as debt, or objected to it), `disagrees` (they said it was fine or relaxed the
+rule), or `none`.
+
+## Gates (held-out repositories only)
+
+| | Gate | Pass |
+| --- | --- | --- |
+| G1 | Flags are real | at least 80% of events `real` pooled, and at least 70% averaged per repository |
+| G2 | Maintainers agree | of events with maintainer evidence, at least 80% `agrees` |
+| G3 | Quiet | at most 1 noisy event per 100 source-touching changes, in every repository |
+| G4 | Suggestions are useful | at least 50% of documented rules that the code mostly followed at the start are proposed, and at most 20% of proposals contradict the documentation |
+
+- **Go:** all four pass.
+- **Inconclusive:** fewer than 20 held-out events, or fewer than 10 with maintainer
+  evidence. Reported as such, not rounded up to a go.
+- **Rethink:** anything else.
+
+Also reported, not gated: what happens if a team accepts every proposal unread, the
+share of imports left unresolved, and replay time.
+
+## Deviations
+
+None yet.
