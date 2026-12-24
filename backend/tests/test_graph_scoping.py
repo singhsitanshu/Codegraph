@@ -2,6 +2,7 @@
 
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import call as expected_call
 
 import pytest
 
@@ -14,6 +15,7 @@ from app.graph.writer import (
     DELETE_REPOSITORY_QUERY,
     DELETE_STALE_FUNCTIONS_QUERY,
     FETCH_EXISTING_DEFINITIONS_QUERY,
+    FETCH_FILE_SYMBOLS_QUERY,
     MERGE_CALLS_QUERY,
     MERGE_EXTERNAL_CALLS_QUERY,
     MERGE_FILES_QUERY,
@@ -31,12 +33,13 @@ from app.parsing.entity_identity import generate_function_entity_id
 from app.parsing.parse_results import IdentifiedFile, IdentifiedFunction
 from app.parsing.parser import CodeParser
 from app.parsing.source_identity import identify_parsed_source
+from app.parsing.symbols.records import encode_symbols
 
 
 REPO = "owner/repository-a"
 
 
-def _mock_driver(existing_definitions=None):
+def _mock_driver(existing_definitions=None, existing_files=None):
     transaction = MagicMock()
     transaction.run = AsyncMock()
     transaction.run.return_value.consume = AsyncMock()
@@ -46,9 +49,15 @@ def _mock_driver(existing_definitions=None):
         await callback(transaction)
 
     session.execute_write = AsyncMock(side_effect=execute_write)
-    read_result = MagicMock()
-    read_result.data = AsyncMock(return_value=existing_definitions or [])
-    session.run = AsyncMock(return_value=read_result)
+    stored = {
+        FETCH_EXISTING_DEFINITIONS_QUERY: existing_definitions or [],
+        FETCH_FILE_SYMBOLS_QUERY: existing_files or [],
+    }
+
+    async def run(query, **_):
+        return MagicMock(data=AsyncMock(return_value=stored[query]))
+
+    session.run = AsyncMock(side_effect=run)
     session_context = MagicMock()
     session_context.__aenter__ = AsyncMock(return_value=session)
     session_context.__aexit__ = AsyncMock(return_value=None)
@@ -215,7 +224,7 @@ def test_three_pass_write_receives_repository_scope() -> None:
     ]
     session.run.assert_not_awaited()
     assert transaction.run.await_args_list[2].kwargs["batch"] == [
-        {"path": "src/example.py"}
+        {"path": "src/example.py", "symbols": encode_symbols(parsed_file.symbols)}
     ]
     assert transaction.run.await_args_list[3].kwargs["batch"] == [
         {
@@ -298,23 +307,30 @@ def test_same_named_definitions_remain_separate_functions() -> None:
     )
 
 
-def test_call_resolution_prefers_scope_then_file_then_unique_name() -> None:
+def test_call_resolution_needs_scope_or_import_not_just_a_name() -> None:
     driver, _, transaction = _mock_driver()
     parsed_data = [
         _parse(
             "src/service.py",
+            "from src.utils import util\n\n"
+            "if util:\n"
+            "    def either():\n"
+            "        pass\n"
+            "else:\n"
+            "    def either():\n"
+            "        return 1\n\n"
             "class Service:\n"
             "    def validate(self):\n"
             "        self.check()\n"
             "        self.check()\n"
             "        util()\n"
             "        shared()\n"
+            "        either()\n"
             "    def check(self):\n"
             "        pass\n",
         ),
         _parse("src/utils.py", "def util():\n    pass\n"),
         _parse("src/one.py", "def shared():\n    pass\n"),
-        _parse("src/two.py", "def shared():\n    pass\n"),
     ]
 
     _rebuild(driver, parsed_data)
@@ -331,13 +347,15 @@ def test_call_resolution_prefers_scope_then_file_then_unique_name() -> None:
         "lexical_scope",
         2,
     )
-    assert util_call["resolution"] == "repository_unique"
+    assert util_call["resolution"] == "import"
     assert all(
         call["target_id"] not in {f["entity_id"] for f in functions["shared"]}
         for call in calls.values()
     )
-    assert validate["ambiguous_calls"] == ["shared"]
-    assert _batches(transaction, MERGE_EXTERNAL_CALLS_QUERY) == []
+    assert validate["ambiguous_calls"] == ["either"]
+    # src/one.py defines the only shared(), but service.py never imports it.
+    external = _batches(transaction, MERGE_EXTERNAL_CALLS_QUERY)
+    assert [call["target_name"] for call in external] == ["shared"]
 
 
 def test_typescript_declaration_only_overloads_are_not_persisted() -> None:
@@ -428,20 +446,23 @@ def test_large_repository_uses_one_transaction_per_micro_batch() -> None:
 
 
 def test_incremental_write_replaces_only_affected_files() -> None:
-    existing_id = generate_function_entity_id(
-        REPO, "src/other.py", "python", "shared", "signature:();occurrence:1"
-    )
+    other_file = _parse("src/other.py", "def shared():\n    pass\n")
+    (shared,) = other_file.functions
+    existing_id = shared.entity_id
     driver, session, transaction = _mock_driver(
         [
             {
                 "entity_id": existing_id,
-                "name": "shared",
-                "qualified_name": "shared",
                 "file_path": "src/other.py",
+                "start_line": shared.start_line,
+                "start_column": shared.start_column,
             }
-        ]
+        ],
+        [{"path": "src/other.py", "symbols": encode_symbols(other_file.symbols)}],
     )
-    parsed_file = _parse("src/a.py", "def caller():\n    shared()\n")
+    parsed_file = _parse(
+        "src/a.py", "from src.other import shared\ndef caller():\n    shared()\n"
+    )
     caller_id = parsed_file.functions[0].entity_id
 
     _apply_changes(
@@ -450,11 +471,10 @@ def test_incremental_write_replaces_only_affected_files() -> None:
         deleted_file_paths=["src/gone.py", "src/a.py"],
     )
 
-    session.run.assert_awaited_once_with(
-        FETCH_EXISTING_DEFINITIONS_QUERY,
-        repo_name=REPO,
-        paths=["src/a.py", "src/gone.py"],
-    )
+    assert session.run.await_args_list == [
+        expected_call(query, repo_name=REPO, paths=["src/a.py", "src/gone.py"])
+        for query in (FETCH_EXISTING_DEFINITIONS_QUERY, FETCH_FILE_SYMBOLS_QUERY)
+    ]
     runs = transaction.run.await_args_list
     assert [call.args[0] for call in runs] == [
         DELETE_FILES_QUERY,
@@ -473,16 +493,31 @@ def test_incremental_write_replaces_only_affected_files() -> None:
         {
             "caller_id": caller_id,
             "target_id": existing_id,
-            "resolution": "repository_unique",
+            "resolution": "import",
             "call_count": 1,
             "file_path": "src/a.py",
         }
     ]
 
 
+@pytest.mark.parametrize("stored", [None, "{not json", "[]"])
+def test_unreadable_stored_symbols_are_skipped(
+    stored: str | None, caplog: pytest.LogCaptureFixture
+) -> None:
+    driver, _, transaction = _mock_driver([], [{"path": "src/other.py", "symbols": stored}])
+    changed = _parse("src/a.py", "from src.other import shared\ndef caller():\n    shared()\n")
+
+    _apply_changes(driver, [changed], deleted_file_paths=[])
+
+    queries = [call.args[0] for call in transaction.run.await_args_list]
+    assert MERGE_EXTERNAL_CALLS_QUERY in queries and MERGE_CALLS_QUERY not in queries
+    assert "1 of 1 stored files" in caplog.text
+
+
 def test_incremental_cleanup_queries_stay_repository_scoped() -> None:
     for query in (
         FETCH_EXISTING_DEFINITIONS_QUERY,
+        FETCH_FILE_SYMBOLS_QUERY,
         DELETE_FILES_QUERY,
         DELETE_STALE_FUNCTIONS_QUERY,
         DELETE_OUTGOING_CALLS_QUERY,

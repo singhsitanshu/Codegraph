@@ -100,7 +100,7 @@ This diagram represents the streamed request lifecycle; the backend does not per
 
 1. **Validate the repository.** `POST /api/ingest-repo` accepts only an HTTPS `github.com` repository URL. The UI also accepts `owner/repository` shorthand and converts it to that URL form.
 2. **Download the default branch.** The backend requests GitHub's repository zipball without a ref, follows redirects, checks every archive member against path traversal, and extracts into a managed temporary directory.
-3. **Discover source.** Files with an extension registered in [`backend/app/parsing/languages.py`](backend/app/parsing/languages.py) (`.py`, `.js`, `.jsx`, `.ts`, `.tsx`, `.go`, and `.java`) are included; supporting another language means adding one `LanguageSpec` there plus its grammar package in `backend/requirements.txt` and a sample in `backend/tests/test_parser_service.py`. `.git`, virtual environments, caches, `build`, `dist`, and `node_modules` directories are skipped, both here and for webhook pushes ([`backend/app/ingestion/source_discovery.py`](backend/app/ingestion/source_discovery.py)).
+3. **Discover source.** Files with an extension registered in [`backend/app/parsing/languages.py`](backend/app/parsing/languages.py) (`.py`, `.js`, `.jsx`, `.ts`, `.tsx`, `.go`, and `.java`) are included; supporting another language means adding one `LanguageSpec` there, a symbol reader in `backend/app/parsing/symbols`, its grammar package in `backend/requirements.txt`, and a sample in `backend/tests/test_parser_service.py`. `.git`, virtual environments, caches, `build`, `dist`, and `node_modules` directories are skipped, both here and for webhook pushes ([`backend/app/ingestion/source_discovery.py`](backend/app/ingestion/source_discovery.py)).
 4. **Parse concurrently.** File work is scheduled asynchronously with at most 32 file-read slots. CPU-bound Tree-sitter parsing runs in worker threads; a per-language lock prevents concurrent use of a shared parser instance. If any discovered file cannot be read or parsed, the ingestion stops before writing to the graph.
 5. **Create a token baseline.** Every readable discovered source file is counted with tiktoken's `gpt-4o` encoding, including files whose parse later fails. The total is stored on the repository node and returned when ingestion completes.
 6. **Normalize and flatten.** Temporary paths become stable repository-relative paths. Parsed files are flattened into file, function, and call records.
@@ -122,10 +122,25 @@ Codegraph deliberately uses syntax-level extraction rather than importing, compi
 
 - function, method, and constructor names supported by each grammar query;
 - the exact source span for each captured definition;
-- class/type names for the parse result; and
-- direct identifier/member-call names such as `send()` or `client.send()`.
+- class/type names for the parse result;
+- each call with the syntax of its receiver, attributed to the function whose body contains it; and
+- the names each file binds: imports, exports, classes with their bases and fields, declared or directly assigned types, and local variables.
 
-The persistence layer currently associates the set of calls found in a file with every function captured from that file. It does not resolve lexical ownership, imports, overloads, dynamic dispatch, aliases, or cross-file symbols. Classes are extracted but not yet represented as Neo4j nodes. Consequently, the graph is useful for exploration and retrieval, but it is not a compiler-grade call graph or a safe basis for automated refactoring.
+Calls are resolved from those facts alone. A call links to a repository function only through evidence, which the edge keeps as `resolution`:
+
+| `resolution` | Evidence |
+| --- | --- |
+| `lexical_scope` | The name is visible at the call, or `self`/`this`/`cls` reaches a member of the class around it |
+| `import` | The name was imported from the target's file, directly, through re-exports, or as a member of an imported module |
+| `package` | The name is declared by another file of the same Go package |
+| `receiver_type` | The receiver is known to be an instance of the class, or the class inherits the method |
+| `external` | None of the above; the target is an `ExternalFunction` that carries only the called name |
+
+A matching name is never evidence, so `session.run()` on an unknown object stays external even when the repository has one function called `run`. Imports are matched against repository paths; an import that fits several files resolves to none. When same-named definitions remain, such as Java overloads, the name goes to the caller's `ambiguous_calls` and no edge is written.
+
+This is not a compiler-grade call graph. Dynamic dispatch, dependency injection, values taken from dictionaries, type narrowing, callbacks passed as arguments, and build configuration such as `go.mod` or `tsconfig` paths are not followed; calls that depend on them stay external or are linked to the method of the declared type. Constructing a class is recorded as an external call to its name. Classes are not represented as Neo4j nodes.
+
+Graphs ingested before calls were resolved this way lack the stored file symbols. Ingest such a repository again; until then, webhook updates cannot link changed files to the unchanged ones.
 
 ## Graph-RAG agent
 
@@ -463,7 +478,7 @@ Codegraph/
 │   │   ├── embeddings/     # Embedding model constants, generation, and local cache
 │   │   ├── graph/          # Neo4j schema, graph writes and reads, dashboard graph view
 │   │   ├── ingestion/      # GitHub download, source discovery, call resolution, graph ingestion, progress
-│   │   ├── parsing/        # Language registry, tree-sitter parser, and function identity
+│   │   ├── parsing/        # Language registry, tree-sitter parser, file symbols, and function identity
 │   │   ├── repositories/   # Validated GitHub repository names and URLs
 │   │   ├── webhooks/       # GitHub webhook route, signature check, push events, and pipeline
 │   │   ├── config.py       # Backend settings

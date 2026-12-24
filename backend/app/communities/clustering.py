@@ -20,12 +20,17 @@ RETURN count(f) AS node_count
 # (Leiden then gives each its own community), so the projection also links
 # functions through the files that define them and the external callees they
 # share. File and ExternalFunction nodes only provide structure; community IDs
-# are written back to Function nodes.
+# are written back to Function nodes. An external callee named like a function of
+# the repository is left out: it stands for calls whose target is unknown, such
+# as every ``get``, and would join functions that have nothing in common.
 PROJECT_CODEBASE_GRAPH_QUERY = """
 CALL () {
   MATCH (s:Function {repo_name: $repo_name})
   OPTIONAL MATCH (s)-[r:CALLS]->(t)
-  WHERE t.repo_name = $repo_name AND (t:Function OR t:ExternalFunction)
+  WHERE t.repo_name = $repo_name
+    AND (t:Function OR (t:ExternalFunction AND NOT EXISTS {
+      MATCH (:Function {repo_name: $repo_name, name: t.name})
+    }))
   RETURN s, t, type(r) AS relationship_type
   UNION
   MATCH (s:File {repo_name: $repo_name})-[r:DEFINES]->

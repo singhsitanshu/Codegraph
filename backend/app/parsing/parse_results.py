@@ -3,10 +3,18 @@
 from dataclasses import dataclass, fields
 from typing import Any
 
+from app.parsing.symbols.records import FileSymbols
+
 
 @dataclass(frozen=True, slots=True)
 class CallSite:
-    """One call expression. The parser records the callee name, not its target."""
+    """One call expression. The parser records the callee name, not its target.
+
+    ``receiver`` describes what ``name`` was called on, in the notation of
+    ``app.parsing.symbols.records``; it is ``None`` for a bare ``name()``.
+    ``scope`` indexes the file's symbol scopes and is where ``name`` and the
+    names in ``receiver`` are looked up.
+    """
 
     name: str
     syntax: str
@@ -14,6 +22,8 @@ class CallSite:
     end_line: int
     start_column: int
     end_column: int
+    receiver: str | None = None
+    scope: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +75,7 @@ class ParsedSource:
     declarations: tuple[FunctionDeclaration, ...]
     unattributed_calls: tuple[CallSite, ...]
     outgoing_calls: tuple[str, ...]
+    symbols: FileSymbols = FileSymbols()
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +91,7 @@ class IdentifiedFile:
     file_path: str
     language: str
     functions: tuple[IdentifiedFunction, ...]
+    symbols: FileSymbols = FileSymbols()
 
 
 @dataclass(frozen=True, slots=True)

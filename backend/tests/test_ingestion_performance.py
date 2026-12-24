@@ -6,31 +6,43 @@ from unittest.mock import patch
 
 from app.ingestion.graph_ingestion import _embedded_function_batches
 from app.ingestion.graph_records import resolve_calls
+from app.parsing.parse_results import CallSite
 from app.parsing.parser import CodeParser
+from app.parsing.symbols.records import FileSymbols, FunctionSymbol, Scope, ScopeKind
 
 
 def test_call_resolution_does_not_rescan_definitions():
     class CountingDefinition(dict):
-        name_reads = 0
+        id_reads = 0
 
         def __getitem__(self, key):
-            if key == "name":
-                type(self).name_reads += 1
+            if key == "entity_id":
+                type(self).id_reads += 1
             return super().__getitem__(key)
 
     definitions = [CountingDefinition(
         name="validate", qualified_name="validate", file_path=f"src/{i}.py",
-        entity_id=f"fn:{i}",
+        entity_id=f"fn:{i}", start_line=1, start_column=0,
     ) for i in range(1000)]
+    symbols = FileSymbols(
+        family="python",
+        scopes=(Scope(ScopeKind.MODULE, functions=(FunctionSymbol("validate", 1, 0),)),),
+    )
+    files = [dict(path=f"src/{i}.py", symbols=symbols) for i in range(1000)]
+    validate = CallSite("validate", "validate", 3, 3, 4, 14)
     callers = [
         dict(entity_id=f"caller:{i}", qualified_name="caller", file_path=f"src/{i % 1000}.py")
         for i in range(3000)
     ]
     calls, external, ambiguous = resolve_calls(
-        callers, {caller["entity_id"]: ["validate"] for caller in callers}, definitions
+        callers,
+        {caller["entity_id"]: [validate] for caller in callers},
+        definitions,
+        files,
+        "owner/repository",
     )
     # Each definition is indexed once, however many calls are resolved.
-    assert CountingDefinition.name_reads == len(definitions)
+    assert CountingDefinition.id_reads == len(definitions)
     assert len(calls) == 3000 and not external and not ambiguous
     assert all(call["target_id"] == f"fn:{i % 1000}" for i, call in enumerate(calls))
     assert {call["resolution"] for call in calls} == {"lexical_scope"}
