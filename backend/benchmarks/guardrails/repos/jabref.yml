@@ -1,0 +1,781 @@
+name: JabRef/jabref
+url: https://github.com/JabRef/jabref
+split: dev
+language: java
+clone: jabref.git
+replay:
+  since: 508a29cd6dfe36a80939cd9bfdafd5696feb0307
+  until: 058699c127d50b9d55fa043ec55dc6ad38c02164
+phases:
+- start: 508a29cd6dfe36a80939cd9bfdafd5696feb0307
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      model:
+      - src/main/java/org/jabref/model/**
+      logic:
+      - src/main/java/org/jabref/logic/**
+      gui:
+      - src/main/java/org/jabref/gui/**
+      cli:
+      - src/main/java/org/jabref/cli/**
+      preferences:
+      - src/main/java/org/jabref/preferences/**
+      migrations:
+      - src/main/java/org/jabref/migrations/**
+      unassigned:
+      - src/main/java/org/jabref/*.java
+      - src/main/java/org/jabref/styletester/**
+    rules:
+    - id: model-isolated
+      from:
+      - model
+      to:
+      - logic
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The model should have no dependencies to other classes of JabRef.
+    - id: logic-only-model
+      from:
+      - logic
+      to:
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The logic should only depend on model classes.
+    - id: cli-not-gui
+      from:
+      - cli
+      to:
+      - gui
+      reason: Not among the permitted dependencies.
+- start: 1b35f8cb0040fdfb515974e78532598f07e11af2
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      model:
+      - src/main/java/org/jabref/model/**
+      logic:
+      - src/main/java/org/jabref/logic/**
+      gui:
+      - src/main/java/org/jabref/gui/**
+      cli:
+      - src/main/java/org/jabref/cli/**
+      preferences:
+      - src/main/java/org/jabref/preferences/**
+      migrations:
+      - src/main/java/org/jabref/migrations/**
+      unassigned:
+      - src/main/java/org/jabref/*.java
+      - src/main/java/org/jabref/styletester/**
+    rules:
+    - id: model-isolated
+      from:
+      - model
+      to:
+      - logic
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The model should have no dependencies to other classes of JabRef.
+      except:
+      - {from: src/main/java/org/jabref/model/database/BibDatabaseContext.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to shared database features'}
+      - {from: src/main/java/org/jabref/model/entry/AuthorList.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to AuthorList parser'}
+      - {from: src/main/java/org/jabref/model/entry/BibEntry.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to parser and writers'}
+      - {from: src/main/java/org/jabref/model/groups/TexGroup.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to aux parser'}
+      - {from: src/main/java/org/jabref/model/metadata/MetaData.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to citation pattern and cleanups'}
+    - id: logic-only-model
+      from:
+      - logic
+      to:
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The logic should only depend on model classes.
+    - id: cli-not-gui
+      from:
+      - cli
+      to:
+      - gui
+      reason: Not among the permitted dependencies.
+      except:
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/FallbackExceptionHandler.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/Globals.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefExecutorService.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefGUI.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefLauncher.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefMain.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+- start: ddce5735b09cfec22ef55d15431582f19cb54208
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      model:
+      - src/main/java/org/jabref/model/**
+      logic:
+      - src/main/java/org/jabref/logic/**
+      gui:
+      - src/main/java/org/jabref/gui/**
+      cli:
+      - src/main/java/org/jabref/cli/**
+      preferences:
+      - src/main/java/org/jabref/preferences/**
+      migrations:
+      - src/main/java/org/jabref/migrations/**
+      unassigned:
+      - src/main/java/org/jabref/styletester/**
+    rules:
+    - id: model-isolated
+      from:
+      - model
+      to:
+      - logic
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The model should have no dependencies to other classes of JabRef.
+      except:
+      - {from: src/main/java/org/jabref/model/database/BibDatabaseContext.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to shared database features'}
+      - {from: src/main/java/org/jabref/model/entry/AuthorList.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to AuthorList parser'}
+      - {from: src/main/java/org/jabref/model/entry/BibEntry.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to parser and writers'}
+      - {from: src/main/java/org/jabref/model/groups/TexGroup.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to aux parser'}
+      - {from: src/main/java/org/jabref/model/metadata/MetaData.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to citation pattern and cleanups'}
+      - {from: src/main/java/org/jabref/model/search/rules/ContainBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/GrammarBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/RegexBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/ContainBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+      - {from: src/main/java/org/jabref/model/search/rules/RegexBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+      - {from: src/main/java/org/jabref/model/search/rules/GrammarBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+    - id: logic-only-model
+      from:
+      - logic
+      to:
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The logic should only depend on model classes.
+    - id: cli-not-gui
+      from:
+      - cli
+      to:
+      - gui
+      reason: Not among the permitted dependencies.
+      except:
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/FallbackExceptionHandler.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/Globals.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefExecutorService.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefGUI.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefLauncher.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefMain.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+- start: 432d7430d57b59f2cc65c42e09f604e174b868a2
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      model:
+      - src/main/java/org/jabref/model/**
+      logic:
+      - src/main/java/org/jabref/logic/**
+      gui:
+      - src/main/java/org/jabref/gui/**
+      cli:
+      - src/main/java/org/jabref/cli/**
+      preferences:
+      - src/main/java/org/jabref/preferences/**
+      migrations:
+      - src/main/java/org/jabref/migrations/**
+      unassigned:
+      - src/main/java/org/jabref/styletester/**
+    rules:
+    - id: model-isolated
+      from:
+      - model
+      to:
+      - logic
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The model should have no dependencies to other classes of JabRef.
+      except:
+      - {from: src/main/java/org/jabref/model/database/BibDatabaseContext.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to shared database features'}
+      - {from: src/main/java/org/jabref/model/entry/AuthorList.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to AuthorList parser'}
+      - {from: src/main/java/org/jabref/model/entry/BibEntry.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to parser and writers'}
+      - {from: src/main/java/org/jabref/model/groups/TexGroup.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to aux parser'}
+      - {from: src/main/java/org/jabref/model/metadata/MetaData.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to citation pattern and cleanups'}
+      - {from: src/main/java/org/jabref/model/search/rules/ContainsBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/FullTextSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/GrammarBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/RegexBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/ContainsBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+      - {from: src/main/java/org/jabref/model/search/rules/RegexBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+      - {from: src/main/java/org/jabref/model/search/rules/GrammarBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+    - id: logic-only-model
+      from:
+      - logic
+      to:
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The logic should only depend on model classes.
+    - id: cli-not-gui
+      from:
+      - cli
+      to:
+      - gui
+      reason: Not among the permitted dependencies.
+      except:
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/FallbackExceptionHandler.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/Globals.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefExecutorService.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefGUI.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefLauncher.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefMain.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+- start: 2d680ab3685745ad731cb7849b6532e5146c6220
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      model:
+      - src/main/java/org/jabref/model/**
+      logic:
+      - src/main/java/org/jabref/logic/**
+      gui:
+      - src/main/java/org/jabref/gui/**
+      cli:
+      - src/main/java/org/jabref/cli/**
+      preferences:
+      - src/main/java/org/jabref/preferences/**
+      migrations:
+      - src/main/java/org/jabref/migrations/**
+      unassigned:
+      - src/main/java/org/jabref/styletester/**
+    rules:
+    - id: model-isolated
+      from:
+      - model
+      to:
+      - logic
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The model should have no dependencies to other classes of JabRef.
+      except:
+      - {from: src/main/java/org/jabref/model/database/BibDatabaseContext.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to shared database features'}
+      - {from: src/main/java/org/jabref/model/entry/AuthorList.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to AuthorList parser'}
+      - {from: src/main/java/org/jabref/model/entry/BibEntry.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to parser and writers'}
+      - {from: src/main/java/org/jabref/model/entry/identifier/DOI.java, to: src/main/java/org/jabref/logic/**,
+        reason: "@AllowedToUseLogic: because we want to have this class 'smart' an be able to parse obscure\
+          \ DOIs, too. For this, we need the LatexToUnicodeformatter."}
+      - {from: src/main/java/org/jabref/model/groups/TexGroup.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to aux parser'}
+      - {from: src/main/java/org/jabref/model/metadata/MetaData.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to citation pattern and cleanups'}
+      - {from: src/main/java/org/jabref/model/search/rules/ContainsBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/FullTextSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/GrammarBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/RegexBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/ContainsBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+      - {from: src/main/java/org/jabref/model/search/rules/RegexBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+      - {from: src/main/java/org/jabref/model/search/rules/GrammarBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+    - id: logic-only-model
+      from:
+      - logic
+      to:
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The logic should only depend on model classes.
+    - id: cli-not-gui
+      from:
+      - cli
+      to:
+      - gui
+      reason: Not among the permitted dependencies.
+      except:
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/FallbackExceptionHandler.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/Globals.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefExecutorService.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefGUI.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+- start: 3583b4e1fdc38cd5927a6425b9bec98aaf65ea72
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      model:
+      - src/main/java/org/jabref/model/**
+      logic:
+      - src/main/java/org/jabref/logic/**
+      gui:
+      - src/main/java/org/jabref/gui/**
+      cli:
+      - src/main/java/org/jabref/cli/**
+      preferences:
+      - src/main/java/org/jabref/preferences/**
+      migrations:
+      - src/main/java/org/jabref/migrations/**
+      unassigned:
+      - src/main/java/org/jabref/styletester/**
+    rules:
+    - id: model-isolated
+      from:
+      - model
+      to:
+      - logic
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The model should have no dependencies to other classes of JabRef.
+      except:
+      - {from: src/main/java/org/jabref/model/database/BibDatabaseContext.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to shared database features'}
+      - {from: src/main/java/org/jabref/model/entry/AuthorList.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to AuthorList parser'}
+      - {from: src/main/java/org/jabref/model/entry/BibEntry.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to parser and writers'}
+      - {from: src/main/java/org/jabref/model/entry/LinkedFile.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Uses FileUtil from logic'}
+      - {from: src/main/java/org/jabref/model/entry/identifier/DOI.java, to: src/main/java/org/jabref/logic/**,
+        reason: "@AllowedToUseLogic: because we want to have this class 'smart' an be able to parse obscure\
+          \ DOIs, too. For this, we need the LatexToUnicodeformatter."}
+      - {from: src/main/java/org/jabref/model/groups/TexGroup.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to aux parser'}
+      - {from: src/main/java/org/jabref/model/metadata/MetaData.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to citation pattern and cleanups'}
+      - {from: src/main/java/org/jabref/model/search/rules/ContainsBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/FullTextSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/GrammarBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/RegexBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/ContainsBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+      - {from: src/main/java/org/jabref/model/search/rules/RegexBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+      - {from: src/main/java/org/jabref/model/search/rules/GrammarBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+    - id: logic-only-model
+      from:
+      - logic
+      to:
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The logic should only depend on model classes.
+    - id: cli-not-gui
+      from:
+      - cli
+      to:
+      - gui
+      reason: Not among the permitted dependencies.
+      except:
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/FallbackExceptionHandler.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/Globals.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefExecutorService.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefGUI.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+- start: 9d5f7fcfb741f12a1521ec78b305756680366874
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      model:
+      - src/main/java/org/jabref/model/**
+      logic:
+      - src/main/java/org/jabref/logic/**
+      gui:
+      - src/main/java/org/jabref/gui/**
+      cli:
+      - src/main/java/org/jabref/cli/**
+      preferences:
+      - src/main/java/org/jabref/preferences/**
+      migrations:
+      - src/main/java/org/jabref/migrations/**
+    rules:
+    - id: model-isolated
+      from:
+      - model
+      to:
+      - logic
+      - gui
+      - cli
+      - preferences
+      - migrations
+      reason: The model should have no dependencies to other classes of JabRef.
+      except:
+      - {from: src/main/java/org/jabref/model/database/BibDatabaseContext.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to shared database features'}
+      - {from: src/main/java/org/jabref/model/entry/AuthorList.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to AuthorList parser'}
+      - {from: src/main/java/org/jabref/model/entry/BibEntry.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to parser and writers'}
+      - {from: src/main/java/org/jabref/model/entry/LinkedFile.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Uses FileUtil from logic'}
+      - {from: src/main/java/org/jabref/model/entry/identifier/DOI.java, to: src/main/java/org/jabref/logic/**,
+        reason: "@AllowedToUseLogic: because we want to have this class 'smart' an be able to parse obscure\
+          \ DOIs, too. For this, we need the LatexToUnicodeformatter."}
+      - {from: src/main/java/org/jabref/model/groups/TexGroup.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to aux parser'}
+      - {from: src/main/java/org/jabref/model/metadata/MetaData.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to citation pattern and cleanups'}
+      - {from: src/main/java/org/jabref/model/search/rules/ContainsBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/FullTextSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/GrammarBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/RegexBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/ContainsBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+      - {from: src/main/java/org/jabref/model/search/rules/RegexBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+      - {from: src/main/java/org/jabref/model/search/rules/GrammarBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+    - id: logic-only-model
+      from:
+      - logic
+      to:
+      - gui
+      - cli
+      - preferences
+      - migrations
+      reason: The logic should only depend on model classes.
+    - id: cli-not-gui
+      from:
+      - cli
+      to:
+      - gui
+      reason: Not among the permitted dependencies.
+      except:
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/FallbackExceptionHandler.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/Globals.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefExecutorService.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefGUI.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+- start: 2518f7b58cb160a37689a5aaa3229ae1a2569ab0
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      model:
+      - src/main/java/org/jabref/model/**
+      logic:
+      - src/main/java/org/jabref/logic/**
+      gui:
+      - src/main/java/org/jabref/gui/**
+      cli:
+      - src/main/java/org/jabref/cli/**
+      preferences:
+      - src/main/java/org/jabref/preferences/**
+      migrations:
+      - src/main/java/org/jabref/migrations/**
+      unassigned:
+      - src/main/java/org/jabref/*.java
+      - src/main/java/org/jabref/http/**
+    rules:
+    - id: model-isolated
+      from:
+      - model
+      to:
+      - logic
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The model should have no dependencies to other classes of JabRef.
+      except:
+      - {from: src/main/java/org/jabref/model/database/BibDatabaseContext.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to shared database features'}
+      - {from: src/main/java/org/jabref/model/entry/AuthorList.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to AuthorList parser'}
+      - {from: src/main/java/org/jabref/model/entry/BibEntry.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to parser and writers'}
+      - {from: src/main/java/org/jabref/model/entry/LinkedFile.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Uses FileUtil from logic'}
+      - {from: src/main/java/org/jabref/model/entry/identifier/DOI.java, to: src/main/java/org/jabref/logic/**,
+        reason: "@AllowedToUseLogic: because we want to have this class 'smart' an be able to parse obscure\
+          \ DOIs, too. For this, we need the LatexToUnicodeformatter."}
+      - {from: src/main/java/org/jabref/model/groups/TexGroup.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to aux parser'}
+      - {from: src/main/java/org/jabref/model/metadata/MetaData.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to citation pattern and cleanups'}
+      - {from: src/main/java/org/jabref/model/search/rules/ContainsBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/FullTextSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/GrammarBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/RegexBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/ContainsBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+      - {from: src/main/java/org/jabref/model/search/rules/RegexBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+      - {from: src/main/java/org/jabref/model/search/rules/GrammarBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+    - id: logic-only-model
+      from:
+      - logic
+      to:
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The logic should only depend on model classes.
+    - id: cli-not-gui
+      from:
+      - cli
+      to:
+      - gui
+      reason: Not among the permitted dependencies.
+      except:
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/FallbackExceptionHandler.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/Globals.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefExecutorService.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefGUI.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+- start: 0eab5dcdf3c6ce37944e38025a11c83749517ba5
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      model:
+      - src/main/java/org/jabref/model/**
+      logic:
+      - src/main/java/org/jabref/logic/**
+      gui:
+      - src/main/java/org/jabref/gui/**
+      cli:
+      - src/main/java/org/jabref/cli/**
+      preferences:
+      - src/main/java/org/jabref/preferences/**
+      migrations:
+      - src/main/java/org/jabref/migrations/**
+      unassigned:
+      - src/main/java/org/jabref/*.java
+      - src/main/java/org/jabref/http/**
+    rules:
+    - id: model-isolated
+      from:
+      - model
+      to:
+      - logic
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The model should have no dependencies to other classes of JabRef.
+      except:
+      - {from: src/main/java/org/jabref/model/database/BibDatabaseContext.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to shared database features'}
+      - {from: src/main/java/org/jabref/model/entry/Author.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs to use formatter'}
+      - {from: src/main/java/org/jabref/model/entry/AuthorList.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to AuthorList parser'}
+      - {from: src/main/java/org/jabref/model/entry/BibEntry.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to parser and writers'}
+      - {from: src/main/java/org/jabref/model/entry/LinkedFile.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Uses FileUtil from logic'}
+      - {from: src/main/java/org/jabref/model/entry/identifier/DOI.java, to: src/main/java/org/jabref/logic/**,
+        reason: "@AllowedToUseLogic: because we want to have this class 'smart' an be able to parse obscure\
+          \ DOIs, too. For this, we need the LatexToUnicodeformatter."}
+      - {from: src/main/java/org/jabref/model/groups/TexGroup.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to aux parser'}
+      - {from: src/main/java/org/jabref/model/metadata/MetaData.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: because it needs access to citation pattern and cleanups'}
+      - {from: src/main/java/org/jabref/model/search/rules/ContainsBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/FullTextSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/GrammarBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/RegexBasedSearchRule.java, to: src/main/java/org/jabref/logic/**,
+        reason: '@AllowedToUseLogic: Because access to the lucene index is needed'}
+      - {from: src/main/java/org/jabref/model/search/rules/ContainsBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+      - {from: src/main/java/org/jabref/model/search/rules/RegexBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+      - {from: src/main/java/org/jabref/model/search/rules/GrammarBasedSearchRule.java, to: src/main/java/org/jabref/gui/Globals.java,
+        reason: 'Until we switch to Lucene, we need to access Globals from the search classes.'}
+    - id: logic-only-model
+      from:
+      - logic
+      to:
+      - gui
+      - cli
+      - preferences
+      - migrations
+      - unassigned
+      reason: The logic should only depend on model classes.
+    - id: cli-not-gui
+      from:
+      - cli
+      to:
+      - gui
+      reason: Not among the permitted dependencies.
+      except:
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/FallbackExceptionHandler.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/Globals.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefExecutorService.java,
+        reason: "Permitted: cli to global classes (this class sat directly in org.jabref when that was\
+          \ written)."}
+      - {from: src/main/java/org/jabref/cli/**, to: src/main/java/org/jabref/gui/JabRefGUI.java, reason: "Permitted:\
+          \ cli to global classes (this class sat directly in org.jabref when that was written)."}
+documented:
+- rule: model-isolated
+  quote: "The `model` should have no dependencies to other classes of JabRef and the `logic` should only\
+    \ depend on `model` classes."
+  source: "https://github.com/JabRef/jabref/blob/508a29cd6dfe36a80939cd9bfdafd5696feb0307/docs/high-level-documentation.md#L7"
+  written: "2016-07-29 in the wiki, in the repository since 2020-01-07, 508a29cd6dfe36a80939cd9bfdafd5696feb0307"
+  enforcement: "partly: at the start of the window MainArchitectureTests rejects model to gui, logic and\
+    \ Globals; from 2020-09-02 (1b35f8cb0040fdfb515974e78532598f07e11af2) the ArchUnit test covers only\
+    \ model to logic and to Globals. cli, preferences and migrations: none"
+  stated_exceptions: "@AllowedToUseLogic(\"<reason>\") on the class, from 2020-09-02. Test comment from\
+    \ 2021-07-14: Until we switch to Lucene, we need to access Globals.stateManager().getActiveDatabase()\
+    \ from the search classes"
+- rule: logic-only-model
+  quote: "The `model` should have no dependencies to other classes of JabRef and the `logic` should only\
+    \ depend on `model` classes."
+  source: "https://github.com/JabRef/jabref/blob/508a29cd6dfe36a80939cd9bfdafd5696feb0307/docs/high-level-documentation.md#L7"
+  written: "2016-07-29 in the wiki, in the repository since 2020-01-07, 508a29cd6dfe36a80939cd9bfdafd5696feb0307"
+  enforcement: "partly: logic to gui rejected by a test until 2020-09-02; after that only logic to Globals.\
+    \ The full layer test exists but is ignored with the comment 'Fails currently'. cli, preferences,\
+    \ migrations: none"
+  stated_exceptions: none
+- rule: cli-not-gui
+  quote: "cli ------------> model\ncli ------------> logic\ncli ------------> global classes\ncli ------------>\
+    \ preferences"
+  source: "https://github.com/JabRef/jabref/blob/508a29cd6dfe36a80939cd9bfdafd5696feb0307/docs/high-level-documentation.md#L26"
+  written: "2016-07-29 in the wiki, in the repository since 2020-01-07, 508a29cd6dfe36a80939cd9bfdafd5696feb0307"
+  enforcement: none. The ignored layer test would allow it
+  stated_exceptions: cli ------------> global classes
+notes: "Phases after the first exist because the set of classes annotated @AllowedToUseLogic changed,\
+  \ or because org.jabref.http appeared or org.jabref.styletester went. An annotation added in the same\
+  \ change as the import counts as a stated exception. 'All packages and classes which are currently not\
+  \ part of these packages [...] are considered as gui classes', so migrations, http, styletester and\
+  \ classes directly in org.jabref are targets too. org.jabref.architecture holds only the annotations\
+  \ and is not covered. Prose and test conflict in two places and the prose is used: the ignored layer\
+  \ test lets cli use gui, and lets logic use preferences with 'TODO: Remove logic here'. Later documentation\
+  \ (2026-09-06, 9050e8be5f, after this window) makes preferences 'Accessible from every layer', so reviewers\
+  \ may have to treat logic to preferences as later relaxed. Window capped at 4000 commits."

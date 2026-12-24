@@ -1,0 +1,47 @@
+name: bytebase/bytebase
+url: https://github.com/bytebase/bytebase
+split: held-out
+language: typescript
+clone: bytebase.git
+replay:
+  since: 9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc
+  until: 4613859dbf23d77dd2db0eba2c7ca0526fb5e920
+phases:
+- start: 9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      shared:
+      - frontend/src/api/**
+      - frontend/src/components/**
+      - frontend/src/hooks/**
+      - frontend/src/lib/**
+      - frontend/src/modules/**
+      - frontend/src/stores/**
+      - frontend/src/types/**
+      - frontend/src/utils/**
+      routes:
+      - frontend/src/routes/**
+    rules:
+    - id: shared-not-routes
+      from:
+      - shared
+      to:
+      - routes
+      reason: "Shared code and modules must not import from src/routes/. Move the shared implementation\
+        \ to its actual owner instead."
+documented:
+- rule: shared-not-routes
+  quote: "Shared code and modules must not import from `src/routes/`. Move the shared implementation to\
+    \ its actual owner instead."
+  source: "https://github.com/bytebase/bytebase/blob/9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc/frontend/AGENTS.md#L39"
+  written: 2026-07-21, 9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc
+  enforcement: "from the start: scripts/check-frontend-structure.mjs in 9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc,\
+    \ later biome noRestrictedImports. Both look for the text '@/routes/' in api, components, hooks, lib,\
+    \ modules and stores"
+  stated_exceptions: none
+notes: "Always-enforced quietness control. types/ and utils/ are included because the ownership table\
+  \ calls them cross-module contracts; the checker does not cover them. app/ and apps/ are not shared\
+  \ code and are left out. The checker matches only the '@/routes/' alias, so a relative import would\
+  \ pass it."

@@ -1,0 +1,97 @@
+name: lablup/backend.ai
+url: https://github.com/lablup/backend.ai
+split: dev
+language: python
+clone: backendai.git
+replay:
+  since: 6267a872b8f62282901a09b2a25d37a27af542d2
+  until: ace842134778eaf98638822bf66a32458b970fb6
+phases:
+- start: 6267a872b8f62282901a09b2a25d37a27af542d2
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      api:
+      - src/ai/backend/manager/api/**
+      services:
+      - src/ai/backend/manager/services/**
+      repositories:
+      - src/ai/backend/manager/repositories/**
+      models:
+      - src/ai/backend/manager/models/**
+      data:
+      - src/ai/backend/manager/data/**
+      common:
+      - src/ai/backend/common/**
+      manager:
+      - src/ai/backend/manager/**
+      agent:
+      - src/ai/backend/agent/**
+      storage:
+      - src/ai/backend/storage/**
+    rules:
+    - id: manager-layers
+      layers:
+      - api
+      - services
+      - repositories
+      - models
+      reason: Imports MUST follow the layer order; lower layers must never import from upper layers.
+    - id: data-is-pure
+      from:
+      - data
+      to:
+      - models
+      - repositories
+      - services
+      reason: Pure domain types only.
+    - id: common-inward-only
+      from:
+      - common
+      to:
+      - manager
+      - agent
+      - storage
+      reason: Dependency must flow inward only.
+    - id: storage-no-manager-models
+      from:
+      - storage
+      to:
+      - models
+      reason: Do NOT import Manager ORM models from Storage code.
+documented:
+- rule: manager-layers
+  quote: Imports MUST follow the layer order — lower layers must never import from upper layers.
+  source: "https://github.com/lablup/backend.ai/blob/6267a872b8f62282901a09b2a25d37a27af542d2/src/ai/backend/manager/CLAUDE.md#L17"
+  written: 2026-02-24, 6267a872b8f62282901a09b2a25d37a27af542d2
+  enforcement: "none in the window for api/services/repositories. Pants dependency rules covered models\
+    \ from 2026-07-10 (0571f3cf27294521bef87eafcac888a71e3b2689) and services/repositories from 2026-07-21\
+    \ (22c1534cbd783bb6a043dc1fa3c02015adff28d1), the commit after replay.until"
+  stated_exceptions: none
+- rule: data-is-pure
+  quote: Do NOT import from `manager/models/`, `manager/repositories/`, `manager/services/`,
+  source: "https://github.com/lablup/backend.ai/blob/6267a872b8f62282901a09b2a25d37a27af542d2/src/ai/backend/manager/data/CLAUDE.md#L18"
+  written: 2026-02-24, 6267a872b8f62282901a09b2a25d37a27af542d2
+  enforcement: none until 2026-07-10 (0571f3cf27294521bef87eafcac888a71e3b2689), then Pants
+  stated_exceptions: none
+- rule: common-inward-only
+  quote: Any import from `manager/`, `agent/`, or `storage/` — dependency must flow inward only.
+  source: "https://github.com/lablup/backend.ai/blob/6267a872b8f62282901a09b2a25d37a27af542d2/src/ai/backend/common/CLAUDE.md#L15"
+  written: 2026-02-24, 6267a872b8f62282901a09b2a25d37a27af542d2
+  enforcement: "Pants visibility rules, since 2023-10-11 (9ab3c9576655fa51e73c3c84a6d220bc584979e0), so\
+    \ before the window"
+  stated_exceptions: none
+- rule: storage-no-manager-models
+  quote: Do NOT import Manager ORM models (`manager/models/`) from Storage code.
+  source: "https://github.com/lablup/backend.ai/blob/6267a872b8f62282901a09b2a25d37a27af542d2/src/ai/backend/storage/CLAUDE.md#L32"
+  written: 2026-02-24, 6267a872b8f62282901a09b2a25d37a27af542d2
+  enforcement: Pants visibility rules, since before the window
+  stated_exceptions: none
+notes: "The layer order is drawn as `api/ → services/ → repositories/ → models/`. CLAUDE.md files were\
+  \ rewritten as AGENTS.md on 2026-06-12 with the same rules. Left out: 'ORM Row types must not cross\
+  \ above repositories/', 'Do NOT import ORM Row types inside a DTO' and the api/ ban on 'Repository or\
+  \ Service classes', because they are about kinds of class (the same directories also hold enums and\
+  \ actions); the ban on frameworks in data/ (third party). The data/ text also says 'Allowed imports:\
+  \ Python stdlib and ai.backend.common.types — nothing else'; only the directories it names are transcribed.\
+  \ Pants exempts models/alembic from its config rule, which is not transcribed."

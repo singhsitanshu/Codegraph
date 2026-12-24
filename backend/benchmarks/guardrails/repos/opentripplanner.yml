@@ -1,0 +1,329 @@
+name: opentripplanner/OpenTripPlanner
+url: https://github.com/opentripplanner/OpenTripPlanner
+split: held-out
+language: java
+clone: otp.git
+replay:
+  since: 0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0
+  until: 4ec023e0821a7f1abbdb2ae50ca5e3dcf0e67ba8
+phases:
+- start: 0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      raptor:
+      - src/main/java/org/opentripplanner/transit/raptor/**
+      rest_of_otp:
+      - src/main/java/org/opentripplanner/analyst/**
+      - src/main/java/org/opentripplanner/api/**
+      - src/main/java/org/opentripplanner/common/**
+      - src/main/java/org/opentripplanner/customize/**
+      - src/main/java/org/opentripplanner/datastore/**
+      - src/main/java/org/opentripplanner/extra_graph/**
+      - src/main/java/org/opentripplanner/geocoder/**
+      - src/main/java/org/opentripplanner/graph_builder/**
+      - src/main/java/org/opentripplanner/gtfs/**
+      - src/main/java/org/opentripplanner/index/**
+      - src/main/java/org/opentripplanner/inspector/**
+      - src/main/java/org/opentripplanner/kryo/**
+      - src/main/java/org/opentripplanner/model/**
+      - src/main/java/org/opentripplanner/netex/**
+      - src/main/java/org/opentripplanner/openstreetmap/**
+      - src/main/java/org/opentripplanner/routing/**
+      - src/main/java/org/opentripplanner/standalone/**
+      - src/main/java/org/opentripplanner/updater/**
+      - src/main/java/org/opentripplanner/visibility/**
+      - src/main/java/org/opentripplanner/visualizer/**
+      - src/ext/java/org/opentripplanner/ext/**
+    rules:
+    - id: raptor-isolated
+      from:
+      - raptor
+      to:
+      - rest_of_otp
+      reason: No dependencies from Raptor to other parts of OTP code, only to utility classes.
+- start: 4014788aaef4b019448dda15f0ae3bdf52dce129
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      raptor:
+      - src/main/java/org/opentripplanner/transit/raptor/**
+      rest_of_otp:
+      - src/main/java/org/opentripplanner/api/**
+      - src/main/java/org/opentripplanner/common/**
+      - src/main/java/org/opentripplanner/datastore/**
+      - src/main/java/org/opentripplanner/graph_builder/**
+      - src/main/java/org/opentripplanner/gtfs/**
+      - src/main/java/org/opentripplanner/index/**
+      - src/main/java/org/opentripplanner/inspector/**
+      - src/main/java/org/opentripplanner/kryo/**
+      - src/main/java/org/opentripplanner/model/**
+      - src/main/java/org/opentripplanner/netex/**
+      - src/main/java/org/opentripplanner/openstreetmap/**
+      - src/main/java/org/opentripplanner/routing/**
+      - src/main/java/org/opentripplanner/standalone/**
+      - src/main/java/org/opentripplanner/updater/**
+      - src/main/java/org/opentripplanner/visualizer/**
+      - src/main/java/org/opentripplanner/transit/configure/**
+      - src/main/java/org/opentripplanner/transit/model/**
+      - src/main/java/org/opentripplanner/transit/service/**
+      - src/ext/java/org/opentripplanner/ext/**
+      standalone:
+      - src/main/java/org/opentripplanner/standalone/**
+      config:
+      - src/main/java/org/opentripplanner/standalone/config/**
+    rules:
+    - id: raptor-isolated
+      from:
+      - raptor
+      to:
+      - rest_of_otp
+      reason: No dependencies from Raptor to other parts of OTP code, only to utility classes.
+    - id: config-not-used-by-modules
+      from: '*'
+      to:
+      - config
+      allowed:
+      - standalone
+      reason: "Other OTP modules should not depend on the configuration, but instead define interfaces\
+        \ for the needed config."
+- start: dabe77566ff19669445cc7d233fc487b1e80f9e0
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      raptor:
+      - src/main/java/org/opentripplanner/raptor/**
+      rest_of_otp:
+      - src/main/java/org/opentripplanner/api/**
+      - src/main/java/org/opentripplanner/apis/**
+      - src/main/java/org/opentripplanner/astar/**
+      - src/main/java/org/opentripplanner/common/**
+      - src/main/java/org/opentripplanner/datastore/**
+      - src/main/java/org/opentripplanner/graph_builder/**
+      - src/main/java/org/opentripplanner/gtfs/**
+      - src/main/java/org/opentripplanner/index/**
+      - src/main/java/org/opentripplanner/inspector/**
+      - src/main/java/org/opentripplanner/kryo/**
+      - src/main/java/org/opentripplanner/model/**
+      - src/main/java/org/opentripplanner/netex/**
+      - src/main/java/org/opentripplanner/openstreetmap/**
+      - src/main/java/org/opentripplanner/osm/**
+      - src/main/java/org/opentripplanner/routing/**
+      - src/main/java/org/opentripplanner/service/**
+      - src/main/java/org/opentripplanner/standalone/**
+      - src/main/java/org/opentripplanner/street/**
+      - src/main/java/org/opentripplanner/updater/**
+      - src/main/java/org/opentripplanner/visualizer/**
+      - src/main/java/org/opentripplanner/transit/api/**
+      - src/main/java/org/opentripplanner/transit/configure/**
+      - src/main/java/org/opentripplanner/transit/model/**
+      - src/main/java/org/opentripplanner/transit/service/**
+      - src/ext/java/org/opentripplanner/ext/**
+      standalone:
+      - src/main/java/org/opentripplanner/standalone/**
+      config:
+      - src/main/java/org/opentripplanner/standalone/config/**
+    rules:
+    - id: raptor-isolated
+      from:
+      - raptor
+      to:
+      - rest_of_otp
+      reason: No dependencies from Raptor to other parts of OTP code, only to utility classes.
+    - id: config-not-used-by-modules
+      from: '*'
+      to:
+      - config
+      allowed:
+      - standalone
+      reason: "Other OTP modules should not depend on the configuration, but instead define interfaces\
+        \ for the needed config."
+- start: ead33ffe280dd7caf72cae5ff7a41542e8427636
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      raptor:
+      - application/src/main/java/org/opentripplanner/raptor/**
+      rest_of_otp:
+      - application/src/main/java/org/opentripplanner/api/**
+      - application/src/main/java/org/opentripplanner/apis/**
+      - application/src/main/java/org/opentripplanner/astar/**
+      - application/src/main/java/org/opentripplanner/datastore/**
+      - application/src/main/java/org/opentripplanner/graph_builder/**
+      - application/src/main/java/org/opentripplanner/gtfs/**
+      - application/src/main/java/org/opentripplanner/inspector/**
+      - application/src/main/java/org/opentripplanner/kryo/**
+      - application/src/main/java/org/opentripplanner/model/**
+      - application/src/main/java/org/opentripplanner/netex/**
+      - application/src/main/java/org/opentripplanner/osm/**
+      - application/src/main/java/org/opentripplanner/routing/**
+      - application/src/main/java/org/opentripplanner/service/**
+      - application/src/main/java/org/opentripplanner/standalone/**
+      - application/src/main/java/org/opentripplanner/street/**
+      - application/src/main/java/org/opentripplanner/updater/**
+      - application/src/main/java/org/opentripplanner/visualizer/**
+      - application/src/main/java/org/opentripplanner/transit/api/**
+      - application/src/main/java/org/opentripplanner/transit/configure/**
+      - application/src/main/java/org/opentripplanner/transit/model/**
+      - application/src/main/java/org/opentripplanner/transit/service/**
+      - application/src/ext/java/org/opentripplanner/ext/**
+      standalone:
+      - application/src/main/java/org/opentripplanner/standalone/**
+      config:
+      - application/src/main/java/org/opentripplanner/standalone/config/**
+    rules:
+    - id: raptor-isolated
+      from:
+      - raptor
+      to:
+      - rest_of_otp
+      reason: No dependencies from Raptor to other parts of OTP code, only to utility classes.
+    - id: config-not-used-by-modules
+      from: '*'
+      to:
+      - config
+      allowed:
+      - standalone
+      reason: "Other OTP modules should not depend on the configuration, but instead define interfaces\
+        \ for the needed config."
+- start: 5e7b3a625664a57fed68115e5b8a2c85a9c21033
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      raptor:
+      - raptor/src/main/java/org/opentripplanner/raptor/**
+      rest_of_otp:
+      - application/src/main/java/org/opentripplanner/api/**
+      - application/src/main/java/org/opentripplanner/apis/**
+      - application/src/main/java/org/opentripplanner/astar/**
+      - application/src/main/java/org/opentripplanner/datastore/**
+      - application/src/main/java/org/opentripplanner/graph_builder/**
+      - application/src/main/java/org/opentripplanner/gtfs/**
+      - application/src/main/java/org/opentripplanner/inspector/**
+      - application/src/main/java/org/opentripplanner/kryo/**
+      - application/src/main/java/org/opentripplanner/model/**
+      - application/src/main/java/org/opentripplanner/netex/**
+      - application/src/main/java/org/opentripplanner/osm/**
+      - application/src/main/java/org/opentripplanner/routing/**
+      - application/src/main/java/org/opentripplanner/service/**
+      - application/src/main/java/org/opentripplanner/standalone/**
+      - application/src/main/java/org/opentripplanner/street/**
+      - application/src/main/java/org/opentripplanner/transfer/**
+      - application/src/main/java/org/opentripplanner/updater/**
+      - application/src/main/java/org/opentripplanner/visualizer/**
+      - application/src/main/java/org/opentripplanner/transit/api/**
+      - application/src/main/java/org/opentripplanner/transit/configure/**
+      - application/src/main/java/org/opentripplanner/transit/model/**
+      - application/src/main/java/org/opentripplanner/transit/service/**
+      - application/src/ext/java/org/opentripplanner/ext/**
+      - astar/src/main/**
+      - domain-core/src/main/**
+      standalone:
+      - application/src/main/java/org/opentripplanner/standalone/**
+      config:
+      - application/src/main/java/org/opentripplanner/standalone/config/**
+    rules:
+    - id: raptor-isolated
+      from:
+      - raptor
+      to:
+      - rest_of_otp
+      reason: No dependencies from Raptor to other parts of OTP code, only to utility classes.
+    - id: config-not-used-by-modules
+      from: '*'
+      to:
+      - config
+      allowed:
+      - standalone
+      reason: "Other OTP modules should not depend on the configuration, but instead define interfaces\
+        \ for the needed config."
+- start: 039645ee4ae846fd5032948a67a96aa642e30bba
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      raptor:
+      - raptor/src/main/java/org/opentripplanner/raptor/**
+      rest_of_otp:
+      - application/src/main/java/org/opentripplanner/api/**
+      - application/src/main/java/org/opentripplanner/apis/**
+      - application/src/main/java/org/opentripplanner/datastore/**
+      - application/src/main/java/org/opentripplanner/gbfs/**
+      - application/src/main/java/org/opentripplanner/graph_builder/**
+      - application/src/main/java/org/opentripplanner/gtfs/**
+      - application/src/main/java/org/opentripplanner/inspector/**
+      - application/src/main/java/org/opentripplanner/kryo/**
+      - application/src/main/java/org/opentripplanner/model/**
+      - application/src/main/java/org/opentripplanner/netex/**
+      - application/src/main/java/org/opentripplanner/osm/**
+      - application/src/main/java/org/opentripplanner/routing/**
+      - application/src/main/java/org/opentripplanner/service/**
+      - application/src/main/java/org/opentripplanner/standalone/**
+      - application/src/main/java/org/opentripplanner/street/**
+      - application/src/main/java/org/opentripplanner/streetadapter/**
+      - application/src/main/java/org/opentripplanner/transfer/**
+      - application/src/main/java/org/opentripplanner/updater/**
+      - application/src/main/java/org/opentripplanner/visualizer/**
+      - application/src/main/java/org/opentripplanner/transit/api/**
+      - application/src/main/java/org/opentripplanner/transit/configure/**
+      - application/src/main/java/org/opentripplanner/transit/model/**
+      - application/src/main/java/org/opentripplanner/transit/service/**
+      - application/src/ext/java/org/opentripplanner/ext/**
+      - astar/src/main/**
+      - street/src/main/**
+      - domain-core/src/main/**
+      standalone:
+      - application/src/main/java/org/opentripplanner/standalone/**
+      config:
+      - application/src/main/java/org/opentripplanner/standalone/config/**
+    rules:
+    - id: raptor-isolated
+      from:
+      - raptor
+      to:
+      - rest_of_otp
+      reason: No dependencies from Raptor to other parts of OTP code, only to utility classes.
+    - id: config-not-used-by-modules
+      from: '*'
+      to:
+      - config
+      allowed:
+      - standalone
+      reason: "Other OTP modules should not depend on the configuration, but instead define interfaces\
+        \ for the needed config."
+documented:
+- rule: raptor-isolated
+  quote: "It is self contained and have no dependencies to any other library or code inside OTP (except\
+    \ a few utility functions)."
+  source: "https://github.com/opentripplanner/OpenTripPlanner/blob/0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0/src/main/java/org/opentripplanner/transit/raptor/README.md#L56"
+  written: "2020-03-17, 515caf0fd2fd8a8a75b92d904479b08bc3978e4b; on the default branch from 2020-03-25,\
+    \ 0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0"
+  enforcement: "none until RaptorArchitectureTest (ArchUnit), 2022-06-22, 30a2c396bfb734ed8837f8e52e84d1c94909ae28;\
+    \ on the default branch from 2022-11-01"
+  stated_exceptions: "(except a few utility functions); from 2022-12-22: The only exception is the utility\
+    \ functions in framwork."
+- rule: config-not-used-by-modules
+  quote: "Other OTP\nmodules should not depend on the configuration, but instead define interfaces for\
+    \ the needed config."
+  source: "https://github.com/opentripplanner/OpenTripPlanner/blob/4014788aaef4b019448dda15f0ae3bdf52dce129/src/main/java/org/opentripplanner/standalone/config/package.md#L3"
+  written: "2022-07-21, 83022cb49bf6d4b1409bc22b597575dda26818e2; on the default branch from 2022-11-01,\
+    \ 4014788aaef4b019448dda15f0ae3bdf52dce129"
+  enforcement: none found
+  stated_exceptions: "none. The same document says the root classes BuildConfig, OtpConfig and RouterConfig\
+    \ create cyclic dependencies and should be moved"
+notes: "ARCHITECTURE.md repeats the Raptor rule from 2020-09-18: 'In fact there is no dependencies from\
+  \ Raptor to other parts of OTP code, only to utility classes not found in the JDK'. Targets for Raptor\
+  \ are listed package by package because the utility packages (util, framework, and the later utils Maven\
+  \ module) are excepted; the text does not name exact classes, so all of util and framework is let through.\
+  \ Phases after the second follow path moves (raptor out of transit, src to application/src, raptor/\
+  \ and street/ becoming Maven modules). The list is every package present at any time in the phase, so\
+  \ some globs match at only one end of it. For the config rule, standalone is allowed because it is the\
+  \ application wiring that owns the config package; the ext sandbox is not. The default branch received\
+  \ most of 2020-2022 work as a few very large merges of dev-2.x, notably the one that starts the second\
+  \ phase. Window capped at 4000 commits. Left out: 'util: Dependencies to other OTP packages are NOT\
+  \ allowed', because util packages sit inside other packages and the rest cannot be named by globs."

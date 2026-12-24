@@ -1,0 +1,40 @@
+name: gramps-project/gramps
+url: https://github.com/gramps-project/gramps
+split: held-out
+language: python
+clone: gramps.git
+replay:
+  since: 3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63
+  until: 467db8a8d5ddb0c860871db6dd67eb86d1e3ad8b
+phases:
+- start: 3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      gen:
+      - gramps/gen/**
+      others:
+      - gramps/gui/**
+      - gramps/plugins/**
+      - gramps/cli/**
+      - gramps/test/**
+    rules:
+    - id: gen-self-contained
+      from:
+      - gen
+      to:
+      - others
+      reason: The gen submodule must remain self-contained.
+documented:
+- rule: gen-self-contained
+  quote: "Files in the `gen` submodule must not import from any other Gramps submodule (e.g., `gui`, `plugins`).\
+    \ The `gen` submodule must remain self-contained."
+  source: "https://github.com/gramps-project/gramps/blob/3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63/AGENTS.md#L109"
+  written: 2026-04-06, 3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63
+  enforcement: none found
+  stated_exceptions: none
+notes: "Short window (rule is recent). Replays the default branch, maintenance/gramps61; the rule text\
+  \ is unchanged at its head. 'Any other Gramps submodule' is read as the other packages under gramps/\
+  \ (gui, plugins, cli, test), like the examples given. The loose files gramps/version.py and gramps/grampsapp.py\
+  \ are left out because the text does not clearly cover them."

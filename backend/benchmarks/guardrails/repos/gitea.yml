@@ -1,0 +1,49 @@
+name: go-gitea/gitea
+url: https://github.com/go-gitea/gitea
+split: dev
+language: go
+clone: gitea.git
+replay:
+  since: b2daa7e2032fdb015bc2990e22082c46f4e08d63
+  until: e97e883ad50774f249c8c694598c25a17227299b
+phases:
+- start: b2daa7e2032fdb015bc2990e22082c46f4e08d63
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      cmd:
+      - cmd/**
+      routers:
+      - routers/**
+      services:
+      - services/**
+      models:
+      - models/**
+      modules:
+      - modules/**
+    rules:
+    - id: layers
+      layers:
+      - cmd
+      - routers
+      - services
+      - models
+      - modules
+      reason: "Left packages could depend on right packages, but right packages MUST not depend on left\
+        \ packages."
+documented:
+- rule: layers
+  quote: "`cmd` -> `routers` -> `services` -> `models` -> `modules`\n\nFrom left to right, left packages\
+    \ could depend on right packages, but right packages MUST not depend on left packages."
+  source: "https://github.com/go-gitea/gitea/blob/b2daa7e2032fdb015bc2990e22082c46f4e08d63/docs/content/doc/developers/guidelines-backend.md#L57"
+  written: 2021-11-23, b2daa7e2032fdb015bc2990e22082c46f4e08d63
+  enforcement: "none. depguard was added in the window but only for third-party packages and modules/git/internal"
+  stated_exceptions: "none in force. For modules the text says: Work in Progress: Some of them should\
+    \ be moved to `services`. From 2021-11-30 (64b7d0de8e0ef17cef16ed65700913c905a94f37): in particular\
+    \ those that depend on models because they rely on the database."
+notes: "The text introduces the order as 'the ideal package dependencies direction' but then uses MUST.\
+  \ The work-in-progress remark on modules is read as acknowledged debt, not permission. The text was\
+  \ unchanged in substance until the docs folder was removed on 2024-07-10 (af1f0dfcc6366c01ee05098c34ca8457a0248f70);\
+  \ it moved file three times. 'Dependencies to other Gitea code should be avoided. You can make exceptions\
+  \ in cases such as logging' (models) is vague and left out. Window capped at 4000 commits."

@@ -1,0 +1,129 @@
+name: photoprism/photoprism
+url: https://github.com/photoprism/photoprism
+split: held-out
+language: go
+clone: photoprism.git
+replay:
+  since: efbcf34588fb28f92b71506ee32351d315e5cd42
+  until: e5c37a4aee9f40b52eda20592a385664d78032ef
+phases:
+- start: efbcf34588fb28f92b71506ee32351d315e5cd42
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      pkg:
+      - pkg/**
+      internal:
+      - internal/**
+    rules:
+    - id: pkg-not-internal
+      from:
+      - pkg
+      to:
+      - internal
+      reason: Code in pkg/* MUST NOT import from internal/*.
+- start: 0ce82056ca14486ce65302b8776385ea377fbc81
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      pkg:
+      - pkg/**
+      internal:
+      - internal/**
+      config:
+      - internal/config/**
+      cluster_root:
+      - internal/service/cluster/*.go
+      bootstrap:
+      - internal/service/cluster/instance/**
+      portal:
+      - internal/api/**
+      - internal/service/cluster/registry/**
+      - internal/service/cluster/provisioner/**
+    rules:
+    - id: pkg-not-internal
+      from:
+      - pkg
+      to:
+      - internal
+      reason: Code in pkg/* MUST NOT import from internal/*.
+    - id: cluster-bootstrap-decoupled
+      from:
+      - config
+      - cluster_root
+      to:
+      - bootstrap
+      reason: Do not import the cluster bootstrap from internal/config or the cluster root package.
+    - id: bootstrap-not-portal
+      from:
+      - bootstrap
+      to:
+      - portal
+      reason: Bootstraps talk to the Portal via HTTP(S); do not import Portal internals.
+- start: 52337eba273d32a67fc2b0e4a35c7d106fed857a
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      pkg:
+      - pkg/**
+      internal:
+      - internal/**
+      config:
+      - internal/config/**
+      cluster_root:
+      - internal/service/cluster/*.go
+      bootstrap:
+      - internal/service/cluster/node/**
+      portal:
+      - internal/api/**
+      - internal/service/cluster/registry/**
+      - internal/service/cluster/provisioner/**
+    rules:
+    - id: pkg-not-internal
+      from:
+      - pkg
+      to:
+      - internal
+      reason: Code in pkg/* MUST NOT import from internal/*.
+    - id: cluster-bootstrap-decoupled
+      from:
+      - config
+      - cluster_root
+      to:
+      - bootstrap
+      reason: Do not import the cluster bootstrap from internal/config or the cluster root package.
+    - id: bootstrap-not-portal
+      from:
+      - bootstrap
+      to:
+      - portal
+      reason: Bootstraps talk to the Portal via HTTP(S); do not import Portal internals.
+documented:
+- rule: pkg-not-internal
+  quote: 'Package boundaries: Code in `pkg/*` MUST NOT import from `internal/*`.'
+  source: "https://github.com/photoprism/photoprism/blob/efbcf34588fb28f92b71506ee32351d315e5cd42/AGENTS.md#L22"
+  written: 2025-09-15, efbcf34588fb28f92b71506ee32351d315e5cd42
+  enforcement: none. .golangci.yml lists depguard, with no rules
+  stated_exceptions: none
+- rule: cluster-bootstrap-decoupled
+  quote: "Do not import `internal/service/cluster/instance/*` from `internal/config` or the cluster root\
+    \ package."
+  source: "https://github.com/photoprism/photoprism/blob/0ce82056ca14486ce65302b8776385ea377fbc81/AGENTS.md#L198"
+  written: 2025-09-16, 0ce82056ca14486ce65302b8776385ea377fbc81
+  enforcement: none
+  stated_exceptions: none
+- rule: bootstrap-not-portal
+  quote: "Instance/service bootstraps talk to the Portal via HTTP(S); do not import Portal internals such\
+    \ as `internal/api` or `internal/service/cluster/registry`/`provisioner`."
+  source: "https://github.com/photoprism/photoprism/blob/0ce82056ca14486ce65302b8776385ea377fbc81/AGENTS.md#L199"
+  written: 2025-09-16, 0ce82056ca14486ce65302b8776385ea377fbc81
+  enforcement: none
+  stated_exceptions: none
+notes: "The third phase follows the rename of instance to node. From 2025-09-24 (4ea6e12a103385f880dfe6b2b03b80449c66329b)\
+  \ to 2026-04-09 (8640dee6352edef0b47e2e1a33c0579de0cc3a51) AGENTS.md said 'avoid importing' instead\
+  \ of 'do not import' for cluster-bootstrap-decoupled; the rule is kept in force throughout. From 2025-09-24\
+  \ the list of Portal internals is gone from AGENTS.md, while CODEMAP.md still says 'do not import Portal\
+  \ internals'; the earlier list is used. The rule about internal/config applies to its subpackages too."

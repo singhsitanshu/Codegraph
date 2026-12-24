@@ -1,0 +1,167 @@
+name: ustaxcourt/ef-cms
+url: https://github.com/ustaxcourt/ef-cms
+split: held-out
+language: typescript
+clone: ef-cms.git
+replay:
+  since: b59d071e954315b1f74e8c9ef49c66c5db6559b0
+  until: ecc6d77a64a48326512064697b3ce804d0ebb459
+phases:
+- start: b59d071e954315b1f74e8c9ef49c66c5db6559b0
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      interactors:
+      - shared/src/business/useCases/**
+      entities:
+      - shared/src/business/entities/**
+      persistence:
+      - shared/src/persistence/**
+      web_api:
+      - web-api/**
+      web_client:
+      - web-client/**
+    rules:
+    - id: interactors-not-persistence
+      from:
+      - interactors
+      to:
+      - persistence
+      reason: The interactor can't directly depend on code from the persistence layer.
+    - id: entities-depend-on-nothing
+      from:
+      - entities
+      to:
+      - interactors
+      - persistence
+      - web_api
+      - web_client
+      reason: The yellow layer (entities) can depend on nothing.
+- start: 4140d23251f808476a8971d35d289b2f86705ecf
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      interactors:
+      - shared/src/business/useCases/**
+      entities:
+      - shared/src/business/entities/**
+      persistence:
+      - web-api/src/persistence/**
+      web_api:
+      - web-api/**
+      web_client:
+      - web-client/**
+    rules:
+    - id: interactors-not-persistence
+      from:
+      - interactors
+      to:
+      - persistence
+      reason: The interactor can't directly depend on code from the persistence layer.
+    - id: entities-depend-on-nothing
+      from:
+      - entities
+      to:
+      - interactors
+      - persistence
+      - web_api
+      - web_client
+      reason: The yellow layer (entities) can depend on nothing.
+- start: a6888644ed57cc877970880f6c5a8f7040a41080
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      interactors:
+      - shared/src/business/useCases/**
+      entities:
+      - shared/src/business/entities/**
+      web_api:
+      - web-api/**
+      web_client:
+      - web-client/**
+    rules:
+    - id: business-not-outer
+      from:
+      - interactors
+      - entities
+      to:
+      - web_api
+      - web_client
+      reason: 'Clean Architecture import rule: reach outward only via applicationContext.'
+    - id: entities-depend-on-nothing
+      from:
+      - entities
+      to:
+      - interactors
+      reason: The yellow layer (entities) can depend on nothing.
+- start: e4ee7a7b1fb438c75895bf2bc3055d2e3dc0435f
+  ruleset:
+    version: 1
+    exclude: []
+    modules:
+      interactors:
+      - shared/src/business/useCases/**
+      entities:
+      - shared/src/business/entities/**
+      web_api:
+      - web-api/**
+      web_client:
+      - web-client/**
+      business:
+      - shared/src/business/**
+    rules:
+    - id: business-not-outer
+      from:
+      - business
+      to:
+      - web_api
+      - web_client
+      reason: 'Clean Architecture import rule: reach outward only via applicationContext.'
+    - id: entities-depend-on-nothing
+      from:
+      - entities
+      to:
+      - interactors
+      reason: The yellow layer (entities) can depend on nothing.
+documented:
+- rule: interactors-not-persistence
+  quote: "the interactor **can't** directly depend on code from the persistence layer; therefore, the\
+    \ only way the interactor can invoke a persistence method is via dependency inversion."
+  source: "https://github.com/ustaxcourt/ef-cms/blob/b59d071e954315b1f74e8c9ef49c66c5db6559b0/docs/clean-architecture.md#L82"
+  written: "2021-12-20, b441c98e3f29f50e1753bd7829ea47673d4d10d8; on the default branch from 2022-03-01,\
+    \ b59d071e954315b1f74e8c9ef49c66c5db6559b0"
+  enforcement: none found
+  stated_exceptions: none
+- rule: entities-depend-on-nothing
+  quote: The yellow layer can depend on nothing.  Follow that rule when writing code
+  source: "https://github.com/ustaxcourt/ef-cms/blob/b59d071e954315b1f74e8c9ef49c66c5db6559b0/docs/clean-architecture.md#L23"
+  written: "2021-12-20, b441c98e3f29f50e1753bd7829ea47673d4d10d8; on the default branch from 2022-03-01,\
+    \ b59d071e954315b1f74e8c9ef49c66c5db6559b0"
+  enforcement: none found
+  stated_exceptions: none
+- rule: business-not-outer
+  quote: "Clean Architecture import rule: `shared/src/business/useCases/*` and `entities/*` MUST NOT import\
+    \ from `web-api/`, `web-client/`, AWS SDKs, or persistence modules."
+  source: "https://github.com/ustaxcourt/ef-cms/blob/a6888644ed57cc877970880f6c5a8f7040a41080/AGENTS.md#L79"
+  written: "2026-04-29, c509bab9a5c6d069b0d78da36a36ea85930c0ab4; on the default branch from a6888644ed57cc877970880f6c5a8f7040a41080"
+  enforcement: none found
+  stated_exceptions: none
+- rule: business-not-outer
+  quote: "Reject any change that imports `web-api/`, `web-client/`, AWS SDKs, or persistence modules into\
+    \ `shared/src/business/`."
+  source: "https://github.com/ustaxcourt/ef-cms/blob/e4ee7a7b1fb438c75895bf2bc3055d2e3dc0435f/AGENTS.md#L104"
+  written: "2026-05-02, 1e5ed2a4db14eba7865250943c1579cb8a300a4b; on the default branch from e4ee7a7b1fb438c75895bf2bc3055d2e3dc0435f"
+  enforcement: none found
+  stated_exceptions: none
+notes: "The 2021 text names layers, not paths. Paths are mapped by name: Entities is the yellow ring in\
+  \ the document's figure (shared/src/business/entities), and docs/checklists.md at the time places *Interactor\
+  \ files in shared/src/business. The second phase starts where the persistence folder moved from shared/\
+  \ to web-api/. In mid-2023 back-end interactors also moved, to web-api/src/business/useCases. No maintainer\
+  \ text ties the rule to that new path, and the 2026 text names only shared/, so those files are NOT\
+  \ covered; by the 2021 wording alone one could argue they should be. 'Depend on nothing' is transcribed\
+  \ for the other rings only; entities importing shared/src/business/utilities is not flagged. When the\
+  \ 2026 text arrives, rules are arranged so one import never breaks two of them. First-parent commits\
+  \ are mostly large merges of develop into staging. The AWS SDK part is third party, out of scope."
