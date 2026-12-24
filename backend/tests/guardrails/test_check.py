@@ -112,9 +112,9 @@ def compare(base: ImportGraph, head: ImportGraph, renames: dict | None = None, *
 
 def test_new_existing_and_resolved() -> None:
     base = graph(edge("models/a.py", "services/a.py", 3), edge("models/b.py", "services/a.py"))
-    head = graph(edge("models/a.py", "services/a.py", 9), edge("models/a.py", "services/b.py"))
+    head = graph(edge("models/a.py", "services/a.py", 9), edge("models/c.py", "services/b.py"))
     result = compare(base, head)
-    assert pairs(result.introduced) == [("models/a.py", "services/b.py")]
+    assert pairs(result.introduced) == [("models/c.py", "services/b.py")]
     assert pairs(result.existing) == [("models/a.py", "services/a.py")]
     assert pairs(result.resolved) == [("models/b.py", "services/a.py")]
     assert not result.passed
@@ -156,11 +156,30 @@ def test_renamed_go_package() -> None:
     assert compare(base, both, renames).passed
 
 
-def test_one_file_leaving_a_go_package_does_not_move_it() -> None:
-    old = ["services/x/a.go", "services/x/b.go", "services/x/c.go"]
-    base = graph(edge("models/a.go", "services/x"), files=old)
-    head = graph(edge("models/a.go", "services/y"), files=["services/y/a.go", *old[1:]])
-    assert not compare(base, head, {old[0]: "services/y/a.go"}).passed
+def test_reorganising_the_forbidden_module_is_not_new() -> None:
+    # gitea a666829a: models was split into models/user, and every importer changed.
+    base = graph(edge("models/a.go", "services"), files=["services/x.go"])
+    head = graph(edge("models/a.go", "services/user"), files=["services/user/x.go"])
+    result = compare(base, head)
+    assert result.passed and pairs(result.existing) == [("models/a.go", "services/user")]
+
+
+def test_a_second_forbidden_module_in_the_same_file_is_new() -> None:
+    both = Rule("below", ("models",), ("services", "web"))
+    base = graph(edge("models/a.py", "services/a.py"))
+    head = graph(edge("models/a.py", "services/a.py"), edge("models/a.py", "web/a.py"))
+    assert pairs(check(rules(both), base, head, {}).introduced) == [("models/a.py", "web/a.py")]
+
+
+def test_import_that_moves_to_another_file_is_not_new_but_a_copy_is() -> None:
+    base = graph(edge("models/a.py", "services/a.py"))
+    moved = graph(edge("models/b.py", "services/a.py"), files=["models/a.py"])
+    assert compare(base, moved).passed
+    copied = graph(edge("models/a.py", "services/a.py"), edge("models/b.py", "services/a.py"))
+    assert pairs(compare(base, copied).introduced) == [("models/b.py", "services/a.py")]
+    # One import left, two arrived: one of them is new.
+    grown = graph(edge("models/b.py", "services/a.py"), edge("models/c.py", "services/a.py"))
+    assert len(compare(base, grown).introduced) == 1
 
 
 def test_unresolved_counts_only_checked_changed_files() -> None:

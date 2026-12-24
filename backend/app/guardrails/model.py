@@ -142,7 +142,7 @@ class Violation:
 
 @dataclass(frozen=True, slots=True)
 class CheckResult:
-    """``introduced`` decides the verdict. ``existing`` is debt, for information."""
+    """See ``check.check`` for what counts as introduced. ``introduced`` decides the verdict. ``existing`` is debt, for information."""
 
     introduced: tuple[Violation, ...]
     existing: tuple[Violation, ...]

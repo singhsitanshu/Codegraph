@@ -83,7 +83,7 @@ def _non_negative(text: str) -> int:
 # -- suggest --------------------------------------------------------------
 
 
-def _history_commits(repo: GitRepository, ref: str, wanted: int) -> list[str]:
+def history_commits(repo: GitRepository, ref: str, wanted: int) -> list[str]:
     """Evenly spaced first-parent ancestors from the year before ``ref``, newest first."""
     from app.guardrails.snapshot import GitError
 
@@ -162,7 +162,7 @@ def _run_suggest(args: argparse.Namespace) -> int:
             raise CannotCheck("no supported source files at this commit")
 
         def history() -> Iterator[ImportGraph]:
-            for commit in _history_commits(repo, args.ref, args.history):
+            for commit in history_commits(repo, args.ref, args.history):
                 yield builder.build(commit)
 
         suggestions = suggest(graph, history())

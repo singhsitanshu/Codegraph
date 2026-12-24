@@ -23,6 +23,7 @@ import yaml
 
 from app.guardrails.graph import GraphBuilder
 from app.guardrails.model import CheckResult, ImportGraph, LanguageAdapter, RuleSet, Violation
+from app.guardrails.rules import DEFAULT_EXCLUDE, path_matcher
 from app.guardrails.snapshot import GitError, GitRepository
 
 _WINDOW = 200  # commits whose blobs are prefetched together in a partial clone
@@ -169,7 +170,10 @@ def run(
 
         if chain:
             last_graph = builder.build(chain[-1])
-        internal, unresolved = len(last_graph.edges), len(last_graph.unresolved)
+        # Tests and vendored code are never checked, so they do not count as coverage.
+        excluded = path_matcher(DEFAULT_EXCLUDE).matches
+        internal = sum(not excluded(e.source) for e in last_graph.edges)
+        unresolved = sum(not excluded(path) for path, _ in last_graph.unresolved)
         events = state.events
         summary = {
             "name": name,

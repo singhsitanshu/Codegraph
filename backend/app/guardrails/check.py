@@ -190,7 +190,11 @@ def check(
     *,
     changed: Collection[str] | None = None,
 ) -> CheckResult:
-    """Compare two commits. A violation is the same one if rule, source and target agree.
+    """Compare two commits and separate new crossings from ones already there.
+
+    A crossing is new when its file did not already import that forbidden module, and
+    when it did not simply move here from another file. So splitting a file, or
+    reorganising the inside of a module others already reach into, introduces nothing.
 
     ``changed`` names the files that differ, when the caller knows; it only affects how
     many unresolved imports are reported.
@@ -200,12 +204,27 @@ def check(
     moves = _Moves(base, head, renames)
 
     known: set[_Identity] = set()
+    crossing: set[tuple[str, str, str]] = set()  # rule id, source, target module
+    left: Counter[tuple[str, str]] = Counter()  # rule id, target: gone from some file
     resolved = []
     for (rule_id, source, target), violation in before.items():
         places = {(rule_id, s, t) for s in moves.now(source) for t in moves.now(target)}
         known |= places
+        crossing |= {(rule_id, s, violation.target_module) for s in moves.now(source)}
         if not places & after.keys():
             resolved.append(violation)
+            left.update((rule_id, t) for t in moves.now(target))
+
+    introduced, existing = [], []
+    for key, violation in after.items():
+        rule_id, source, target = key
+        if key in known or (rule_id, source, violation.target_module) in crossing:
+            existing.append(violation)
+        elif left[rule_id, target] > 0:
+            left[rule_id, target] -= 1
+            existing.append(violation)
+        else:
+            introduced.append(violation)
 
     differing = _differing_files(base, head) if changed is None else set(changed)
     paths = _Paths(ruleset, head)
@@ -215,8 +234,8 @@ def check(
         if path in differing and path not in head.generated and not paths.excluded(path)
     )
     return CheckResult(
-        introduced=tuple(v for key, v in after.items() if key not in known),
-        existing=tuple(v for key, v in after.items() if key in known),
+        introduced=tuple(introduced),
+        existing=tuple(existing),
         resolved=tuple(resolved),
         unresolved_in_changed_files=unresolved,
     )
