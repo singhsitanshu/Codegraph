@@ -3,20 +3,21 @@ import test from "node:test";
 
 import { describeOpenedSource, readOpenedSource } from "./openedSource.js";
 
-const opened = (id) => ({
+const opened = (id, kind = "function") => ({
   node_id: id,
   name: id,
+  kind,
   file_path: "a.py",
   start_line: 1,
   end_line: 2,
   tokens: 600,
 });
 
-function describe(functions, limitReached, turnFields = {}) {
+function describe(definitions, limitReached, turnFields = {}) {
   return describeOpenedSource(
     readOpenedSource({
-      functions,
-      tokens_used: functions.length * 600,
+      definitions,
+      tokens_used: definitions.length * 600,
       token_limit: 8000,
       limit_reached: limitReached,
       ...turnFields,
@@ -35,6 +36,21 @@ test("opened functions are counted with the tokens they used", () => {
   assert.equal(two.usage, "1,200 of 8,000 tokens for this question");
 });
 
+test("the count names each kind that was opened", () => {
+  const summary = (...kinds) =>
+    describe(kinds.map((kind, index) => opened(`${index}`, kind)), false).summary;
+
+  assert.equal(summary("constant"), "1 constant opened");
+  assert.equal(
+    summary("constant", "function", "function"),
+    "2 functions and 1 constant opened",
+  );
+  assert.equal(
+    summary("class attribute", "constant", "function", "class attribute"),
+    "1 function, 1 constant and 2 class attributes opened",
+  );
+});
+
 test("an empty list says no code was opened", () => {
   assert.deepEqual(describe([], false), {
     summary: "No code was opened for this answer.",
@@ -45,10 +61,11 @@ test("an empty list says no code was opened", () => {
 
 const titles = ({ notices }) => notices.map((notice) => notice.title);
 
-test("the code limit notice shows with and without opened functions", () => {
-  for (const functions of [[opened("a")], []]) {
-    const described = describe(functions, true);
+test("the code limit notice shows with and without opened definitions", () => {
+  for (const definitions of [[opened("a")], []]) {
+    const described = describe(definitions, true);
     assert.deepEqual(titles(described), ["Code limit reached."]);
+    assert.match(described.notices[0].text, /At least one definition/);
     assert.match(
       described.notices[0].text,
       /limit for this question ended at 8,000 tokens/,

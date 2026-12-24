@@ -140,7 +140,7 @@ test("node source lookup requires active graph context", async () => {
         called = true;
       },
     }),
-    /function and repository are required/,
+    /definition and repository are required/,
   );
   assert.equal(called, false);
 });

@@ -12,8 +12,9 @@ from fastapi.testclient import TestClient
 from neo4j import Driver
 
 from app.agent.code_queries import (
-    fetch_function_sizes,
-    fetch_function_sources,
+    fetch_definition_sizes,
+    fetch_definition_sources,
+    fetch_definitions_in_file,
     fetch_possible_callers,
     search_functions_by_embedding,
 )
@@ -21,7 +22,7 @@ from app.agent.graph import (
     CodeAgentAnswer,
     build_repository_tools,
 )
-from app.agent.source_reading import OpenedFunction, SourceReading, Span
+from app.agent.source_reading import OpenedDefinition, SourceReading, Span
 from app.database.driver import close_neo4j_driver
 from app.embeddings.constants import EMBEDDING_DIMENSIONS
 from app.graph.schema import initialize_database
@@ -306,7 +307,7 @@ def test_api_node_code_is_repository_scoped() -> None:
     source_fetch.assert_awaited_once_with("4:abc:12", TEST_REPO_NAME)
 
 
-def test_api_node_code_returns_404_for_unknown_function() -> None:
+def test_api_node_code_returns_404_for_unknown_definition() -> None:
     source_fetch = AsyncMock(return_value=None)
     with patch("app.graph.routes.fetch_node_code", new=source_fetch):
         response = TestClient(app).get(
@@ -316,7 +317,7 @@ def test_api_node_code_returns_404_for_unknown_function() -> None:
 
     assert response.status_code == 404
     assert response.json()["detail"] == (
-        "Source code was not found for this function"
+        "Source code was not found for this definition"
     )
 
 
@@ -352,9 +353,10 @@ def test_api_chat_endpoint() -> None:
             return_value=CodeAgentAnswer(
                 answer="Mocked LangGraph response",
                 source=SourceReading(
-                    functions=[
-                        OpenedFunction(
+                    definitions=[
+                        OpenedDefinition(
                             node_id="4:abc:12",
+                            kind="function",
                             name="Session.send",
                             file_path="src/sessions.py",
                             span=Span((10, 4), (42, 20)),
@@ -378,9 +380,10 @@ def test_api_chat_endpoint() -> None:
     assert response.json() == {
         "response": "Mocked LangGraph response",
         "source": {
-            "functions": [
+            "definitions": [
                 {
                     "node_id": "4:abc:12",
+                    "kind": "function",
                     "name": "Session.send",
                     "file_path": "src/sessions.py",
                     "start_line": 10,
@@ -486,7 +489,7 @@ def test_blast_radius_does_not_cross_repository_boundaries(
     assert "caller_from_a" not in caller_names_b
 
 
-def test_agent_finds_and_reads_functions_in_its_own_repository(
+def test_agent_finds_and_reads_definitions_in_its_own_repository(
     db_cleanup: Driver,
 ) -> None:
     """Run the real name and source queries, including an ambiguous name."""
@@ -500,10 +503,15 @@ def test_agent_finds_and_reads_functions_in_its_own_repository(
     repository = [
         _parse(source, file_path="src/a.py"),
         _parse("def SEND():\n    return 'upper'\n", file_path="src/b.py"),
+        _parse(
+            "LIMIT = 42\nclass Config:\n    timeout = 17\n    retries = 2\n"
+            "SIZE = 100\ndef start(): pass\ndef stop(): pass\n",
+            file_path="src/config.py",
+        ),
     ]
     other_repository = [
         _parse(
-            "def send():\n    return 'other'\n\ndef secret():\n    pass\n",
+            "def send():\n    return 'other'\n\ndef secret():\n    pass\nLIMIT = 99\n",
             repo_name=OTHER_TEST_REPO_NAME,
         )
     ]
@@ -519,13 +527,13 @@ def test_agent_finds_and_reads_functions_in_its_own_repository(
                 tool.name: tool
                 for tool in build_repository_tools(TEST_REPO_NAME, reading)
             }
-            find = tools["find_functions_by_name"]
+            find = tools["find_definitions_by_name"]
 
             async def read(**request: object) -> str:
-                return await tools["read_functions"].ainvoke({"functions": [request]})
+                return await tools["read_definitions"].ainvoke({"definitions": [request]})
 
             outputs = {
-                "in_file": await tools["list_functions_in_file"].ainvoke(
+                "in_file": await tools["list_definitions_in_file"].ainvoke(
                     {"file_path": "src/a.py"}
                 ),
                 "found": await find.ainvoke({"name": "send"}),
@@ -536,8 +544,17 @@ def test_agent_finds_and_reads_functions_in_its_own_repository(
                 "by_qualified_name": await read(name="Beta.send"),
                 "wrong_file": await read(name="Beta.send", file_path="src/b.py"),
                 "other_repository": await read(name="secret"),
+                "class": await find.ainvoke({"name": "Config"}),
+                "variables": await tools["read_definitions"].ainvoke(
+                    {"definitions": [{"name": "LIMIT"}, {"name": "Config.timeout"}]}
+                ),
             }
-            candidates = await fetch_function_sources(
+            assert await fetch_definitions_in_file(TEST_REPO_NAME, "src/config.py", limit=1) == [
+                {"kind": "constant", "name": "LIMIT", "start_line": 1},
+                {"kind": "class attribute", "name": "Config.timeout", "start_line": 3},
+                {"kind": "function", "name": "start", "start_line": 6},
+            ]
+            candidates = await fetch_definition_sources(
                 TEST_REPO_NAME, [{"name": "missing"}, {"name": "send"}], limit=5
             )
             return outputs, candidates
@@ -557,19 +574,20 @@ def test_agent_finds_and_reads_functions_in_its_own_repository(
         outputs, candidates = asyncio.run(save_and_query())
 
     assert outputs["in_file"] == (
-        "Functions in src/a.py:\n"
+        "Definitions in src/a.py:\n"
+        "Functions:\n"
         "- Alpha.send (line 2)\n"
         "- Beta.send (line 6)\n"
         "- resend (line 9)"
     )
     assert outputs["found"] == (
-        'Functions matching "send":\n'
-        "- Alpha.send(self) (src/a.py:2-3)\n"
-        "- Beta.send(self) (src/a.py:6-7)\n"
-        "- SEND() (src/b.py:1-2)\n"
-        "- resend() (src/a.py:9-10)"
+        'Definitions matching "send":\n'
+        "- function Alpha.send(self) (src/a.py:2-3)\n"
+        "- function Beta.send(self) (src/a.py:6-7)\n"
+        "- function SEND() (src/b.py:1-2)\n"
+        "- function resend() (src/a.py:9-10)"
     )
-    assert "Several functions match send" in outputs["ambiguous"]
+    assert "Several definitions match send" in outputs["ambiguous"]
     assert "Alpha.send(self) (src/a.py:2-3)" in outputs["ambiguous"]
     assert "Beta.send(self) (src/a.py:6-7)" in outputs["ambiguous"]
     assert "SEND" not in outputs["ambiguous"]
@@ -578,17 +596,30 @@ def test_agent_finds_and_reads_functions_in_its_own_repository(
     ] == [(1, None), (1, None)]
     assert outputs["by_line"].endswith(f":\n{alpha_source}")
     assert outputs["by_qualified_name"].endswith("return 'beta'")
-    assert outputs["wrong_file"].startswith("[1] No function matches")
-    assert outputs["other_repository"].startswith("[1] No function matches")
+    assert outputs["wrong_file"].startswith("[1] No stored definition matches")
+    assert outputs["other_repository"].startswith("[1] No stored definition matches")
 
-    assert [function.name for function in reading.functions] == ["Alpha.send", "Beta.send"]
+    assert outputs["class"] == (
+        'Definitions matching "Config":\n'
+        "- class attribute Config.retries (src/config.py:4-4)\n"
+        "- class attribute Config.timeout (src/config.py:3-3)"
+    )
+    assert "LIMIT = 42" in outputs["variables"]
+    assert "LIMIT = 99" not in outputs["variables"]
+    assert "timeout = 17" in outputs["variables"]
+    assert [(item.kind, item.name) for item in reading.definitions] == [
+        ("function", "Alpha.send"),
+        ("function", "Beta.send"),
+        ("constant", "LIMIT"),
+        ("class attribute", "Config.timeout"),
+    ]
     with db_cleanup.session() as session:
         stored_ids = session.run(
             "MATCH (fn:Function {repo_name: $repo_name, name: 'send'}) "
             "RETURN elementId(fn) ORDER BY fn.start_line",
             repo_name=TEST_REPO_NAME,
         ).value()
-    assert [function.node_id for function in reading.functions] == stored_ids
+    assert [item.node_id for item in reading.definitions[:2]] == stored_ids
 
 
 def test_agent_queries_read_scope_and_possible_callers(db_cleanup: Driver) -> None:
@@ -603,7 +634,20 @@ def test_agent_queries_read_scope_and_possible_callers(db_cleanup: Driver) -> No
             "class Beta:\n    def send(self):\n        pass\n",
             file_path="src/b.py",
         ),
-        _parse("def caller(client):\n    client.send()\n", file_path="src/c.py"),
+        _parse(
+            "def caller(client):\n    client.send()\n    client.post()\n",
+            file_path="src/c.py",
+        ),
+        # The bare name is bound by two conditional definitions.
+        _parse(
+            "if flag:\n    def send(): pass\nelse:\n    def send(): pass\n"
+            "def chooser():\n    send()\n",
+            file_path="src/d.py",
+        ),
+        _parse(
+            "from src.b import Alpha\n\ndef direct():\n    Alpha().send()\n",
+            file_path="src/e.py",
+        ),
     ]
     other_repository = [
         _parse(
@@ -627,14 +671,14 @@ def test_agent_queries_read_scope_and_possible_callers(db_cleanup: Driver) -> No
                 for tool in build_repository_tools(TEST_REPO_NAME, reading)
             }
             return (
-                await fetch_function_sizes(TEST_REPO_NAME, ["src/a.py"]),
+                await fetch_definition_sizes(TEST_REPO_NAME, ["src/a.py"]),
                 await fetch_possible_callers(TEST_REPO_NAME, "send", limit=5),
-                await tools["read_functions"].ainvoke(
-                    {"functions": [{"name": name} for name in ("last", "outer", "inner")]}
+                await tools["read_definitions"].ainvoke(
+                    {"definitions": [{"name": name} for name in ("last", "outer", "inner")]}
                 ),
-                await tools["read_functions"].ainvoke({"functions": [{"name": ""}]}),
+                await tools["read_definitions"].ainvoke({"definitions": [{"name": ""}]}),
                 await tools["query_graph_blast_radius"].ainvoke(
-                    {"function_name": "Alpha.send"}
+                    {"function_name": "send"}
                 ),
             )
         finally:
@@ -656,14 +700,15 @@ def test_agent_queries_read_scope_and_possible_callers(db_cleanup: Driver) -> No
         map(len, ["def inner():\n        return 1", outer_source, last_source])
     )
     assert possible_callers == [
-        {"caller": "caller", "file_path": "src/c.py", "start_line": 1}
+        {"caller": "caller", "file_path": "src/c.py", "start_line": 1},
+        {"caller": "chooser", "file_path": "src/d.py", "start_line": 5},
     ]
     payload = json.loads(blast_radius)
-    assert payload["callers"] == []
+    assert [row["caller"] for row in payload["callers"]] == ["direct"]
     assert payload["possible callers (unconfirmed)"] == possible_callers
 
-    assert "[3] The source of outer.inner() (src/a.py:2-3) was already provided" in source
-    assert [function.name for function in reading.functions] == ["last", "outer"]
+    assert "[3] The source of function outer.inner() (src/a.py:2-3) was already provided" in source
+    assert [function.name for function in reading.definitions] == ["last", "outer"]
     # inner is part of outer, so it is not counted again.
     assert reading.file_tokens == {
         "src/a.py": (len(outer_source) + len(last_source)) // 4

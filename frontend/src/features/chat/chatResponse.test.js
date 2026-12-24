@@ -59,10 +59,11 @@ test("event stream errors reject after reporting earlier text", async () => {
 });
 
 const SOURCE = {
-  functions: [
+  definitions: [
     {
       node_id: "4:abc:12",
       name: "Session.send",
+      kind: "function",
       file_path: "src/sessions.py",
       start_line: 10,
       end_line: 42,
@@ -86,15 +87,16 @@ async function readJson(payload) {
   return updates;
 }
 
-test("JSON chat responses report the opened functions with the answer", async () => {
+test("JSON chat responses report the opened definitions with the answer", async () => {
   const updates = await readJson({ response: "It retries.", source: SOURCE });
 
   assert.equal(updates.length, 1);
   assert.equal(updates[0][0], "It retries.");
-  assert.deepEqual(updates[0][1].functions, [
+  assert.deepEqual(updates[0][1].definitions, [
     {
       nodeId: "4:abc:12",
       name: "Session.send",
+      kind: "function",
       location: "src/sessions.py:10",
     },
   ]);
@@ -106,9 +108,10 @@ test("missing or malformed source keeps the answer and claims nothing", async ()
     null,
     "source",
     {},
-    { ...SOURCE, functions: null },
-    { ...SOURCE, functions: [null] },
-    { ...SOURCE, functions: [{ ...SOURCE.functions[0], node_id: 12 }] },
+    { ...SOURCE, definitions: null },
+    { ...SOURCE, definitions: [null] },
+    { ...SOURCE, definitions: [{ ...SOURCE.definitions[0], node_id: 12 }] },
+    { ...SOURCE, definitions: [{ ...SOURCE.definitions[0], kind: undefined }] },
     { ...SOURCE, tokens_used: "312" },
     { ...SOURCE, limit_reached: undefined },
   ];

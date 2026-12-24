@@ -19,6 +19,12 @@ DATABASE_INDEX_QUERIES = (
     "FOR (fn:Function) ON (fn.repo_name, fn.name)",
     "CREATE INDEX func_repo_file IF NOT EXISTS "
     "FOR (fn:Function) ON (fn.repo_name, fn.file_path)",
+    "CREATE CONSTRAINT variable_entity_id IF NOT EXISTS "
+    "FOR (variable:Variable) REQUIRE variable.entity_id IS UNIQUE",
+    "CREATE INDEX variable_repo_name IF NOT EXISTS "
+    "FOR (variable:Variable) ON (variable.repo_name, variable.name)",
+    "CREATE INDEX variable_repo_file IF NOT EXISTS "
+    "FOR (variable:Variable) ON (variable.repo_name, variable.file_path)",
     "CREATE INDEX ext_func_repo_name IF NOT EXISTS "
     "FOR (ext:ExternalFunction) ON (ext.repo_name, ext.name)",
     "CREATE INDEX community_repo_id IF NOT EXISTS "

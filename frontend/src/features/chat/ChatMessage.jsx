@@ -3,12 +3,12 @@ import remarkGfm from "remark-gfm";
 
 import Icon from "../../shared/Icon.jsx";
 import { ANSWER_COMPONENTS } from "./answerMarkdown.js";
-import OpenedFunctions from "./OpenedFunctions.jsx";
+import OpenedDefinitions from "./OpenedDefinitions.jsx";
 
 export default function ChatMessage({
   message,
-  canOpenFunctions,
-  onOpenFunction,
+  canOpenDefinitions,
+  onOpenDefinition,
 }) {
   const isUser = message.role === "user";
   return (
@@ -46,10 +46,10 @@ export default function ChatMessage({
           </span>
         )}
         {message.source && (
-          <OpenedFunctions
+          <OpenedDefinitions
             source={message.source}
-            disabled={!canOpenFunctions}
-            onOpenFunction={onOpenFunction}
+            disabled={!canOpenDefinitions}
+            onOpenDefinition={onOpenDefinition}
           />
         )}
       </div>

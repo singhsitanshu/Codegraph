@@ -59,7 +59,7 @@ function App() {
           chat={chat}
           repository={repository}
           isGraphMaximized={isGraphMaximized}
-          onOpenFunction={setSelectedNodeId}
+          onOpenDefinition={setSelectedNodeId}
         />
         <GraphPanel
           graph={graph}

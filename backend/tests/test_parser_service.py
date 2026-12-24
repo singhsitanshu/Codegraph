@@ -57,6 +57,12 @@ def test_language_spec_node_types_exist_in_its_grammar(spec: LanguageSpec) -> No
         | spec.anonymous_function_node_types
         | spec.assigned_function_node_types
         | spec.receiver_method_node_types
+        | spec.local_scope_node_types
+        | spec.class_body_node_types
+        | spec.variable_scope_node_types
+        | spec.variable_statement_node_types
+        | spec.variable_pattern_node_types
+        | spec.variable_group_node_types
     )
 
     assert node_types == {
@@ -353,3 +359,141 @@ def test_parse_progress_advances_for_every_file(tmp_path: Path) -> None:
     assert successful_update.source_tokens == 17
     failed_update = next(update for update in updates if update.result is None)
     assert failed_update.source_tokens == 0
+
+
+@pytest.mark.parametrize(
+    ("extension", "code", "constants", "attributes"),
+    [
+        (
+            "py",
+            "if ready:\n    a = b = 1\n"
+            "try:\n    x, y = pair\nexcept Error:\n    x = 0\n"
+            "class C:\n    with context():\n        salt: str\n"
+            "    def method(self):\n        hidden = 0\n"
+            "        class Nested:\n            local = 1\n",
+            ["a", "b", "x", "y", "x"],
+            ["C.salt"],
+        ),
+        (
+            "js",
+            "export const x = 1, y = 2; var {key: a, b = 0, ...rest} = obj; "
+            "let run = () => { const hidden = 2; }; "
+            "class C { static #salt = 'abc'; [Symbol.iterator] = run; }",
+            ["x", "y", "a", "b", "rest"],
+            ["C.#salt", "C.[computed]"],
+        ),
+        (
+            "tsx",
+            "export let url: string = '/'; const render = () => <div/>; "
+            "class C { readonly salt: string = 'abc'; }",
+            ["url"],
+            ["C.salt"],
+        ),
+        (
+            "ts",
+            "export enum Color { Red = 2, Blue } declare const token: string; "
+            "function f() { enum Hidden { Value } }",
+            ["token"],
+            ["Color.Red", "Color.Blue"],
+        ),
+        (
+            "java",
+            "interface I { int N = 1; } enum Color { RED, BLUE; } "
+            "class C { static int x, y; void f() { class Local { int hidden; } } }",
+            [],
+            ["I.N", "Color.RED", "Color.BLUE", "C.x", "C.y"],
+        ),
+        (
+            "go",
+            "package demo\nconst (\n _ = iota\n Red\n Blue\n)\nvar x, y int\n"
+            "type C struct { X, Y int; *pkg.Base; _ int }\n"
+            "func f() { const hidden = 1; type Local struct { Hidden int } }\n",
+            ["Red", "Blue", "x", "y"],
+            ["C.X", "C.Y", "C.Base"],
+        ),
+    ],
+)
+def test_variable_bindings_and_exact_spans(extension, code, constants, attributes):
+    source = code.encode()
+    parsed = asyncio.run(CodeParser().parse_file(f"sample.{extension}", source))
+    assert [v.qualified_name for v in parsed.variables if v.kind == "constant"] == constants
+    assert [
+        v.qualified_name for v in parsed.variables if v.kind == "class attribute"
+    ] == attributes
+    lines = source.splitlines(keepends=True)
+    for variable in parsed.variables:
+        start = sum(map(len, lines[:variable.start_line - 1])) + variable.start_column
+        end = sum(map(len, lines[:variable.end_line - 1])) + variable.end_column
+        assert source[start:end].decode() == variable.raw_code
+        assert variable.name == "[computed]" or variable.name in variable.raw_code
+
+
+@pytest.mark.parametrize(
+    ("extension", "prefix", "statement"),
+    [
+        ("py", "", "A = B = 3"),
+        ("js", "export ", "const A = 1, B = 2;"),
+        ("java", "class C { ", "int A = 1, B = 2;"),
+        ("go", "package demo\n", "const (\n A = iota\n B\n)"),
+        ("go", "package demo\n", "const (\n A = 42\n B\n)"),
+    ],
+)
+def test_multi_name_statements_keep_the_value_context(extension, prefix, statement):
+    code = prefix + statement + (" }" if extension == "java" else "\n")
+    parsed = asyncio.run(CodeParser().parse_file(f"sample.{extension}", code.encode()))
+    assert [(v.name, v.raw_code) for v in parsed.variables] == [
+        ("A", statement),
+        ("B", statement),
+    ]
+
+
+def test_go_const_specs_keep_every_non_blank_name():
+    group = "const (\n _, d = iota, 1\n e, f\n)"
+    code = f"package demo\nconst a, b = 1, 2\nconst _, c = 3, 4\n{group}\n"
+    parsed = asyncio.run(CodeParser().parse_file("sample.go", code.encode()))
+    assert [(v.name, v.raw_code) for v in parsed.variables] == [
+        ("a", "a, b = 1, 2"),
+        ("b", "a, b = 1, 2"),
+        ("c", "_, c = 3, 4"),
+        ("d", group), ("e", group), ("f", group),
+    ]
+
+
+@pytest.mark.parametrize("extension", ["js", "ts", "tsx"])
+def test_computed_names_hide_expressions_and_var_uses_function_scope(extension):
+    code = b"""
+if (ready) { var visible = 1; let local = 2; const hidden = 3; }
+function f() { if (ready) { var inside = 4; } }
+class C {
+    [compute("secret")] = 5;
+    ["field"] = 6;
+    static { var local = 7; }
+}
+"""
+    parsed = asyncio.run(CodeParser().parse_file(f"sample.{extension}", code))
+    assert [(v.qualified_name, v.raw_code) for v in parsed.variables] == [
+        ("visible", "var visible = 1;"),
+        ("C.[computed]", '[compute("secret")] = 5'),
+        ("C.field", '["field"] = 6'),
+    ]
+
+
+def test_constructor_properties_and_enum_source_context():
+    code = b"""
+class C {
+    constructor(public readonly value: string, private id?: number, readonly x = 1, plain = 2) {
+        var hidden = 3;
+    }
+}
+enum E {A=2,B,C=7}
+"""
+    parsed = asyncio.run(CodeParser().parse_file("sample.ts", code))
+    assert all(v.kind == "class attribute" for v in parsed.variables)
+    assert [(v.qualified_name, v.raw_code) for v in parsed.variables] == [
+        ("C.value", "public readonly value: string"),
+        ("C.id", "private id?: number"),
+        ("C.x", "readonly x = 1"),
+        ("E.A", "A=2"),
+        ("E.B", "enum E {A=2,B,C=7}"),
+        ("E.C", "C=7"),
+    ]

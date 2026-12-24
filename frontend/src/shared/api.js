@@ -118,7 +118,7 @@ export async function fetchNodeCode(
   const normalizedNodeId = nodeId?.trim();
   const normalizedRepoName = repoName?.trim();
   if (!normalizedNodeId || !normalizedRepoName) {
-    throw new Error("A function and repository are required to load source code");
+    throw new Error("A definition and repository are required to load source code");
   }
 
   const query = new URLSearchParams({ repo_name: normalizedRepoName });

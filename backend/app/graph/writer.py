@@ -2,7 +2,9 @@
 
 Functions are keyed by the deterministic CG-002A ``entity_id`` rather than by
 their simple names, so same-named definitions in different files, classes, or
-lexical scopes remain separate graph nodes. Callers pass ready records; this
+lexical scopes remain separate graph nodes. Module-level variables and class
+attributes are keyed the same way as ``Variable`` nodes, which their file
+``DECLARES``; the dashboard graph and clustering read only ``DEFINES``. Callers pass ready records; this
 module only runs repository-scoped queries.
 """
 
@@ -22,7 +24,7 @@ DEFAULT_BATCH_SIZE = 100
 DELETE_REPOSITORY_QUERY = """
 MATCH (node)
 WHERE (node:Repository OR node:File OR node:Function OR node:ExternalFunction
-       OR node:Community)
+       OR node:Community OR node:Variable)
   AND node.repo_name = $repo_name
 DETACH DELETE node
 """
@@ -61,6 +63,13 @@ MATCH (fn:Function {repo_name: $repo_name})
 WHERE fn.file_path IN $paths
   AND (fn.entity_id IS NULL OR NOT fn.entity_id IN $entity_ids)
 DETACH DELETE fn
+"""
+
+DELETE_STALE_VARIABLES_QUERY = """
+MATCH (variable:Variable {repo_name: $repo_name})
+WHERE variable.file_path IN $paths
+  AND NOT variable.entity_id IN $entity_ids
+DETACH DELETE variable
 """
 
 DELETE_OUTGOING_CALLS_QUERY = """
@@ -114,6 +123,23 @@ SET fn.name = func.name,
     fn.external = false,
     fn.is_external = false
 MERGE (f)-[:DEFINES]->(fn)
+"""
+
+MERGE_VARIABLES_QUERY = """
+UNWIND $batch AS item
+MATCH (f:File {path: item.file_path, repo_name: $repo_name})
+MERGE (variable:Variable {entity_id: item.entity_id, repo_name: $repo_name})
+SET variable.name = item.name,
+    variable.qualified_name = item.qualified_name,
+    variable.kind = item.kind,
+    variable.file_path = item.file_path,
+    variable.language = item.language,
+    variable.start_line = item.start_line,
+    variable.end_line = item.end_line,
+    variable.start_column = item.start_column,
+    variable.end_column = item.end_column,
+    variable.raw_code = item.raw_code
+MERGE (f)-[:DECLARES]->(variable)
 """
 
 MERGE_CALLS_QUERY = """
@@ -234,6 +260,19 @@ class RepositoryGraphWriter:
             entity_ids=keep_entity_ids,
         )
 
+    async def delete_stale_variables(
+        self,
+        paths: list[str],
+        keep_entity_ids: list[str],
+    ) -> None:
+        """Remove variables in ``paths`` whose identity is not kept."""
+
+        await self._write(
+            DELETE_STALE_VARIABLES_QUERY,
+            paths=paths,
+            entity_ids=keep_entity_ids,
+        )
+
     async def delete_outgoing_calls(self, paths: list[str]) -> None:
         """Remove CALLS edges leaving functions in ``paths``."""
 
@@ -248,6 +287,11 @@ class RepositoryGraphWriter:
         """Merge embedded Function records under their defining files."""
 
         await self._write(MERGE_FUNCTIONS_QUERY, batch)
+
+    async def write_variables(self, batch: list[dict[str, Any]]) -> None:
+        """Merge Variable records under their declaring files."""
+
+        await self._write(MERGE_VARIABLES_QUERY, batch)
 
     async def write_calls(self, batch: list[dict[str, Any]]) -> None:
         """Merge resolved Function-to-Function CALLS edges."""

@@ -20,7 +20,7 @@ The workflow automatically chains seven requests:
 2. Ingestion parses each NDJSON line, rejects error records even when HTTP is `200`, and captures the API-returned canonical `repo_name`.
 3. Graph checks for nodes, excludes bulk source and embedding vectors, then captures an internal Function's ID and name.
 4. Source fetches that Function's code through the repository-scoped endpoint.
-5. Chat checks that its answer is nonempty and that the reported source reads add up and stay within the limit; it never compares model-generated wording.
+5. Chat checks for a nonempty answer, verifies the kind of each entry in `source.definitions`, and checks that source tokens add up and stay within the limit.
 6. Path-based delete permanently removes the selected repository graph.
 7. Cleanup reads the graph again, requires empty `nodes` and `edges`, then clears the captured values.
 

@@ -203,7 +203,7 @@
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{base_url}}/api/chat",
-            "description": "Asks a repository-scoped LangGraph/Claude agent and returns an answer plus the functions whose source was opened. It does not change the graph, but depends on Neo4j and Anthropic; semantic search may also call OpenAI. The test checks that the source report is consistent, not model-generated wording, tool calls, community names, or latency. Chat is not streamed by the active backend."
+            "description": "Asks a repository-scoped LangGraph/Claude agent and returns an answer plus the definitions whose source was opened. It does not change the graph, but depends on Neo4j and Anthropic; semantic search may also call OpenAI. The test checks that the source report is consistent, not model-generated wording, tool calls, community names, or latency. Chat is not streamed by the active backend."
           },
           "event": [
             {
@@ -218,14 +218,15 @@
                   "    pm.expect(body.response.trim(), 'nonempty model answer').not.to.be.empty;",
                   "    const source = body.source;",
                   "    pm.expect(source).to.be.an('object');",
-                  "    pm.expect(source.functions).to.be.an('array');",
+                  "    pm.expect(source.definitions).to.be.an('array');",
                   "    pm.expect(source.limit_reached).to.be.a('boolean');",
                   "    pm.expect(source.turn_limit_reached).to.be.a('boolean');",
-                  "    source.functions.forEach(function (item) {",
+                  "    source.definitions.forEach(function (item) {",
+                  "        pm.expect(item.kind).to.be.oneOf(['function', 'constant', 'class attribute']);",
                   "        ['node_id', 'name', 'file_path'].forEach(function (key) { pm.expect(item[key], key).to.be.a('string').and.not.empty; });",
                   "        ['start_line', 'end_line', 'tokens'].forEach(function (key) { pm.expect(Number.isInteger(item[key]) && item[key] > 0, 'positive integer ' + key).to.be.true; });",
                   "    });",
-                  "    const total = source.functions.reduce(function (sum, item) { return sum + item.tokens; }, 0);",
+                  "    const total = source.definitions.reduce(function (sum, item) { return sum + item.tokens; }, 0);",
                   "    pm.expect(source.tokens_used).to.eql(total);",
                   "    pm.expect(source.tokens_used).to.be.at.most(source.token_limit);",
                   "});"

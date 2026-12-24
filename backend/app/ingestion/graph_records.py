@@ -79,6 +79,32 @@ def extract_graph_records(
     return files, functions, function_calls
 
 
+def extract_variable_records(
+    parsed_files: list[IdentifiedFile],
+) -> list[dict[str, Any]]:
+    """Flatten the module variables and class attributes of identified files."""
+
+    # A file given twice repeats its identities; one record of each is enough.
+    records = {
+        variable.entity_id: {
+            "entity_id": variable.entity_id,
+            "name": variable.name,
+            "qualified_name": variable.qualified_name,
+            "kind": variable.kind,
+            "file_path": parsed_file.file_path,
+            "language": parsed_file.language,
+            "start_line": variable.start_line,
+            "end_line": variable.end_line,
+            "start_column": variable.start_column,
+            "end_column": variable.end_column,
+            "raw_code": variable.raw_code,
+        }
+        for parsed_file in parsed_files
+        for variable in parsed_file.variables
+    }
+    return list(records.values())
+
+
 def resolve_calls(
     functions: list[dict[str, Any]],
     function_calls: dict[str, list[CallSite]],

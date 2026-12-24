@@ -11,6 +11,7 @@ from uuid import uuid4
 import pytest
 from neo4j import AsyncGraphDatabase, GraphDatabase
 
+from app.database.driver import close_neo4j_driver
 from app.graph import schema
 from app.graph.queries import fetch_node_code
 from app.graph.view import fetch_graph_view
@@ -19,12 +20,15 @@ from app.graph.writer import (
     DELETE_ORPHAN_EXTERNAL_FUNCTIONS_QUERY,
     DELETE_OUTGOING_CALLS_QUERY,
     DELETE_STALE_FUNCTIONS_QUERY,
+    DELETE_STALE_VARIABLES_QUERY,
     FETCH_EXISTING_DEFINITIONS_QUERY,
     FETCH_FILE_SYMBOLS_QUERY,
     MERGE_CALLS_QUERY,
     MERGE_EXTERNAL_CALLS_QUERY,
     MERGE_FILES_QUERY,
     MERGE_FUNCTIONS_QUERY,
+    MERGE_VARIABLES_QUERY,
+    delete_repository_graph,
 )
 from app.ingestion.graph_ingestion import apply_repository_changes, rebuild_repository_graph
 from app.parsing.parser import CodeParser
@@ -86,10 +90,12 @@ WRITE_QUERIES = [
     FETCH_FILE_SYMBOLS_QUERY,
     DELETE_FILES_QUERY,
     DELETE_STALE_FUNCTIONS_QUERY,
+    DELETE_STALE_VARIABLES_QUERY,
     DELETE_OUTGOING_CALLS_QUERY,
     DELETE_ORPHAN_EXTERNAL_FUNCTIONS_QUERY,
     MERGE_FILES_QUERY,
     MERGE_FUNCTIONS_QUERY,
+    MERGE_VARIABLES_QUERY,
     MERGE_CALLS_QUERY,
     MERGE_EXTERNAL_CALLS_QUERY,
 ]
@@ -254,5 +260,56 @@ def use(session):
                 assert not any(row["internal"] for row in stored_calls())
         finally:
             await async_driver.close()
+
+    asyncio.run(run())
+
+
+def test_variable_source_survives_edits_and_expires_on_deletion(live_neo4j):
+    repo = f"integration/variables-{uuid4().hex}"
+    parser = CodeParser()
+
+    async def parse(path, code):
+        return identify_parsed_source(
+            await parser.parse_file(path, code), repository=repo, file_path=path
+        )
+
+    def stored():
+        with live_neo4j.session() as session:
+            rows = session.run(
+                "MATCH (v:Variable {repo_name: $repo}) "
+                "RETURN v.qualified_name AS name, elementId(v) AS id, "
+                "EXISTS { (:File {repo_name: $repo})-[:DECLARES]->(v) } AS linked",
+                repo=repo,
+            ).data()
+        assert all(row["linked"] for row in rows)
+        return {row["name"]: row["id"] for row in rows}
+
+    async def run():
+        config = await parse("cfg.py", b"OLD = 3\nclass C:\n    salt = 1\n")
+        deleted = await parse("deleted.py", b"OTHER = 2\n")
+        try:
+            with (
+                patch("app.ingestion.graph_ingestion.run_leiden_clustering", new=AsyncMock()),
+                patch("app.ingestion.graph_ingestion.label_and_store_communities", new=AsyncMock()),
+            ):
+                await rebuild_repository_graph([config, deleted], repo, total_repo_tokens=20)
+                ids = stored()
+                assert set(ids) == {"OLD", "C.salt", "OTHER"}
+                graph = await fetch_graph_view(repo)
+                assert all("Variable" not in node["labels"] for node in graph["nodes"])
+                node_id = ids["C.salt"]
+                assert await fetch_node_code(node_id, REPO) is None
+                changed = await parse("cfg.py", b"class C:\n    salt = 4\n")
+                await apply_repository_changes([changed], repo, deleted_file_paths=["deleted.py"])
+                assert stored() == {"C.salt": node_id}
+                assert await fetch_node_code(node_id, repo) == {
+                    "name": "salt", "code": "salt = 4", "file_path": "cfg.py"
+                }
+        finally:
+            try:
+                await delete_repository_graph(repo)
+            finally:
+                await close_neo4j_driver()
+        assert stored() == {}
 
     asyncio.run(run())

@@ -60,6 +60,33 @@ class IdentifiedFunction(ParsedFunction):
 
 
 @dataclass(frozen=True, slots=True)
+class VariableDeclaration:
+    """A module-level variable or class attribute, never a local variable.
+
+    ``raw_code`` is the smallest source text that gives its value, and the span
+    covers that text. Names bound by one statement share both.
+    """
+
+    name: str
+    qualified_name: str
+    kind: str
+    """``"constant"`` or ``"class attribute"``."""
+    definition_discriminator: str
+    start_line: int
+    end_line: int
+    start_column: int
+    end_column: int
+    raw_code: str
+
+
+@dataclass(frozen=True, slots=True)
+class IdentifiedVariable(VariableDeclaration):
+    """A variable with its repository-scoped ``entity_id``."""
+
+    entity_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class ParsedSource:
     """Syntax extracted from one source file, before repository identity.
 
@@ -76,6 +103,7 @@ class ParsedSource:
     unattributed_calls: tuple[CallSite, ...]
     outgoing_calls: tuple[str, ...]
     symbols: FileSymbols = FileSymbols()
+    variables: tuple[VariableDeclaration, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +111,7 @@ class IdentifiedFile:
     """A parsed file placed in a repository, ready for the graph writer.
 
     Built only by :func:`identify_parsed_source`: ``file_path`` is a normalized
-    repository-relative path and every function's ``entity_id`` was generated
+    repository-relative path and every definition's ``entity_id`` was generated
     from ``repository``, ``file_path`` and ``language``.
     """
 
@@ -92,6 +120,7 @@ class IdentifiedFile:
     language: str
     functions: tuple[IdentifiedFunction, ...]
     symbols: FileSymbols = FileSymbols()
+    variables: tuple[IdentifiedVariable, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

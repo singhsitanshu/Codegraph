@@ -10,6 +10,9 @@ from app.database.driver import get_neo4j_driver
 from app.embeddings.constants import FUNCTION_EMBEDDING_INDEX
 
 
+# A definition is a Function, or a Variable with its ``kind``. Repositories
+# ingested before variables were stored have only functions.
+
 # Function names are not unique, so name lookups may match several
 # definitions; each result row identifies the definition it came from.
 CALLERS_QUERY = """
@@ -17,6 +20,9 @@ MATCH (caller:Function {repo_name: $repo_name})-[:CALLS]->(target)
 WHERE target.repo_name = $repo_name
   AND (target:Function OR target:ExternalFunction)
   AND (target.name = $func_name OR target.qualified_name = $func_name)
+  AND NOT (target:ExternalFunction AND EXISTS {
+      MATCH (:Function {repo_name: $repo_name, name: $func_name})
+  })
 RETURN coalesce(caller.qualified_name, caller.name) AS caller,
        collect(DISTINCT caller.file_path) AS file_paths,
        coalesce(target.qualified_name, target.name) AS target,
@@ -32,12 +38,20 @@ RETURN f.path AS file_path
 ORDER BY f.path
 """
 
-FUNCTIONS_IN_FILE_QUERY = """
-MATCH (f:File {path: $file_path, repo_name: $repo_name})-[:DEFINES]->
-      (fn:Function)
-RETURN coalesce(fn.qualified_name, fn.name) AS function_name,
-       fn.start_line AS start_line
-ORDER BY start_line, function_name
+DEFINITIONS_IN_FILE_QUERY = """
+MATCH (file:File {path: $file_path, repo_name: $repo_name})
+UNWIND ['function', 'constant', 'class attribute'] AS kind
+CALL (file, kind) {
+    MATCH (file)-[:DEFINES|DECLARES]->(definition {repo_name: $repo_name})
+    WHERE coalesce(definition.kind, 'function') = kind
+    RETURN coalesce(definition.qualified_name, definition.name) AS name,
+           definition.start_line AS start_line,
+           definition.start_column AS start_column
+    ORDER BY start_line, start_column, name
+    LIMIT $limit
+}
+RETURN kind, name, start_line
+ORDER BY start_line, start_column, name
 """
 
 OUTGOING_DEPENDENCIES_QUERY = """
@@ -81,70 +95,102 @@ RETURN c.community_id AS id,
 ORDER BY function_count DESC
 """
 
-FIND_FUNCTIONS_BY_NAME_QUERY = """
-MATCH (fn:Function {repo_name: $repo_name})
-WHERE toLower(fn.name) CONTAINS toLower($func_name)
-   OR toLower(fn.qualified_name) CONTAINS toLower($func_name)
-RETURN coalesce(fn.qualified_name, fn.name) AS function_name,
-       fn.file_path AS file_path,
-       fn.signature AS signature,
-       fn.start_line AS start_line,
-       fn.end_line AS end_line
-ORDER BY CASE
-             WHEN $func_name IN [fn.name, fn.qualified_name] THEN 0
-             WHEN toLower($func_name) IN
-                  [toLower(fn.name), toLower(fn.qualified_name)] THEN 1
-             ELSE 2
-         END,
-         function_name, file_path, start_line, fn.start_column
-LIMIT $limit
+# Each kind has its own limit, so the methods of a class cannot crowd out its
+# attributes.
+FIND_DEFINITIONS_BY_NAME_QUERY = """
+CALL () {
+    MATCH (fn:Function {repo_name: $repo_name})
+    WHERE toLower(fn.name) CONTAINS toLower($name)
+       OR toLower(fn.qualified_name) CONTAINS toLower($name)
+    RETURN collect(fn) AS matches
+    UNION ALL
+    MATCH (variable:Variable {repo_name: $repo_name})
+    WHERE toLower(variable.name) CONTAINS toLower($name)
+       OR toLower(variable.qualified_name) CONTAINS toLower($name)
+    RETURN collect(variable) AS matches
+}
+CALL (matches) {
+    UNWIND matches AS definition
+    RETURN definition
+    ORDER BY CASE
+                 WHEN $name IN [definition.name, definition.qualified_name]
+                 THEN 0
+                 WHEN toLower($name) IN
+                      [toLower(definition.name), toLower(definition.qualified_name)]
+                 THEN 1
+                 ELSE 2
+             END,
+             coalesce(definition.qualified_name, definition.name),
+             definition.file_path, definition.start_line, definition.start_column
+    LIMIT $limit
+}
+RETURN coalesce(definition.kind, 'function') AS kind,
+       coalesce(definition.qualified_name, definition.name) AS name,
+       definition.file_path AS file_path,
+       definition.signature AS signature,
+       definition.start_line AS start_line,
+       definition.end_line AS end_line
 """
 
 # Resolves each request on its own. Source is returned only for a single match,
 # so listing the candidates for an ambiguous name never loads their code.
-FUNCTION_SOURCES_QUERY = """
+DEFINITION_SOURCES_QUERY = """
 UNWIND range(0, size($requests) - 1) AS request_index
 WITH request_index, $requests[request_index] AS request
 CALL (request) {
-    MATCH (fn:Function {repo_name: $repo_name})
-    WHERE (fn.name = request.name OR fn.qualified_name = request.name)
-      AND (request.file_path IS NULL OR fn.file_path = request.file_path)
-      AND (request.start_line IS NULL OR fn.start_line = request.start_line)
-    WITH fn
-    ORDER BY fn.file_path, fn.start_line, fn.start_column
+    MATCH (definition:Function|Variable {repo_name: $repo_name})
+    WHERE (definition.name = request.name
+           OR definition.qualified_name = request.name)
+      AND (request.file_path IS NULL OR definition.file_path = request.file_path)
+      AND (request.start_line IS NULL OR definition.start_line = request.start_line)
+    WITH definition
+    ORDER BY definition.file_path, definition.start_line, definition.start_column
     LIMIT $limit
-    RETURN collect(fn) AS matches
+    RETURN collect(definition) AS matches
 }
-UNWIND matches AS fn
+UNWIND matches AS definition
 RETURN request_index,
-       elementId(fn) AS node_id,
-       coalesce(fn.qualified_name, fn.name) AS function_name,
-       fn.file_path AS file_path,
-       fn.signature AS signature,
-       fn.start_line AS start_line,
-       fn.start_column AS start_column,
-       fn.end_line AS end_line,
-       fn.end_column AS end_column,
-       CASE WHEN size(matches) = 1 THEN fn.raw_code END AS code
+       elementId(definition) AS node_id,
+       coalesce(definition.kind, 'function') AS kind,
+       coalesce(definition.qualified_name, definition.name) AS name,
+       definition.file_path AS file_path,
+       definition.signature AS signature,
+       definition.start_line AS start_line,
+       definition.start_column AS start_column,
+       definition.end_line AS end_line,
+       definition.end_column AS end_column,
+       CASE WHEN size(matches) = 1 THEN definition.raw_code END AS code
 ORDER BY request_index, file_path, start_line, start_column
 """
 
-FUNCTION_SIZES_QUERY = """
-MATCH (fn:Function {repo_name: $repo_name})
-WHERE fn.file_path IN $file_paths
-RETURN fn.file_path AS file_path,
-       fn.start_line AS start_line,
-       fn.start_column AS start_column,
-       fn.end_line AS end_line,
-       fn.end_column AS end_column,
-       size(coalesce(fn.raw_code, '')) AS characters
+DEFINITION_SIZES_QUERY = """
+MATCH (definition:Function|Variable {repo_name: $repo_name})
+WHERE definition.file_path IN $file_paths
+RETURN definition.file_path AS file_path,
+       definition.start_line AS start_line,
+       definition.start_column AS start_column,
+       definition.end_line AS end_line,
+       definition.end_column AS end_column,
+       size(coalesce(definition.raw_code, '')) AS characters
 """
 
-# Ingestion records the simple names a caller uses that match several
-# definitions, instead of linking the call to an arbitrary one.
+# Ingestion links a call to a definition only when the source proves which one is
+# meant. It records a call that reaches several definitions on the caller, and
+# treats a call without evidence as external, even if the repository defines a
+# function of that name.
 POSSIBLE_CALLERS_QUERY = """
-MATCH (caller:Function {repo_name: $repo_name})
-WHERE $simple_name IN caller.ambiguous_calls
+CALL () {
+    MATCH (caller:Function {repo_name: $repo_name})
+    WHERE $simple_name IN caller.ambiguous_calls
+    RETURN caller
+    UNION
+    MATCH (caller:Function {repo_name: $repo_name})-[:CALLS]->
+          (:ExternalFunction {repo_name: $repo_name, name: $simple_name})
+    WHERE EXISTS {
+        MATCH (:Function {repo_name: $repo_name, name: $simple_name})
+    }
+    RETURN caller
+}
 RETURN coalesce(caller.qualified_name, caller.name) AS caller,
        caller.file_path AS file_path,
        caller.start_line AS start_line
@@ -162,7 +208,11 @@ async def _read_records(query: str, **parameters: Any) -> list[dict[str, Any]]:
 
 
 async def fetch_callers(repo_name: str, function_name: str) -> list[dict[str, Any]]:
-    """Return the direct callers of every definition with this name."""
+    """Return the direct callers of every definition with this name.
+
+    Callers of an external function are left out when the repository defines a
+    function of that name: they are only possible callers.
+    """
 
     return await _read_records(
         CALLERS_QUERY,
@@ -177,16 +227,18 @@ async def fetch_file_paths(repo_name: str) -> list[dict[str, Any]]:
     return await _read_records(CODEBASE_STRUCTURE_QUERY, repo_name=repo_name)
 
 
-async def fetch_functions_in_file(
+async def fetch_definitions_in_file(
     repo_name: str,
     file_path: str,
+    limit: int,
 ) -> list[dict[str, Any]]:
-    """Return the functions one file defines, in source order."""
+    """Return up to ``limit`` definitions per kind in source order."""
 
     return await _read_records(
-        FUNCTIONS_IN_FILE_QUERY,
+        DEFINITIONS_IN_FILE_QUERY,
         repo_name=repo_name,
         file_path=file_path,
+        limit=limit,
     )
 
 
@@ -230,22 +282,22 @@ async def fetch_architectural_subsystems(repo_name: str) -> list[dict[str, Any]]
     return await _read_records(ARCHITECTURAL_SUBSYSTEMS_QUERY, repo_name=repo_name)
 
 
-async def find_functions_by_name(
+async def find_definitions_by_name(
     repo_name: str,
-    function_name: str,
+    name: str,
     limit: int,
 ) -> list[dict[str, Any]]:
-    """Return functions whose name contains the text, exact matches first."""
+    """Return up to ``limit`` functions, then as many variables, by partial name."""
 
     return await _read_records(
-        FIND_FUNCTIONS_BY_NAME_QUERY,
+        FIND_DEFINITIONS_BY_NAME_QUERY,
         repo_name=repo_name,
-        func_name=function_name,
+        name=name,
         limit=limit,
     )
 
 
-async def fetch_function_sources(
+async def fetch_definition_sources(
     repo_name: str,
     requests: list[dict[str, Any]],
     limit: int,
@@ -257,21 +309,21 @@ async def fetch_function_sources(
     """
 
     return await _read_records(
-        FUNCTION_SOURCES_QUERY,
+        DEFINITION_SOURCES_QUERY,
         repo_name=repo_name,
         requests=requests,
         limit=limit,
     )
 
 
-async def fetch_function_sizes(
+async def fetch_definition_sizes(
     repo_name: str,
     file_paths: list[str],
 ) -> list[dict[str, Any]]:
-    """Return the span and code size of every function in these files."""
+    """Return the span and code size of every definition in these files."""
 
     return await _read_records(
-        FUNCTION_SIZES_QUERY,
+        DEFINITION_SIZES_QUERY,
         repo_name=repo_name,
         file_paths=file_paths,
     )

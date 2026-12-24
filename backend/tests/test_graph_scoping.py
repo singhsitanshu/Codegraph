@@ -14,6 +14,7 @@ from app.graph.writer import (
     DELETE_OUTGOING_CALLS_QUERY,
     DELETE_REPOSITORY_QUERY,
     DELETE_STALE_FUNCTIONS_QUERY,
+    DELETE_STALE_VARIABLES_QUERY,
     FETCH_EXISTING_DEFINITIONS_QUERY,
     FETCH_FILE_SYMBOLS_QUERY,
     MERGE_CALLS_QUERY,
@@ -21,6 +22,7 @@ from app.graph.writer import (
     MERGE_FILES_QUERY,
     MERGE_FUNCTIONS_QUERY,
     MERGE_REPOSITORY_TOKENS_QUERY,
+    MERGE_VARIABLES_QUERY,
 )
 from app.ingestion import ingestion_progress
 from app.ingestion.batching import chunk_data
@@ -190,9 +192,9 @@ def test_function_write_merges_by_entity_id_not_simple_name() -> None:
 
 
 def test_node_code_read_uses_graph_id_and_repository_scope() -> None:
-    assert "elementId(function) = $node_id" in NODE_CODE_QUERY
+    assert "elementId(definition) = $node_id" in NODE_CODE_QUERY
     assert "repo_name: $repo_name" in NODE_CODE_QUERY
-    assert "function.raw_code AS code" in NODE_CODE_QUERY
+    assert "definition.raw_code AS code" in NODE_CODE_QUERY
 
 
 def test_chunk_data_uses_bounded_slices() -> None:
@@ -479,6 +481,7 @@ def test_incremental_write_replaces_only_affected_files() -> None:
     assert [call.args[0] for call in runs] == [
         DELETE_FILES_QUERY,
         DELETE_STALE_FUNCTIONS_QUERY,
+        DELETE_STALE_VARIABLES_QUERY,
         DELETE_OUTGOING_CALLS_QUERY,
         MERGE_FILES_QUERY,
         MERGE_FUNCTIONS_QUERY,
@@ -488,8 +491,9 @@ def test_incremental_write_replaces_only_affected_files() -> None:
     assert runs[0].kwargs["paths"] == ["src/gone.py"]
     assert runs[1].kwargs["paths"] == ["src/a.py", "src/gone.py"]
     assert runs[1].kwargs["entity_ids"] == [caller_id]
-    assert runs[2].kwargs["paths"] == ["src/a.py"]
-    assert runs[5].kwargs["batch"] == [
+    assert runs[2].kwargs["paths"] == ["src/a.py", "src/gone.py"]
+    assert runs[3].kwargs["paths"] == ["src/a.py"]
+    assert runs[6].kwargs["batch"] == [
         {
             "caller_id": caller_id,
             "target_id": existing_id,
@@ -520,6 +524,7 @@ def test_incremental_cleanup_queries_stay_repository_scoped() -> None:
         FETCH_FILE_SYMBOLS_QUERY,
         DELETE_FILES_QUERY,
         DELETE_STALE_FUNCTIONS_QUERY,
+        DELETE_STALE_VARIABLES_QUERY,
         DELETE_OUTGOING_CALLS_QUERY,
         DELETE_ORPHAN_EXTERNAL_FUNCTIONS_QUERY,
     ):
@@ -538,6 +543,7 @@ def test_external_targets_are_not_function_definitions() -> None:
 
 def test_repository_replacement_includes_community_and_external_nodes() -> None:
     assert "node:Community" in DELETE_REPOSITORY_QUERY
+    assert "node:Variable" in DELETE_REPOSITORY_QUERY
     assert "node:Repository" in DELETE_REPOSITORY_QUERY
     assert "node:ExternalFunction" in DELETE_REPOSITORY_QUERY
 
@@ -648,3 +654,30 @@ def test_ingestion_progress_stages_are_ordered() -> None:
     assert stage_bounds[-1] == 100
     assert ingestion_progress.PARSING.at(1, 3) == 40
     assert ingestion_progress.PARSING.at(0, 0) == ingestion_progress.PARSING.end
+
+
+def test_variables_are_batched_without_embeddings_and_identified_by_scope() -> None:
+    driver, _, transaction = _mock_driver()
+    source = "value = 1\nvalue = 2\nclass C:\n    value = 3\n"
+    parsed = _parse("config.py", source)
+    other = _parse("config.py", source, repository="another/repo")
+    async def rebuild():
+        async for _ in rebuild_repository_graph_with_progress(
+            [parsed], REPO, total_repo_tokens=20, batch_size=2
+        ):
+            pass
+
+    embed, _, _ = _run_ingestion(driver, rebuild())
+    embed.assert_not_awaited()
+    runs = [
+        call.kwargs for call in transaction.run.await_args_list
+        if call.args[0] == MERGE_VARIABLES_QUERY
+    ]
+    assert [len(run["batch"]) for run in runs] == [2, 1]
+    assert all(run["repo_name"] == REPO for run in runs)
+    records = _batches(transaction, MERGE_VARIABLES_QUERY)
+    assert [v["qualified_name"] for v in records] == ["value", "value", "C.value"]
+    assert all("embedding" not in v for v in records)
+    ids = {v["entity_id"] for v in records}
+    assert len(ids) == 3
+    assert ids.isdisjoint(v.entity_id for v in other.variables)

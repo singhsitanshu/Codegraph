@@ -107,7 +107,7 @@ export default function CodePanel({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [nodeId, onClose]);
 
-  // Keyboard users opening a function from the chat land in the panel, and go
+  // Keyboard users opening code from the chat land in the panel, and go
   // back to where they were when it closes.
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -135,7 +135,7 @@ export default function CodePanel({
       ref={panelRef}
       tabIndex={-1}
       aria-hidden={!nodeId}
-      aria-label="Function source code"
+      aria-label="Source code"
       inert={!nodeId}
       role="dialog"
       className={`fixed right-0 top-0 z-[60] flex h-dvh w-full flex-col border-l border-slate-700 bg-[#0d1117] text-slate-100 outline-none shadow-[-18px_0_48px_rgba(15,23,42,0.28)] transition-transform duration-300 ease-out sm:w-[min(42rem,70vw)] xl:w-2/5 2xl:w-1/3 ${
@@ -145,7 +145,7 @@ export default function CodePanel({
       <header className="flex min-h-20 items-center justify-between gap-4 border-b border-slate-700/80 bg-slate-900/95 px-5 py-4">
         <div className="min-w-0">
           <p className="truncate text-sm font-extrabold text-white">
-            {source?.name || (loading ? "Loading function…" : "Function source")}
+            {source?.name || (loading ? "Loading source…" : "Source code")}
           </p>
           <p className="mt-1 truncate font-mono text-[11px] text-slate-400">
             {source?.file_path || repoName || ""}
@@ -216,7 +216,7 @@ export default function CodePanel({
         ) : (
           <div className="p-6">
             <p className="text-sm font-bold text-slate-300">
-              No source code was stored for this function.
+              No source code was stored for this definition.
             </p>
           </div>
         )}

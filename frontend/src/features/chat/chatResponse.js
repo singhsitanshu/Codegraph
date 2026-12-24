@@ -32,8 +32,8 @@ export function extractSseError(data) {
 
 // Reads a chat response that is either a JSON body or a server-sent event
 // stream, calling onText with the full answer accumulated so far after every
-// chunk. A JSON body also reports which functions the agent opened, or null when
-// it does not say; streams never do. Throws when the stream reports an error event.
+// chunk. A JSON body also reports which definitions the agent opened, or null
+// when it does not say; streams never do. Throws when the stream reports an error event.
 export async function readChatResponse(response, onText) {
   let accumulated = "";
   const contentType = response.headers.get("content-type") ?? "";

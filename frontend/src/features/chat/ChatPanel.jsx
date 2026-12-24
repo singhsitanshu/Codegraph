@@ -7,7 +7,7 @@ export default function ChatPanel({
   chat,
   repository,
   isGraphMaximized,
-  onOpenFunction,
+  onOpenDefinition,
 }) {
   const { activeRepo, isDeleting, isIngesting, isRepositoryReady } = repository;
 
@@ -62,8 +62,8 @@ export default function ChatPanel({
             <ChatMessage
               key={message.id}
               message={message}
-              canOpenFunctions={isRepositoryReady}
-              onOpenFunction={onOpenFunction}
+              canOpenDefinitions={isRepositoryReady}
+              onOpenDefinition={onOpenDefinition}
             />
           ))}
           <div ref={chat.messagesEndRef} />

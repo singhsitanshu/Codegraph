@@ -36,11 +36,11 @@ LIMIT 200
 """
 
 NODE_CODE_QUERY = """
-MATCH (function:Function {repo_name: $repo_name})
-WHERE elementId(function) = $node_id
-RETURN function.raw_code AS code,
-       function.file_path AS file_path,
-       function.name AS name
+MATCH (definition:Function|Variable {repo_name: $repo_name})
+WHERE elementId(definition) = $node_id
+RETURN definition.raw_code AS code,
+       definition.file_path AS file_path,
+       definition.name AS name
 LIMIT 1
 """
 
@@ -146,7 +146,7 @@ async def fetch_node_code(
     node_id: str,
     repo_name: str,
 ) -> dict[str, str] | None:
-    """Fetch one function's source without adding it to the graph payload."""
+    """Fetch one definition's source without adding it to the graph payload."""
 
     async with get_neo4j_driver().session() as session:
         result = await session.run(

@@ -60,7 +60,7 @@ async def get_node_code(
     node_id: NodeId,
     repo_name: RepositoryName,
 ) -> dict[str, str]:
-    """Return one repository-scoped function's source code on demand."""
+    """Return one repository-scoped definition's source code on demand."""
 
     with neo4j_errors_as_http(NODE_SOURCE_FAILURES):
         source = await fetch_node_code(node_id, repo_name)
@@ -68,7 +68,7 @@ async def get_node_code(
     if source is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Source code was not found for this function",
+            detail="Source code was not found for this definition",
         )
     return source
 

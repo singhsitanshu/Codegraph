@@ -4,14 +4,14 @@ A repository intelligence workspace that turns a GitHub codebase into a queryabl
 
 Codegraph is built for the point where a repository is too large to understand by opening files one at a time. Give the dashboard a public or token-accessible GitHub repository, and the backend downloads its default branch, parses supported source files with Tree-sitter, writes a repository-scoped knowledge graph, enriches functions with embeddings, and groups the call graph into architectural communities with Neo4j Graph Data Science.
 
-The resulting graph is both visual and conversational. The React dashboard exposes file/function relationships, source code, dependency neighborhoods, and LLM-labeled modules; a LangGraph ReAct agent answers questions using targeted Neo4j tools, opening single functions when needed, instead of placing the entire repository into every model request.
+The resulting graph is both visual and conversational. The React dashboard exposes file/function relationships, source code, dependency neighborhoods, and LLM-labeled modules; a LangGraph ReAct agent answers questions using targeted Neo4j tools, opening individual definitions as needed.
 
 ## Highlights
 
 - **Multi-language parsing:** Tree-sitter extraction for seven source extensions across Python, JavaScript/JSX, TypeScript/TSX, Go, and Java.
 - **Repository-scoped graph model:** every repository, file, function, community, and query is keyed by canonical `owner/repository` context.
 - **Streaming ingestion:** the API returns newline-delimited JSON progress while downloading, parsing, embedding, persisting, clustering, and labeling a repository.
-- **Graph-RAG agent:** a Claude-powered LangGraph agent can inspect structure, functions, direct callers, outgoing calls, external dependencies, semantic matches, and architectural subsystems, and read the source of individual functions within a limit.
+- **Graph-RAG agent:** a Claude-powered LangGraph agent can inspect structure, functions, direct callers, outgoing calls, external dependencies, semantic matches, and architectural subsystems, and read functions, constants, and class attributes within a per-question limit.
 - **Semantic retrieval:** OpenAI `text-embedding-3-small` vectors are stored in a 1,536-dimensional Neo4j vector index.
 - **Architectural discovery:** Neo4j GDS projects each repository's function-call graph as undirected, runs Leiden clustering, and releases the in-memory projection even when the algorithm fails.
 - **Interactive graph UI:** React Flow visualization with force-directed layout, dependency highlighting, module filtering, minimap navigation, and on-demand syntax-highlighted source.
@@ -49,13 +49,13 @@ flowchart LR
 
 | Component | Responsibility |
 | --- | --- |
-| **React dashboard** | Starts ingestion, renders the repository graph, filters architectural communities, opens function source, and submits repository-scoped questions. |
+| **React dashboard** | Starts ingestion, renders the repository graph, filters architectural communities, opens source for individual definitions, and submits repository-scoped questions. |
 | **FastAPI backend** | Validates repository identifiers and URLs, streams ingestion progress, exposes graph/chat/source/deletion endpoints, and accepts signed GitHub webhooks. |
-| **Tree-sitter parser layer** | Extracts class names, function definitions with exact source spans, and call expression names from supported files without executing repository code. |
-| **Neo4j persistence layer** | Stores repository, file, function, call, external-function, community, embedding, source, and token-baseline data. Neo4j is the authoritative application data store. |
+| **Tree-sitter parser layer** | Extracts class names, function and variable definitions with exact source spans, and call expression names from supported files without executing repository code. |
+| **Neo4j persistence layer** | Stores repository, file, function, variable, call, external-function, community, embedding, source, and token-baseline data. Neo4j is the authoritative application data store. |
 | **Neo4j Graph Data Science** | Builds a temporary repository-specific projection, treats call relationships as undirected for community detection, and writes Leiden community IDs back to function nodes. |
 | **OpenAI enrichment** | Generates function embeddings from function name plus file path, and structured names/descriptions for detected communities. |
-| **LangGraph agent** | Lets Claude choose narrowly scoped graph tools, limits how much source it can open per question, and reports which functions it opened. |
+| **LangGraph agent** | Lets Claude choose narrowly scoped graph tools, limits how much source it can open per question, and reports which definitions it opened. |
 | **GitHub integration** | Downloads the current default branch for full ingestion and retrieves immutable raw-file revisions for supported webhook events. |
 
 ### Data model
@@ -64,6 +64,7 @@ flowchart LR
 flowchart LR
     R[Repository] -->|CONTAINS| F[File]
     F -->|DEFINES| FN[Function]
+    F -->|DECLARES| V[Variable]
     FN -->|CALLS| TARGET[Function / ExternalFunction]
     FN -->|IN_COMMUNITY| C[Community]
 
@@ -73,6 +74,8 @@ flowchart LR
 ```
 
 The repository key is the normalized GitHub `owner/repository` name. Full ingestion replaces nodes in only that scope; graph reads, source lookup, deletion, agent tools, and community queries all include the same scope.
+
+Module and package variables (reported as `constant`) and class or struct fields (reported as `class attribute`) are stored as `Variable` nodes. They have no embeddings and stay out of the dashboard graph and community detection. **Re-ingest existing repositories** to make these definitions available to chat.
 
 Function nodes are merged by `entity_id`, a deterministic ID derived from the repository, file path, language, qualified name, and signature with its occurrence number. Same-named functions in different files, classes, or scopes therefore stay separate nodes. See [`backend/FUNCTION_IDENTITY.md`](backend/FUNCTION_IDENTITY.md).
 
@@ -103,7 +106,7 @@ This diagram represents the streamed request lifecycle; the backend does not per
 3. **Discover source.** Files with an extension registered in [`backend/app/parsing/languages.py`](backend/app/parsing/languages.py) (`.py`, `.js`, `.jsx`, `.ts`, `.tsx`, `.go`, and `.java`) are included; supporting another language means adding one `LanguageSpec` there, a symbol reader in `backend/app/parsing/symbols`, its grammar package in `backend/requirements.txt`, and a sample in `backend/tests/test_parser_service.py`. `.git`, virtual environments, caches, `build`, `dist`, and `node_modules` directories are skipped, both here and for webhook pushes ([`backend/app/ingestion/source_discovery.py`](backend/app/ingestion/source_discovery.py)).
 4. **Parse concurrently.** File work is scheduled asynchronously with at most 32 file-read slots. CPU-bound Tree-sitter parsing runs in worker threads; a per-language lock prevents concurrent use of a shared parser instance. If any discovered file cannot be read or parsed, the ingestion stops before writing to the graph.
 5. **Create a token baseline.** Every readable discovered source file is counted with tiktoken's `gpt-4o` encoding, including files whose parse later fails. The total is stored on the repository node and returned when ingestion completes.
-6. **Normalize and flatten.** Temporary paths become stable repository-relative paths. Parsed files are flattened into file, function, and call records.
+6. **Normalize and flatten.** Temporary paths become stable repository-relative paths. Parsed files are flattened into file, function, variable, and call records.
 7. **Replace the repository scope.** Existing nodes for the selected repository are deleted, then records are written in bounded batches of 100 through separate Neo4j write transactions.
 8. **Embed functions.** Each function is embedded from its name and file path with `text-embedding-3-small`; the code body is not part of the current embedding input.
 9. **Map calls and external targets.** Unresolved targets become `ExternalFunction`-labeled nodes after the call pass.
@@ -150,17 +153,17 @@ The chat endpoint invokes a repository-scoped LangGraph ReAct agent backed by `c
 | --- | --- |
 | Blast radius | Direct callers of a named function, plus possible callers whose call could not be matched to one definition |
 | Codebase structure | Sorted repository file paths |
-| Functions in file | Functions defined by one stored file, with their start lines |
+| Definitions in file | Functions, constants, and class attributes with start lines, up to 200 of each kind |
 | Outgoing dependencies | Direct call targets for a named function |
 | External dependencies | Targets without a stored definition |
 | Semantic code search | Top vector matches for a natural-language query |
 | Architectural subsystems | Stored community names, descriptions, and function counts |
-| Find functions by name | Name, signature, file, and lines of up to 20 matching functions, without code |
-| Read functions | Stored source of up to 40 named functions per call, within the question's limit |
+| Find definitions by name | Names, kinds, files, lines, and function signatures for up to 20 functions and 20 variables. Searching by class name includes its attributes |
+| Read definitions | Stored source of up to 40 named definitions per call, within the question's limit |
 
 Every Cypher query includes a repository predicate. The agent's tools are built per request with the validated repository name bound in code, so the model never supplies or chooses the repository scope. The system prompt instructs Claude to use stored community summaries for architecture questions.
 
-Structure questions are answered from the graph. For behavior questions the agent opens the source of individual functions, several per call; no tool reads a whole file or repository. If a name matches several functions, the agent gets their locations and must choose one. A function that does not fit in what is left of the limit is refused whole, never truncated, though a smaller one may still fit.
+The agent answers structural questions from the graph and can open several definitions per call to explain behavior. It cannot request a whole file or read standalone imports. If a name matches several definitions, the agent gets their locations and must choose one. A definition that exceeds the remaining budget is refused in full. Smaller definitions may still fit.
 
 The backend sets the limit on source tokens per question:
 
@@ -168,20 +171,23 @@ The backend sets the limit on source tokens per question:
 limit = min(16,000, 4,000 + W / 2)
 ```
 
-`W` is the size of all stored function code in the files the question has opened functions from, including the file of the function being requested. A fixed limit is too generous for a question about one small file and too tight for one that spans many. This one grows as the question reaches more code, but never past 16,000. If all the function code in those files is 8,000 tokens or less, it can be read in full. A refused function does not add its file to `W`, and a function inside one already opened is not sent or charged again.
+`W` is the size of the stored definitions in files already opened plus the file of the requested definition. A fixed limit is too generous for a question about one small file and too tight for one that spans many. This one grows as the question reaches more code, but never past 16,000. If all the stored code in those files is 8,000 tokens or less, it can be read in full. A refused definition does not add its file to `W`, and a definition inside one already opened is not sent or charged again.
 
 Each question gets at most 15 model calls. The first must use a tool, so no answer is given before looking at the repository. The last gets no tools and must answer from what was found.
 
-The response lists every function whose code reached the model, in the order opened:
+For Anthropic requests, the agent caches the tools and system prompt together and marks the growing conversation for reuse on intermediate calls. The backend logs uncached input, cache writes, cache reads, and output tokens per question.
+
+The response lists each opened definition in order. Its `kind` is `function`, `constant`, or `class attribute`.
 
 ```json
 {
   "response": "...",
   "source": {
-    "functions": [
+    "definitions": [
       {
         "node_id": "4:abc:12",
         "name": "Session.send",
+        "kind": "function",
         "file_path": "src/sessions.py",
         "start_line": 10,
         "end_line": 42,
@@ -196,9 +202,9 @@ The response lists every function whose code reached the model, in the order ope
 }
 ```
 
-`node_id` is the ID that `GET /api/node/{node_id}/code` takes. `limit_reached` is true once any read was refused for the limit, even if `functions` is empty. `token_limit` is the final limit for this question. `turn_limit_reached` is true if the agent used all its model calls and had to answer from what it had.
+`node_id` is the ID that `GET /api/node/{node_id}/code` takes. `limit_reached` is true once any read was refused for the limit, even if `definitions` is empty. `token_limit` is the final limit for this question. `turn_limit_reached` is true if the agent used all its model calls and had to answer from what it had.
 
-Function tokens are counted with tiktoken's `gpt-4o` encoding, which only approximates Claude's tokenizer. `W` is estimated at four characters per token, so that a file's code need not be loaded, but a file never counts for less than what was read from it. The limit covers function source only, not the system prompt, the question, other tool results or the answer, so it is not a cap on billed usage.
+Source tokens are counted with tiktoken's `gpt-4o` encoding, which only approximates Claude's tokenizer. `W` is estimated at four characters per token, so that a file's code need not be loaded, but a file never counts for less than what was read from it. The limit covers only the source of opened definitions. The system prompt, question, other tool results, and answer also count toward billed usage.
 
 ## Dashboard
 
@@ -208,10 +214,10 @@ The Vite/React interface provides two coordinated workspaces:
 - a force-directed React Flow map with file hubs, function/external nodes, directed calls, minimap, fit/zoom controls, and a maximized graph mode;
 - hover focus that dims unrelated nodes and animates adjacent edges;
 - deterministic community colors, a module legend with LLM-generated descriptions, and multi-community filtering;
-- a list under each chat answer of the functions whose code was opened, linked to their source; and
+- a list under each chat answer of the definitions whose code was opened, linked to their source; and
 - an on-demand source drawer with line numbers and syntax highlighting for every supported language.
 
-The graph API deliberately removes `raw_code` and `embedding` from its bulk node payload. The dashboard fetches source only when a user opens a function, using both the Neo4j element ID and active repository scope.
+The graph API deliberately removes `raw_code` and `embedding` from its bulk node payload. The dashboard fetches source only when a user opens a definition, using both the Neo4j element ID and active repository scope.
 
 ## Quick start
 
@@ -375,8 +381,8 @@ The dashboard exposes the same operation behind a confirmation dialog and also s
 | `GET` | `/health` | Process-liveness response; does not check dependencies |
 | `POST` | `/api/ingest-repo` | Download and replace a GitHub repository graph; streams `application/x-ndjson` |
 | `GET` | `/api/graph?repo_name=owner/repository` | Return a scoped, React Flow-compatible graph window |
-| `GET` | `/api/node/{node_id}/code?repo_name=owner/repository` | Fetch one scoped function's stored source |
-| `POST` | `/api/chat` | Answer a scoped graph question and list the functions whose source was opened |
+| `GET` | `/api/node/{node_id}/code?repo_name=owner/repository` | Fetch one scoped definition's stored source |
+| `POST` | `/api/chat` | Answer a scoped graph question and list the definitions whose source was opened |
 | `DELETE` | `/api/repositories/{repo_name}` | Delete all graph data in one normalized repository scope |
 | `DELETE` | `/api/repo` | JSON-body cleanup endpoint used by browser unload keepalive requests |
 | `POST` | `/api/webhooks/github` | Verify and acknowledge a GitHub event for background processing |
@@ -393,13 +399,9 @@ https://your-host.example/api/webhooks/github
 
 The endpoint requires GitHub's `X-Hub-Signature-256` HMAC header and compares it in constant time against `GITHUB_WEBHOOK_SECRET`. Bodies that are not JSON objects receive HTTP `400`. The route parses `push` payloads into a validated change set before responding: a processable push is acknowledged with HTTP `202` and `"status": "accepted"`, then applied in a FastAPI background task. Other signed events, incomplete pushes, and pushes without supported source changes are also acknowledged with `202` (so GitHub does not retry them), but with `"status": "ignored"` and a `reason`.
 
-Current event behavior:
+For each accepted push, the backend fetches added and modified source files at the immutable `after` SHA. If a fetch or parse fails, the update stops before graph writes and the backend logs the error. A successful update removes deleted files and stale definitions, writes the changed functions, constants, and class attributes, rebuilds outgoing calls from changed files, and refreshes communities.
 
-- `push` uses added and modified paths, fetches each file at the immutable `after` SHA, skips unsupported/deleted/unavailable files, parses successful responses, and merges them into the existing repository scope;
-- background exceptions are logged rather than returned to GitHub because acknowledgment has already occurred; and
-- the placeholder "blast radius" stage logs changed filenames but does not yet run a separate impact-analysis agent.
-
-Webhook updates are incremental merges. They do not remove deleted paths, recalculate the full-repository token baseline, or provide delivery idempotency. A later full ingestion is the authoritative way to reconcile upstream deletions.
+Webhook updates leave the token baseline from the last full ingestion unchanged. The backend does not deduplicate deliveries.
 
 ## Correctness and reliability boundaries
 
@@ -408,11 +410,11 @@ Webhook updates are incremental merges. They do not remove deleted paths, recalc
 | Repository isolation | Scope predicates are present in graph writes, reads, tools, source lookup, and deletion; tests exercise cross-repository separation. | There is no user/tenant authentication authorizing access to a scope. |
 | Archive handling | Every zip member is resolved beneath the temporary extraction root before extraction. | Archive size and repository size are not limited by application configuration. |
 | Database initialization | Required property and 1,536-dimension cosine vector indexes are created with `IF NOT EXISTS`; the vector index is filterable by repository, so search only ranks the requested one, and awaited once per process. | The API fails startup if Neo4j remains unreachable. |
-| Bounded writes | Files, functions, and calls are committed in batches of 100. | A full replacement spans multiple transactions and can be partially applied. |
+| Bounded writes | Files, functions, variables, and calls are committed in batches of 100. | A full replacement spans multiple transactions and can be partially applied. |
 | Parser failures | A full ingestion stops before writing anything if a supported file cannot be read or parsed. | Files with syntax errors still parse, with whatever Tree-sitter could recover. |
 | Overlapping updates | Rebuilds, webhook updates and deletions of one repository run one at a time; different repositories run in parallel. | The lock covers one API process, and orders graph writes rather than downloads, so close-together pushes can still be applied out of order. |
 | GDS cleanup | Temporary projections are dropped in a `finally` block, including algorithm/projection-consumption failures. | GDS or labeling failure fails the overall ingestion after graph records may already exist. |
-| Source minimization | Bulk graph serialization strips `raw_code` and `embedding`; source requires a separate scoped lookup. The agent reads only named functions, up to a limit per question. | The unauthenticated source endpoint still exposes stored code to any caller that can reach it. |
+| Source minimization | Bulk graph serialization strips `raw_code` and `embedding`; source requires a separate scoped lookup. The agent reads only named definitions, up to a limit per question. | The unauthenticated source endpoint still exposes stored code to any caller that can reach it. |
 | Webhook authenticity | HMAC SHA-256 signatures use `hmac.compare_digest`. | There is no replay cache, delivery-ID deduplication, queue, retry store, or webhook audit table. |
 
 ## Testing
@@ -511,6 +513,6 @@ The `backend/` and `frontend/` directories form the full application.
 - The ingestion URL validator restricts downloads to HTTPS GitHub repository URLs, and archive extraction rejects paths outside its temporary directory.
 - GitHub webhook payloads are authenticated with a shared HMAC secret. Other API routes have **no authentication or authorization**.
 - Private-repository source can be downloaded with `GITHUB_TOKEN`, stored as `raw_code` in Neo4j, and returned through the source endpoint. Do not expose this API publicly without an access-control layer.
-- OpenAI receives function names/file paths for embeddings and community labeling. Anthropic receives the user's question plus the tool outputs selected during the agent run, which can include the source code of individual functions. Review provider policies before ingesting sensitive repositories.
+- OpenAI receives function names/file paths for embeddings and community labeling. Anthropic receives the user's question plus the tool outputs selected during the agent run, which can include the source code of functions, constants, and class attributes. Review provider policies before ingesting sensitive repositories.
 - Neo4j Browser and Bolt are bound to host ports with checked-in development credentials. Treat the Compose file as local-only.
 - CORS permits the configured localhost dashboard origins; CORS is a browser policy, not an authorization boundary.

@@ -12,16 +12,16 @@ from app.agent.code_queries import (
     ARCHITECTURAL_SUBSYSTEMS_QUERY,
     CALLERS_QUERY,
     CODEBASE_STRUCTURE_QUERY,
+    DEFINITIONS_IN_FILE_QUERY,
     EXTERNAL_DEPENDENCIES_QUERY,
-    FUNCTIONS_IN_FILE_QUERY,
     OUTGOING_DEPENDENCIES_QUERY,
     SEMANTIC_CODE_SEARCH_QUERY,
 )
 from app.agent.graph import (
     ARCHITECTURE_TOOL_NAME,
     CODE_AGENT_SYSTEM_PROMPT,
-    FIND_FUNCTIONS_TOOL_NAME,
-    READ_FUNCTIONS_TOOL_NAME,
+    FIND_DEFINITIONS_TOOL_NAME,
+    READ_DEFINITIONS_TOOL_NAME,
     ask_code_agent,
     build_repository_tools,
 )
@@ -50,11 +50,11 @@ def test_code_agent_system_prompt_requires_structured_markdown() -> None:
     assert ARCHITECTURE_TOOL_NAME in TOOLS
     assert "labeled architectural" in rendered_prompt
     assert "function count" in rendered_prompt
-    for tool_name in (FIND_FUNCTIONS_TOOL_NAME, READ_FUNCTIONS_TOOL_NAME):
+    for tool_name in (FIND_DEFINITIONS_TOOL_NAME, READ_DEFINITIONS_TOOL_NAME):
         assert f"`{tool_name}`" in rendered_prompt
         assert tool_name in TOOLS
     assert "tokens" not in rendered_prompt
-    assert "Only the code of functions can be read" in rendered_prompt
+    assert "Functions, constants and class attributes can be read" in rendered_prompt
     assert "functions of each relevant part before answering" in rendered_prompt
     assert "never recall or reconstruct it" in rendered_prompt
     assert "never decline" in rendered_prompt
@@ -94,28 +94,53 @@ def test_list_codebase_structure_returns_newline_separated_paths() -> None:
     )
 
 
-def test_list_functions_in_file_formats_function_names() -> None:
+def test_list_definitions_in_file_groups_them_by_kind() -> None:
     output, run_query = _invoke_tool(
-        TOOLS["list_functions_in_file"],
+        TOOLS["list_definitions_in_file"],
         {
             "file_path": " src/client.py ",
         },
         [
-            {"function_name": "build_request", "start_line": 4},
-            {"function_name": "send_request", "start_line": 19},
+            {"kind": "constant", "name": "TIMEOUT", "start_line": 1},
+            {"kind": "function", "name": "build_request", "start_line": 4},
+            {"kind": "class attribute", "name": "Client.retries", "start_line": 10},
+            {"kind": "function", "name": "send_request", "start_line": 19},
         ],
     )
 
     assert output == (
-        "Functions in src/client.py:\n"
+        "Definitions in src/client.py:\n"
+        "Functions:\n"
         "- build_request (line 4)\n"
-        "- send_request (line 19)"
+        "- send_request (line 19)\n"
+        "Constants:\n"
+        "- TIMEOUT (line 1)\n"
+        "Class attributes:\n"
+        "- Client.retries (line 10)"
     )
     run_query.assert_awaited_once_with(
-        FUNCTIONS_IN_FILE_QUERY,
+        DEFINITIONS_IN_FILE_QUERY,
         repo_name="owner/repository",
         file_path="src/client.py",
+        limit=201,
     )
+
+
+def test_list_definitions_in_file_is_bounded_for_each_kind() -> None:
+    output, _ = _invoke_tool(
+        TOOLS["list_definitions_in_file"],
+        {"file_path": "src/codes.py"},
+        [
+            {"kind": "constant", "name": f"CODE_{line}", "start_line": line}
+            for line in range(201)
+        ]
+        + [{"kind": "function", "name": "lookup", "start_line": 300}],
+    )
+
+    assert "- lookup (line 300)" in output
+    assert "- CODE_199 (line 199)" in output
+    assert "CODE_200" not in output
+    assert output.endswith("Only the first 200 are shown; find others by name.")
 
 
 def test_query_outgoing_dependencies_formats_targets_and_locations() -> None:
@@ -309,13 +334,13 @@ def test_analyze_architectural_subsystems_returns_scoped_communities() -> None:
     ("tool_name", "arguments"),
     [
         ("query_graph_blast_radius", {"function_name": "  "}),
-        ("list_functions_in_file", {"file_path": ""}),
+        ("list_definitions_in_file", {"file_path": ""}),
         ("query_outgoing_dependencies", {"function_name": " "}),
         ("semantic_code_search", {"query": "  "}),
         ("semantic_code_search", {"query": "payments", "top_k": 0}),
         ("semantic_code_search", {"query": "payments", "top_k": 21}),
-        ("find_functions_by_name", {"name": " "}),
-        ("read_functions", {"functions": []}),
+        ("find_definitions_by_name", {"name": " "}),
+        ("read_definitions", {"definitions": []}),
     ],
 )
 def test_tools_reject_invalid_llm_arguments_before_querying(
@@ -350,13 +375,13 @@ def test_code_agent_runs_with_tools_bound_to_the_requested_repository() -> None:
     assert [registered_tool.name for registered_tool in registered_tools] == [
         "query_graph_blast_radius",
         "list_codebase_structure",
-        "list_functions_in_file",
+        "list_definitions_in_file",
         "query_outgoing_dependencies",
         "list_external_dependencies",
         "semantic_code_search",
         "analyze_architectural_subsystems",
-        "find_functions_by_name",
-        "read_functions",
+        "find_definitions_by_name",
+        "read_definitions",
     ]
     output, run_query = _invoke_tool(
         registered_tools[1],

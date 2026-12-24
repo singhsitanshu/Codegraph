@@ -1,8 +1,8 @@
 import { describeOpenedSource } from "./openedSource.js";
 
-// Lists the functions whose code the agent read for one answer. `disabled`
+// Lists the definitions whose code the agent read for one answer. `disabled`
 // keeps the list readable when there is no repository to load their code from.
-export default function OpenedFunctions({ source, disabled, onOpenFunction }) {
+export default function OpenedDefinitions({ source, disabled, onOpenDefinition }) {
   const { summary, usage, notices } = describeOpenedSource(source);
 
   return (
@@ -11,14 +11,14 @@ export default function OpenedFunctions({ source, disabled, onOpenFunction }) {
         <p className="font-bold">{summary}</p>
         {usage && <p>{usage}</p>}
       </div>
-      {source.functions.length > 0 && (
+      {source.definitions.length > 0 && (
         <ul className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">
-          {source.functions.map((opened) => (
+          {source.definitions.map((opened) => (
             <li key={opened.nodeId}>
               <button
                 type="button"
                 disabled={disabled}
-                onClick={() => onOpenFunction(opened.nodeId)}
+                onClick={() => onOpenDefinition(opened.nodeId)}
                 className="relative block w-full rounded-lg border border-[#d8e1da] bg-[#f8f9f5] px-2.5 py-1.5 text-left font-mono [overflow-wrap:anywhere] transition enabled:hover:border-[#92aa9f] enabled:hover:bg-[#edf2ee] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#276d54] disabled:cursor-not-allowed"
               >
                 <span className="sr-only">View source of </span>
@@ -27,7 +27,10 @@ export default function OpenedFunctions({ source, disabled, onOpenFunction }) {
                 >
                   {opened.name}
                 </span>{" "}
-                <span className="block text-[10px]">{opened.location}</span>
+                <span className="block text-[10px]">
+                  {opened.kind !== "function" && `${opened.kind} · `}
+                  {opened.location}
+                </span>
               </button>
             </li>
           ))}
