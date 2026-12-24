@@ -60,7 +60,7 @@ Held-out repositories only. Engine frozen at `c2ba3e4` before the run.
 
 - 25 of 28 come from the written rule not matching what the team means today. Neither
   reviewer reported an import read or resolved wrongly in the judged events.
-- The ef-cms issue is dated February 2026, after eight or nine of the flagged changes. A
+- The ef-cms issue is dated February 2026, after all nine of the flagged changes. A
   commit from January 2025 already moves "in favor of direct imports". The two reviewers
   labelled these nine differently (A `real`, B `noise`), but both recorded that the
   maintainers disagree. Counting all nine as real gives 63%, still a fail.
