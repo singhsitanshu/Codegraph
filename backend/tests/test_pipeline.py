@@ -240,7 +240,7 @@ def test_api_graph_is_blank_without_repository_scope() -> None:
     """Do not query Neo4j or expose legacy nodes before repository selection."""
 
     graph_fetch = AsyncMock(return_value={"nodes": ["legacy"], "edges": []})
-    with patch("app.main.fetch_graph_view", new=graph_fetch):
+    with patch("app.graph.routes.fetch_graph_view", new=graph_fetch):
         response = TestClient(app).get("/api/graph")
 
     assert response.status_code == 200
@@ -253,7 +253,7 @@ def test_api_graph_passes_normalized_repository_scope() -> None:
 
     expected = {"nodes": [{"id": "scoped"}], "edges": []}
     graph_fetch = AsyncMock(return_value=expected)
-    with patch("app.main.fetch_graph_view", new=graph_fetch):
+    with patch("app.graph.routes.fetch_graph_view", new=graph_fetch):
         response = TestClient(app).get(
             "/api/graph",
             params={"repo_name": " test/mock-repository "},
@@ -270,7 +270,7 @@ def test_api_graph_passes_normalized_repository_scope() -> None:
 )
 def test_api_graph_rejects_invalid_repository_scope(repo_name: str) -> None:
     graph_fetch = AsyncMock()
-    with patch("app.main.fetch_graph_view", new=graph_fetch):
+    with patch("app.graph.routes.fetch_graph_view", new=graph_fetch):
         response = TestClient(app).get(
             "/api/graph",
             params={"repo_name": repo_name},
@@ -290,7 +290,7 @@ def test_api_node_code_is_repository_scoped() -> None:
         "name": "mock_func_A",
     }
     source_fetch = AsyncMock(return_value=expected)
-    with patch("app.main.fetch_node_code", new=source_fetch):
+    with patch("app.graph.routes.fetch_node_code", new=source_fetch):
         response = TestClient(app).get(
             "/api/node/4%3Aabc%3A12/code",
             params={"repo_name": " test/mock-repository "},
@@ -303,7 +303,7 @@ def test_api_node_code_is_repository_scoped() -> None:
 
 def test_api_node_code_returns_404_for_unknown_function() -> None:
     source_fetch = AsyncMock(return_value=None)
-    with patch("app.main.fetch_node_code", new=source_fetch):
+    with patch("app.graph.routes.fetch_node_code", new=source_fetch):
         response = TestClient(app).get(
             "/api/node/missing/code",
             params={"repo_name": TEST_REPO_NAME},
@@ -317,7 +317,7 @@ def test_api_node_code_returns_404_for_unknown_function() -> None:
 
 def test_api_node_code_requires_repository_scope() -> None:
     source_fetch = AsyncMock()
-    with patch("app.main.fetch_node_code", new=source_fetch):
+    with patch("app.graph.routes.fetch_node_code", new=source_fetch):
         response = TestClient(app).get("/api/node/function-id/code")
 
     assert response.status_code == 422
@@ -326,7 +326,7 @@ def test_api_node_code_requires_repository_scope() -> None:
 
 def test_api_node_code_rejects_blank_node_id() -> None:
     source_fetch = AsyncMock()
-    with patch("app.main.fetch_node_code", new=source_fetch):
+    with patch("app.graph.routes.fetch_node_code", new=source_fetch):
         response = TestClient(app).get(
             "/api/node/%20/code",
             params={"repo_name": TEST_REPO_NAME},
@@ -342,7 +342,7 @@ def test_api_chat_endpoint() -> None:
     client = TestClient(app)
 
     with patch(
-        "app.main.ask_code_agent_with_metrics",
+        "app.agent.routes.ask_code_agent_with_metrics",
         new=AsyncMock(
             return_value=CodeAgentAnswer(
                 answer="Mocked LangGraph response",
@@ -377,7 +377,7 @@ def test_api_chat_rejects_unscoped_frontend_payload() -> None:
     """Keep the required repository context visible in the API contract."""
 
     code_agent = AsyncMock(return_value="This must not be called")
-    with patch("app.main.ask_code_agent_with_metrics", new=code_agent):
+    with patch("app.agent.routes.ask_code_agent_with_metrics", new=code_agent):
         response = TestClient(app).post(
             "/api/chat",
             json={"message": "What calls mock_func?"},

@@ -109,7 +109,7 @@ def test_lifespan_releases_the_driver_when_schema_setup_fails() -> None:
 
 def test_delete_repository_endpoint_normalizes_and_deletes_scope() -> None:
     delete_graph = AsyncMock()
-    with patch("app.main.delete_repository_graph", new=delete_graph):
+    with patch("app.graph.routes.delete_repository_graph", new=delete_graph):
         response = TestClient(app).delete(
             "/api/repositories/owner%2Frepository.git"
         )
@@ -124,7 +124,7 @@ def test_delete_repository_endpoint_normalizes_and_deletes_scope() -> None:
 
 def test_delete_repository_endpoint_rejects_invalid_scope() -> None:
     delete_graph = AsyncMock()
-    with patch("app.main.delete_repository_graph", new=delete_graph):
+    with patch("app.graph.routes.delete_repository_graph", new=delete_graph):
         response = TestClient(app).delete(
             "/api/repositories/owner/repository/extra"
         )
@@ -135,7 +135,7 @@ def test_delete_repository_endpoint_rejects_invalid_scope() -> None:
 
 def test_browser_cleanup_endpoint_accepts_json_scope() -> None:
     delete_graph = AsyncMock()
-    with patch("app.main.delete_repository_graph", new=delete_graph):
+    with patch("app.graph.routes.delete_repository_graph", new=delete_graph):
         response = TestClient(app).request(
             "DELETE",
             "/api/repo",
@@ -152,7 +152,7 @@ def test_browser_cleanup_endpoint_accepts_json_scope() -> None:
 
 def test_browser_cleanup_endpoint_rejects_invalid_scope() -> None:
     delete_graph = AsyncMock()
-    with patch("app.main.delete_repository_graph", new=delete_graph):
+    with patch("app.graph.routes.delete_repository_graph", new=delete_graph):
         response = TestClient(app).request(
             "DELETE",
             "/api/repo",

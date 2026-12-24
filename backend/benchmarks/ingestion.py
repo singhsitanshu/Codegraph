@@ -9,10 +9,11 @@ import asyncio
 import json
 import logging
 import os
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
-import sys
 from time import perf_counter
+
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -31,7 +32,6 @@ async def benchmark(args):
     if args.cache_path is not None:
         os.environ["EMBEDDING_CACHE_PATH"] = args.cache_path
 
-    from app import main
     from app.communities import summarizer as community_summarizer
     from app.config import settings
     from app.database.driver import close_neo4j_driver, get_neo4j_driver
@@ -40,6 +40,7 @@ async def benchmark(args):
     from app.graph.queries import fetch_node_code
     from app.graph.schema import initialize_database
     from app.ingestion import repository_ingestion
+    from app.ingestion.routes import stream_repository_ingestion
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=str(args.output.with_suffix(".log")), level=logging.INFO, force=True)
@@ -84,7 +85,7 @@ async def benchmark(args):
     last_print = 0
     stats["stages"] = []
     try:
-        async for line in main._stream_repository_ingestion(args.repo):
+        async for line in stream_repository_ingestion(args.repo):
             record = json.loads(line)
             elapsed = perf_counter() - started
             status = record["status"]
