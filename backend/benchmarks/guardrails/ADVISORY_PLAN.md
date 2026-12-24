@@ -56,3 +56,50 @@ each. Then it is offered a two-week trial.
   review instead.
 - **In between** (kept on, but T1 or T2 missed): fix what they named and ask once more, then
   decide by the same marks.
+
+---
+
+## Outcome of step 1: failed
+
+| | Mark | Needed | Reviewer A | Reviewer B | Combined |
+| --- | --- | --- | --- | --- | --- |
+| S1 | True | 95% | 99% | 92% | **91%** |
+| S2 | Useful | 50% | 35% | 14% | **12%** |
+| S3 | Annoying | at most 20% | 29% | 49% | **53%** |
+
+Real teams will not be shown this version. Looking back at the same flags, which explains
+the result but cannot overturn it:
+
+| Crossings before this change | Notes | Useful | Annoying |
+| --- | --- | --- | --- |
+| None: the first | 26 | 38% | 8% |
+| 1 to 5 | 22 | 0% | 36% |
+| More than 5 | 44 | 2% | 89% |
+
+Other noise came from imports used only as types, files that merely moved, and test
+helpers outside the usual test folders.
+
+## Step 1b: one final screen, on fresh repositories
+
+Written before the narrower version was built or any repository below was chosen.
+
+**The tool under test** speaks only when a boundary the code has kept so far is crossed
+for the first time, by an import that exists at run time and that this change really
+added. It is silent about later crossings, moved code, type-only use and tests.
+
+**Repositories:** two each for Python, TypeScript, Go and Java, none used before in this
+work, by anyone. Take the 100 most starred GitHub results for `language:L stars:2000..20000
+pushed:>2026-12-01 archived:false size:<400000`, order them by sha256 of `owner/name`, and
+take the first two with at least 300 non-test source files of that language and at least
+1,500 first-parent commits. Replay the last 1,500. Rules are proposed from the code at the
+start of each window. Each 500 commits the proposals are refreshed, as a live install would
+do by reading the base commit. Results are not looked at until all eight are chosen.
+
+**Marks:** S1 to S4 as above, same labels, same worse-answer rule, two reviewers who have
+not seen step 1. Up to 60 notes are judged, chosen by hash order; if there are fewer than
+20, the outcome is inconclusive.
+
+- **Pass:** prepare step 2 with real teams.
+- **Fail:** drop guardrails. There is no third version. Reuse the import engine for the
+  visual pull request review.
+- **Inconclusive:** too quiet to matter in 12,000 changes, so treated as a fail.

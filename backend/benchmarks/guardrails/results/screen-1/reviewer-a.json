@@ -1,0 +1,556 @@
+{
+ "events": [
+  {
+   "id": "f51310f25aae",
+   "true": true,
+   "label": "harmless",
+   "why": "New generateAndVerifyPdfDiff.js is a PDF comparison helper for tests that happens to sit in utilities; it calls the interactor on purpose, so the note changes nothing."
+  },
+  {
+   "id": "19835350b3de",
+   "true": true,
+   "label": "useful",
+   "why": "The new journey takes fakeFile from the public suite although integration-tests/helpers, which it already imports from, exports its own fakeFile. A reviewer would ask to change that one import."
+  },
+  {
+   "id": "dea237fe7469",
+   "true": true,
+   "label": "useful",
+   "why": "A use case wraps itself in withLocking imported straight from persistence/dynamo instead of going through the persistence gateway. A maintainer would ask for it to be moved; the lock helper was indeed relocated soon after."
+  },
+  {
+   "id": "869052154c87",
+   "true": true,
+   "label": "useful",
+   "why": "getReconciliationReportInteractor types its data with a Dynamo record type, leaking storage shape into business one day after the first crossing. A maintainer might ask for the entity type instead."
+  },
+  {
+   "id": "d2fae523c32c",
+   "true": true,
+   "label": "useful",
+   "why": "ClientApplicationContext spreads to three proxies and to getFormattedCaseDetail, which web-api also uses through getUtilities. This early, the maintainer could decide where that type belongs or object to the client-only typing."
+  },
+  {
+   "id": "033023243be1",
+   "true": true,
+   "label": "harmless",
+   "why": "Three report proxies get the same ClientApplicationContext annotation as last week's message proxies; browser-side proxies are natural users of it, so this only confirms a known pattern."
+  },
+  {
+   "id": "d4ec04400dd8",
+   "true": true,
+   "label": "useful",
+   "why": "An entity's validation rules now depend at runtime on GENERATION_TYPES from web-client/getConstants. A maintainer would suggest putting the constant in shared EntityConstants."
+  },
+  {
+   "id": "53b302f85944",
+   "true": true,
+   "label": "useful",
+   "why": "The API app imports a handler from the terraform lambda folder for the first time, to serve cognito-local. Worth asking for the handler to live in src, even though it is behind IS_LOCAL; the import later went away."
+  },
+  {
+   "id": "4fc54f13032e",
+   "true": true,
+   "label": "harmless",
+   "why": "Type-only imports of the report's data shape into its PDF generator and template; true, but the coupling between this use case and its document is already obvious from the diff."
+  },
+  {
+   "id": "6a6fe175df81",
+   "true": true,
+   "label": "harmless",
+   "why": "One more proxy annotated with ClientApplicationContext, replacing JSDoc; same pattern as the previous proxies and no decision to make."
+  },
+  {
+   "id": "fc0ca80659bc",
+   "true": true,
+   "label": "harmless",
+   "why": "Ten PDF generators and templates borrow types from the notice interactors. The types could live elsewhere, but it is type-only annotation work and the note does not convey the scale."
+  },
+  {
+   "id": "62b298a25013",
+   "true": true,
+   "label": "harmless",
+   "why": "Only a request parameter type is imported from caseAdvancedSearchInteractor to replace JSDoc; after 14 similar imports this says little."
+  },
+  {
+   "id": "eead66f0bfbf",
+   "true": true,
+   "label": "useful",
+   "why": "A shared trial-session formatter swaps the RawCalendaredCase entity type for types from the web client's presenter state, although web-api uses the formatter too. A maintainer would question defining shared types from UI state."
+  },
+  {
+   "id": "5140017dc690",
+   "true": true,
+   "label": "useful",
+   "why": "The production stream handler now calls a CircleCI helper from admin-tools. A maintainer would certainly want to see business code depending on an operations script, and it was later removed."
+  },
+  {
+   "id": "2f5461e7cd5a",
+   "true": true,
+   "label": "harmless",
+   "why": "Three new auth proxies follow the established ClientApplicationContext pattern; true, but this large login change has nothing to decide there."
+  },
+  {
+   "id": "32b3dae79339",
+   "true": true,
+   "label": "annoying",
+   "why": "A single new login proxy uses the same context type as a dozen sibling proxies; repeating the boundary note two weeks after the last one is noise."
+  },
+  {
+   "id": "6f09621f6e53",
+   "true": true,
+   "label": "harmless",
+   "why": "Two new shared utilities take the client context just to read constants. Slightly odd for shared code, but type-only and indistinguishable from the repeated notes."
+  },
+  {
+   "id": "49c7427eba82",
+   "true": true,
+   "label": "harmless",
+   "why": "The entity reads GENERATION_TYPES from web-client at runtime, a real smell, but it copies the existing case-association entity and the boundary note has been seen many times by now."
+  },
+  {
+   "id": "7fc41468f793",
+   "true": true,
+   "label": "annoying",
+   "why": "Replaces `any` with ClientApplicationContext in one client upload interactor during a type cleanup; warning about a typing improvement on a boundary crossed 15 times is noise."
+  },
+  {
+   "id": "1805e631e61a",
+   "true": true,
+   "label": "annoying",
+   "why": "Another type-fix PR annotating three client upload interactors with ClientApplicationContext, five days after the same note on the previous one."
+  },
+  {
+   "id": "3b3c73782a09",
+   "true": true,
+   "label": "annoying",
+   "why": "The PR exists precisely to type the proxies with ClientApplicationContext, so the note restates its purpose for the third time in a week."
+  },
+  {
+   "id": "5d053ac803aa",
+   "true": true,
+   "label": "useful",
+   "why": "Shared PDF templates now render a runtime React component that this PR creates under web-client/ustc-ui. A maintainer could ask to create PreformattedText in shared instead; this is not the usual type import."
+  },
+  {
+   "id": "4904e40457c5",
+   "true": true,
+   "label": "annoying",
+   "why": "One proxy parameter gets the standard ClientApplicationContext type; the 29th instance of an accepted pattern."
+  },
+  {
+   "id": "6faee5e5e509",
+   "true": true,
+   "label": "useful",
+   "why": "Entities take PETITION_TYPES from a presenter action file, so validation depends on UI action code. A maintainer would ask to move the constant to shared, which is what the later disappearance of these imports suggests."
+  },
+  {
+   "id": "983cfa517746",
+   "true": true,
+   "label": "harmless",
+   "why": "Petition PDF generator and template import types from the interactor. Zero remained at this point only because earlier ones had been moved away, so `first` oversells an old, type-only habit."
+  },
+  {
+   "id": "201fad064d0a",
+   "true": true,
+   "label": "useful",
+   "why": "A brand new entity takes Contact and IrsNotice types from the use case that consumes it, the first entity to do so. A maintainer would likely want these types declared next to the entity."
+  },
+  {
+   "id": "217bf2349599",
+   "true": true,
+   "label": "harmless",
+   "why": "The petition PDF interactor builds IrsNotice on the web client's CreateCaseIrsForm. It is a questionable type source, but the note is the same one shown for 33 earlier imports."
+  },
+  {
+   "id": "4cd0a20981ed",
+   "true": true,
+   "label": "annoying",
+   "why": "One report proxy annotated with ClientApplicationContext; the same accepted pattern with 31 precedents."
+  },
+  {
+   "id": "3ae26e27221c",
+   "true": true,
+   "label": "annoying",
+   "why": "A new logError proxy uses the client context type like every other proxy; nothing to act on."
+  },
+  {
+   "id": "3fb87e7286aa",
+   "true": true,
+   "label": "useful",
+   "why": "The action imports its props type from the sequence that imports the action, creating a type cycle and breaking a direction no other action breaks. Easy to fix by declaring the type in the action."
+  },
+  {
+   "id": "2f3b9898c3ab",
+   "true": true,
+   "label": "harmless",
+   "why": "An interactor running on the server types its result with web-client presenter state, which is awkward, but it is type-only and hidden behind the same message as 33 earlier crossings."
+  },
+  {
+   "id": "344da8335d28",
+   "true": true,
+   "label": "harmless",
+   "why": "Proxies now import the applicationContext value rather than its type, a real change made openly as a `No App Context Experiment`; the note does not say that and only repeats the count."
+  },
+  {
+   "id": "c8d715f22e7b",
+   "true": true,
+   "label": "annoying",
+   "why": "New planning-report proxy with the standard context type; the boundary has 37 exceptions and is plainly not observed for proxies."
+  },
+  {
+   "id": "d36886619ad4",
+   "true": true,
+   "label": "annoying",
+   "why": "Two pending-report proxies get the usual ClientApplicationContext annotation; nobody would act on the 39th and 40th."
+  },
+  {
+   "id": "1377b0ca1c49",
+   "true": true,
+   "label": "annoying",
+   "why": "Three minute-sheet proxies follow the now normal applicationContext import; a repeated note about a boundary proxies ignore by design."
+  },
+  {
+   "id": "105c96004f77",
+   "true": true,
+   "label": "annoying",
+   "why": "One work-item proxy adopts the applicationContext import used throughout the folder; the 44th such import tells a reviewer nothing."
+  },
+  {
+   "id": "3eb7168ffdd9",
+   "true": true,
+   "label": "useful",
+   "why": "getPdfJs now takes an error string from views/FileHandlingHelpers/pdfValidation, which itself imports getPdfJs: a real runtime cycle from shared into a view helper. Worth moving the constant."
+  },
+  {
+   "id": "9f942fd00837",
+   "true": true,
+   "label": "annoying",
+   "why": "A new deadline proxy with the standard context type, on a boundary with 45 existing crossings."
+  },
+  {
+   "id": "68dd2986c6b4",
+   "true": true,
+   "label": "annoying",
+   "why": "One more minute-sheet proxy identical in form to its neighbours; a reader has learnt to skip this note."
+  },
+  {
+   "id": "75fec2568de2",
+   "true": true,
+   "label": "harmless",
+   "why": "A sort helper imports the RecentFiling type from the interactor added in the same PR; harmless type placement that would hardly draw a comment."
+  },
+  {
+   "id": "55313a40ce63",
+   "true": true,
+   "label": "annoying",
+   "why": "Two further minute-sheet proxies using the standard client context, with 48 already there."
+  },
+  {
+   "id": "1d7a676b224e",
+   "true": true,
+   "label": "annoying",
+   "why": "A type cleanup widens a parameter to IApplicationContext or ClientApplicationContext; the 51st crossing and a correct annotation, so the note only gets in the way."
+  },
+  {
+   "id": "b5db6e974c51",
+   "true": true,
+   "label": "annoying",
+   "why": "TypeScript error cleanup corrects four context annotations in interactors run by the client; flagging it for the umpteenth time is noise."
+  },
+  {
+   "id": "3e7dc11d7b0a",
+   "true": true,
+   "label": "annoying",
+   "why": "Another new proxy with ClientApplicationContext; 54 precedents make the claimed boundary fictional here."
+  },
+  {
+   "id": "8af099bf222a",
+   "true": true,
+   "label": "useful",
+   "why": "The PR cleans up shared by moving ExternalDocumentFactory to web-client, yet three shared files still need it and now import back. That says the factory was moved to the wrong side, directly relevant to the PR's goal."
+  },
+  {
+   "id": "baed7ab63ae2",
+   "true": true,
+   "label": "useful",
+   "why": "First lib file to reach into hooks, while frontend/AGENTS.md describes lib as framework-neutral. pagedDataCache is plain code, so a maintainer could ask to move it to lib and keep the direction."
+  },
+  {
+   "id": "28846205e24e",
+   "true": true,
+   "label": "harmless",
+   "why": "The file moves from routes to lib and brings along legacyStateSearchParams, a pure function located in a hook file. True, but a small placement matter after a recent precedent."
+  },
+  {
+   "id": "849e50adf1df",
+   "true": true,
+   "label": "useful",
+   "why": "A general component subscribes to sql-editor's internal events, the first dependency of components on that feature module. A maintainer would consider a neutral event or moving the guide; the import is gone later."
+  },
+  {
+   "id": "2081e7b601bf",
+   "true": true,
+   "label": "harmless",
+   "why": "common/testcontainer builds a Store for tests only. The commit message already discusses package placement and import cycles, so the author knowingly made this choice."
+  },
+  {
+   "id": "2b384f36c207",
+   "true": true,
+   "label": "useful",
+   "why": "The low-level parser starts depending on plugin/db for transaction types that previously sat in common, although drivers depend on the parser. A maintainer would question the new home; the package was later folded into parser."
+  },
+  {
+   "id": "d70b208e1d05",
+   "true": true,
+   "label": "useful",
+   "why": "Store begins importing the parser package to map engine kinds, against the direction of 180 files and with a cycle risk the PR itself mentions for store/model. Worth a decision, and it was later removed."
+  },
+  {
+   "id": "9061ddcb5b5b",
+   "true": true,
+   "label": "useful",
+   "why": "Folding advisor into parser makes the widely imported parser package depend on plugin/db for probing, while db drivers import parser. The PR explains many placements but not this consequence."
+  },
+  {
+   "id": "7706e3852094",
+   "true": true,
+   "label": "useful",
+   "why": "CreateWorkspace in store calls masker.DefaultMaskingRules, putting the data layer above a component for the first time. A maintainer might pass the rules in or move the defaults."
+  },
+  {
+   "id": "00c9d03c8d93",
+   "true": true,
+   "label": "harmless",
+   "why": "An existing hook in lib now uses useSemanticTypes from hooks. The hook was already misplaced in lib, so this third crossing adds little."
+  },
+  {
+   "id": "6dd40d1ebfd4",
+   "true": true,
+   "label": "useful",
+   "why": "The new cluster packages take *config.Config while config imports the cluster package, reversing how services were used so far. An early pointer to the cycle risk is valuable when laying out the feature."
+  },
+  {
+   "id": "9d7fa190a57d",
+   "true": true,
+   "label": "harmless",
+   "why": "The response builder moves from internal/api into service/cluster and brings its entity.Session use along. A true consequence of the move, but expected for this package a few commits into its design."
+  },
+  {
+   "id": "1b74933ed23c",
+   "true": true,
+   "label": "harmless",
+   "why": "The bootstrap hook registers itself with config by design and is the next step of the same feature; the config dependency was already established the day before."
+  },
+  {
+   "id": "a162f4527c7a",
+   "true": true,
+   "label": "harmless",
+   "why": "The commit's stated purpose is to back the registry with entity.Client, so an entity import is self-evident."
+  },
+  {
+   "id": "8e180cb19789",
+   "true": true,
+   "label": "useful",
+   "why": "The basic event package now depends on auth/acl just for channel name constants, while auth packages import event. A maintainer would want to know about the cycle risk and might keep the names in event."
+  },
+  {
+   "id": "06443a58796f",
+   "true": true,
+   "label": "harmless",
+   "why": "ApplyOptionsUpdate writes the config's options file, so it needs config; cluster code had been doing so for a month."
+  },
+  {
+   "id": "bec0a1cbb2f4",
+   "true": true,
+   "label": "useful",
+   "why": "A generic clustering algorithm in pkg imports internal/event only to log progress, the first pkg to internal import. Exactly what a maintainer would reject; a commit decoupling that logging followed the merge."
+  },
+  {
+   "id": "b55bb1db679d",
+   "true": true,
+   "label": "harmless",
+   "why": "Only ToStringBuilder is used in a toString. The Raptor README demands independence except for a few utility functions, so this fits the allowed exception although the helper is oddly placed in model."
+  },
+  {
+   "id": "0807759a42ac",
+   "true": true,
+   "label": "harmless",
+   "why": "TravelOptionsMaker swaps TraverseMode for TransitMode in an API-mode redesign; this file already depended on routing and is simply misplaced in util."
+  },
+  {
+   "id": "3b91a438ae50",
+   "true": true,
+   "label": "harmless",
+   "why": "DebugEvent gets a toString through ToStringBuilder; a tolerated utility use with nothing to decide."
+  },
+  {
+   "id": "c5d274e88c92",
+   "true": true,
+   "label": "useful",
+   "why": "Raptor's PathStringBuilder now knows routing's TraverseMode, a domain type rather than a utility, contrary to the README's independence promise. A maintainer would move those methods out or pass a string."
+  },
+  {
+   "id": "20f2c22ba9ee",
+   "true": true,
+   "label": "useful",
+   "why": "The routing service looks up concrete updater classes to collect alerts, tightening the routing-updater cycle. A maintainer would want to consider having updaters register their services instead."
+  },
+  {
+   "id": "886080134665",
+   "true": true,
+   "label": "harmless",
+   "why": "SearchParams uses ToStringBuilder for request logging and arrives through a merge of the release candidate branch; true, but trivial and already reviewed there."
+  },
+  {
+   "id": "738c831c8726",
+   "true": true,
+   "label": "harmless",
+   "why": "Three more Raptor classes use the toString builders; allowed utility use in a large testing PR."
+  },
+  {
+   "id": "a5b7abb1c083",
+   "true": true,
+   "label": "useful",
+   "why": "The core model stores BookingTime from netex.mapping, tying a format-neutral class to one importer. The type is new in this PR, so asking to put it in model is cheap, and that is where the dependency later went away."
+  },
+  {
+   "id": "e87f6f240f01",
+   "true": true,
+   "label": "useful",
+   "why": "RoutingContext and StreetEdge start using graph_builder.linking for temporary edges, so request-time routing depends on the build module. A maintainer would discuss a neutral package for the linker."
+  },
+  {
+   "id": "76a5b32f6979",
+   "true": true,
+   "label": "harmless",
+   "why": "Two debug toString methods use ToStringBuilder in a PR about debug logging; same tolerated utility."
+  },
+  {
+   "id": "c7216df2af69",
+   "true": true,
+   "label": "annoying",
+   "why": "The same ToStringBuilder helper once more, a week after the previous note; eight identical uses show it is accepted, so the note is only repetition."
+  },
+  {
+   "id": "89b40f0fb660",
+   "true": true,
+   "label": "useful",
+   "why": "RoutingRequest and the intersection cost model take DrivingDirection from an OSM import class, exposing builder internals in the request API. A maintainer would ask to move that enum."
+  },
+  {
+   "id": "46f5ee34b9d3",
+   "true": true,
+   "label": "annoying",
+   "why": "Three trip searches gain ToStringBuilder; the sixth or so note about the same formatting helper, which nobody intends to avoid."
+  },
+  {
+   "id": "d8f7b9cca7b2",
+   "true": true,
+   "label": "annoying",
+   "why": "One toString in McCostParams uses the same helper; with 11 precedents this teaches readers to skip the note."
+  },
+  {
+   "id": "431fc2bd91ec",
+   "true": true,
+   "label": "annoying",
+   "why": "Raptor uses the renamed OtpNumberFormat for formatting costs. A utility from the same tolerated model.base package, flagged yet again."
+  },
+  {
+   "id": "2234416626c8",
+   "true": true,
+   "label": "annoying",
+   "why": "A formatting helper used in one more Raptor class three weeks after the same note; no architectural content."
+  },
+  {
+   "id": "0569c8a75d66",
+   "true": true,
+   "label": "harmless",
+   "why": "MetricsLogging reads Graph to register cache and pool metrics. True, but the relevant concern in this file is its dependency on the server, and util already used Graph."
+  },
+  {
+   "id": "9c9131effac8",
+   "true": true,
+   "label": "useful",
+   "why": "MetricsLogging takes OTPServer and Router, making util depend on the application's top layer for the first time. A maintainer would sensibly ask to place this wiring class in standalone."
+  },
+  {
+   "id": "85ce61d1874e",
+   "true": true,
+   "label": "annoying",
+   "why": "SearchParamsBuilder gets a toString using the long accepted ToStringBuilder; pure repetition."
+  },
+  {
+   "id": "6a3b9c662b51",
+   "true": true,
+   "label": "useful",
+   "why": "Moving the test debug logger into Raptor main code brings in routing's RaptorCostConverter, contradicting ARCHITECTURE.md, which says Raptor has no dependencies on other OTP code. A maintainer would want it replaced."
+  },
+  {
+   "id": "ed9de01332f7",
+   "true": true,
+   "label": "harmless",
+   "why": "Removing Lombok's @Delegate spells out signatures RoutingService already exposed implicitly. The imports are new in text, but the dependency is not a new design choice."
+  },
+  {
+   "id": "66cd6449f988",
+   "true": true,
+   "label": "annoying",
+   "why": "Four stop-arrival classes use ToStringBuilder in a bug fix merged to the release branch; the same helper note with 14 precedents."
+  },
+  {
+   "id": "a42b66648b75",
+   "true": true,
+   "label": "harmless",
+   "why": "The crossings are real and mildly interesting, but this is a sync of thousands of dev-2.x commits into another branch, where nobody reviews individual imports."
+  },
+  {
+   "id": "06819fea5b06",
+   "true": true,
+   "label": "harmless",
+   "why": "OtpTransitServiceBuilder's use of a gtfs mapping class is real, but it arrives in a 2,939-file branch sync after having been reviewed elsewhere."
+  },
+  {
+   "id": "e6937b19f127",
+   "true": true,
+   "label": "annoying",
+   "why": "The merge brings a new transit model package whose classes came from model, so the old Raptor-only boundary no longer describes the folder; three notes over 51 imports on a branch sync are noise."
+  },
+  {
+   "id": "59be24219a18",
+   "true": true,
+   "label": "harmless",
+   "why": "TravelOptionsMaker uses ApiRequestMode after the sync of dev-2.x; correct, but a trivial import in a misplaced class that cannot be acted on in this merge."
+  },
+  {
+   "id": "f850c4c663a6",
+   "true": true,
+   "label": "useful",
+   "why": "The serialized graph now carries the builder's DataImportIssueSummary to the server, on a boundary reduced from 14 crossings to 1. The maintainer may well accept it, but would want to choose that coupling knowingly."
+  },
+  {
+   "id": "fa2917d397e5",
+   "true": true,
+   "label": "useful",
+   "why": "Moving UpdateError and UpdateSuccess to updater.spi cleans TripTimes but makes the model's TimetableSnapshot depend on the updater. That trade-off is relevant to a PR about removing dependencies."
+  },
+  {
+   "id": "f25ad4a62be3",
+   "true": true,
+   "label": "annoying",
+   "why": "TripTimes code is split into new classes that keep using BookingInfo and StopTime. With 34 crossings and an architecture test explicitly allowing the legacy model, the boundary is outdated."
+  },
+  {
+   "id": "b629ecb1fc6e",
+   "true": false,
+   "label": "annoying",
+   "why": "RealTimeTripTimes receives the implementation from TripTimes, which already imported BookingInfo in the same package. The import merely follows moved code, and the old boundary has 38 crossings."
+  },
+  {
+   "id": "134acd65f22a",
+   "true": true,
+   "label": "harmless",
+   "why": "Matcher classes move from the Raptor adapter into transit.model and bring routing request types. A new kind of dependency for the package, but the note's count of 15 on a long dissolved boundary hides this."
+  }
+ ]
+}

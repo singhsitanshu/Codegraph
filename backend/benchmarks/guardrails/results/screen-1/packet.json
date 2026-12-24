@@ -1,0 +1,3653 @@
+[
+ {
+  "id": "f51310f25aae",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "9bf0a416ba93bbf3e57a731d5015687c96a15dc4",
+  "date": "2023-02-03T17:13:04-05:00",
+  "subject": "Merge pull request #3049 from flexion/dep-updates-jan-23",
+  "notes": [
+   "This adds another import from `shared/src/business/utilities` to `shared/src/business/useCases`; 1 already existed."
+  ],
+  "why_shown": "44 files in useCases import business/utilities; only 1 file in business/utilities imports useCases (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/src/business/utilities/**"
+   ],
+   "to": [
+    "shared/src/business/useCases/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/utilities/documentGenerators/generateAndVerifyPdfDiff.js",
+    "line": 9,
+    "statement": "require('../../useCases/generatePdfFromHtmlInteractor')",
+    "target": "shared/src/business/useCases/generatePdfFromHtmlInteractor.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "19835350b3de",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "b804902cf0c76c09e3634dc12f0af9daf09921be",
+  "date": "2023-03-15T11:24:12-04:00",
+  "subject": "Merge pull request #3254 from flexion/9861-motion-filter-to-stg",
+  "notes": [
+   "This adds the first import from `web-client/integration-tests` to `web-client/integration-tests-public`."
+  ],
+  "why_shown": "12 files in integration-tests-public import integration-tests; nothing in integration-tests imports integration-tests-public. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "web-client/integration-tests/**"
+   ],
+   "to": [
+    "web-client/integration-tests-public/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "web-client/integration-tests/journey/docketClerkAddsDocketEntryForMotion.js",
+    "line": 1,
+    "statement": "import { fakeFile } from '../../integration-tests-public/helpers';",
+    "target": "web-client/integration-tests-public/helpers.js",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "dea237fe7469",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "22e73710fbb337767dea47f1559172e7d41669c4",
+  "date": "2023-04-04T15:57:40-04:00",
+  "subject": "Merge pull request #3292 from flexion/9700-duplicate-work-items",
+  "notes": [
+   "This adds the first import from `shared/src/business` to `shared/src/persistence`."
+  ],
+  "why_shown": "30 files in persistence and admin-tools import business; nothing in business imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/src/business/**"
+   ],
+   "to": [
+    "shared/src/persistence/**",
+    "shared/admin-tools/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/useCases/editDocketEntry/completeDocketEntryQCInteractor.ts",
+    "line": 26,
+    "statement": "import { withLocking } from '../../../persistence/dynamo/locks/acquireLock';",
+    "target": "shared/src/persistence/dynamo/locks/acquireLock.ts",
+    "disappeared_at": "b474c9c7e33bc437394694cc4bd2b7d19f8e8b01"
+   }
+  ]
+ },
+ {
+  "id": "869052154c87",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "0612458cacb52066808209704032c8834da18e91",
+  "date": "2023-04-05T11:45:20-04:00",
+  "subject": "Merge pull request #3378 from flexion/9614-move-inbox-query-to-dynamo",
+  "notes": [
+   "This adds another import from `shared/src/business` to `shared/src/persistence`; 1 already existed."
+  ],
+  "why_shown": "30 files in persistence and admin-tools import business; nothing in business imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/src/business/**"
+   ],
+   "to": [
+    "shared/src/persistence/**",
+    "shared/admin-tools/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/useCases/getReconciliationReportInteractor.ts",
+    "line": 1,
+    "statement": "import { DocketEntryDynamoRecord } from '../../persistence/dynamo/dynamoTypes';",
+    "target": "shared/src/persistence/dynamo/dynamoTypes.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "d2fae523c32c",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "1dc843c9e824fe0c185cd95a0095ff7fd2726c1f",
+  "date": "2023-09-14T12:55:07-04:00",
+  "subject": "Merge pull request #3942 from flexion/10110-Remove-Message-Attachments-Button",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 1 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/utilities/getFormattedCaseDetail.ts",
+    "line": 13,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": "9bdc64dd595001f8ac8dff5359fc5a18b64e97c5"
+   },
+   {
+    "source": "shared/src/proxies/messages/createMessageProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/messages/forwardMessageProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/messages/replyToMessageProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "033023243be1",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "8ab7f2629a93cde3af1c10713e10b18720161bfe",
+  "date": "2023-09-22T01:39:16-04:00",
+  "subject": "Merge pull request #3983 from flexion/10049-display-wip-cav-submitted-cases",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 5 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/reports/getCasesByStatusAndByJudgeProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": "ef9c82e03c8ebe655670c84341817b748ad64907"
+   },
+   {
+    "source": "shared/src/proxies/reports/getCasesClosedByJudgeProxy.ts",
+    "line": 2,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/reports/getTrialSessionsForJudgeActivityReportProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "d4ec04400dd8",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "647e47dbef908d8f36bf472cc2068b42e55060a7",
+  "date": "2023-09-29T10:19:30-04:00",
+  "subject": "Merge pull request #4018 from flexion/10054-generate-ea-documents",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 8 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/entities/caseAssociation/CaseAssociationRequestDocumentTypeD.ts",
+    "line": 3,
+    "statement": "import { GENERATION_TYPES } from '@web-client/getConstants';",
+    "target": "web-client/src/getConstants.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "53b302f85944",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "4f220061e2879ae09e8fdcac06187f99e24a82f7",
+  "date": "2023-10-19T11:52:48-04:00",
+  "subject": "Merge pull request #4093 from flexion/devex-1006-clean",
+  "notes": [
+   "This adds the first import from `web-api/src` to `web-api/terraform`."
+  ],
+  "why_shown": "15 files in terraform, storage and migration-terraform import web-api/src; nothing in web-api/src imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "web-api/src/**"
+   ],
+   "to": [
+    "web-api/terraform/**",
+    "web-api/storage/**",
+    "web-api/migration-terraform/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "web-api/src/app.ts",
+    "line": 23,
+    "statement": "import { cognitoTriggersLocalLambda } from '../terraform/template/lambdas/cognitoTriggersLocalLambda';",
+    "target": "web-api/terraform/template/lambdas/cognitoTriggersLocalLambda.ts",
+    "disappeared_at": "0751c4872052221cfe07a35eaea3088953f7f69e"
+   }
+  ]
+ },
+ {
+  "id": "4fc54f13032e",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "d87359a66e60ce71afb45cec339e4f6f0c686a87",
+  "date": "2023-11-28T16:11:42-05:00",
+  "subject": "Merge pull request #4303 from flexion/10183-story",
+  "notes": [
+   "This adds another import from `shared/src/business/utilities` to `shared/src/business/useCases`; 2 already existed."
+  ],
+  "why_shown": "44 files in useCases import business/utilities; only 1 file in business/utilities imports useCases (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/src/business/utilities/**"
+   ],
+   "to": [
+    "shared/src/business/useCases/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/utilities/documentGenerators/trialSessionPlanningReport.ts",
+    "line": 2,
+    "statement": "import { PreviousTerm, TrialLocationData, } from '@shared/business/useCases/trialSessions/runTrialSessionPlanningReportInteractor';",
+    "target": "shared/src/business/useCases/trialSessions/runTrialSessionPlanningReportInteractor.ts",
+    "disappeared_at": "ad64c9992b279af0480be2980d0e25f63ba1c209"
+   },
+   {
+    "source": "shared/src/business/utilities/pdfGenerator/documentTemplates/TrialSessionPlanningReport.tsx",
+    "line": 2,
+    "statement": "import { PreviousTerm, TrialLocationData, } from '@shared/business/useCases/trialSessions/runTrialSessionPlanningReportInteractor';",
+    "target": "shared/src/business/useCases/trialSessions/runTrialSessionPlanningReportInteractor.ts",
+    "disappeared_at": "ad64c9992b279af0480be2980d0e25f63ba1c209"
+   }
+  ]
+ },
+ {
+  "id": "6a6fe175df81",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "d87359a66e60ce71afb45cec339e4f6f0c686a87",
+  "date": "2023-11-28T16:11:42-05:00",
+  "subject": "Merge pull request #4303 from flexion/10183-story",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 8 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/trialSessions/runTrialSessionPlanningReportProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "fc0ca80659bc",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "aa281d0a53476ddd2ef9161654cb2699bdf9a290",
+  "date": "2023-12-06T09:50:17-05:00",
+  "subject": "Merge pull request #4339 from flexion/10189-story",
+  "notes": [
+   "This adds another import from `shared/src/business/utilities` to `shared/src/business/useCases`; 4 already existed."
+  ],
+  "why_shown": "44 files in useCases import business/utilities; only 1 file in business/utilities imports useCases (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/src/business/utilities/**"
+   ],
+   "to": [
+    "shared/src/business/useCases/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/utilities/documentGenerators/noticeOfChangeOfTrialJudge.ts",
+    "line": 2,
+    "statement": "import { FormattedTrialInfoType } from '@shared/business/useCases/trialSessions/generateNoticeOfTrialIssuedInteractor';",
+    "target": "shared/src/business/useCases/trialSessions/generateNoticeOfTrialIssuedInteractor.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/utilities/documentGenerators/noticeOfChangeToInPersonProceeding.ts",
+    "line": 2,
+    "statement": "import { FormattedTrialInfo } from '@shared/business/useCases/trialSessions/generateNoticeOfChangeOfTrialJudgeInteractor';",
+    "target": "shared/src/business/useCases/trialSessions/generateNoticeOfChangeOfTrialJudgeInteractor.ts",
+    "disappeared_at": "9bdc64dd595001f8ac8dff5359fc5a18b64e97c5"
+   },
+   {
+    "source": "shared/src/business/utilities/documentGenerators/noticeOfChangeToRemoteProceeding.ts",
+    "line": 3,
+    "statement": "import { TrialInfoType } from '@shared/business/useCases/trialSessions/generateNoticeOfChangeToRemoteProceedingInteractor';",
+    "target": "shared/src/business/useCases/trialSessions/generateNoticeOfChangeToRemoteProceedingInteractor.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/utilities/documentGenerators/noticeOfTrialIssued.ts",
+    "line": 3,
+    "statement": "import { TrialInfoType } from '@shared/business/useCases/trialSessions/generateNoticeOfChangeToRemoteProceedingInteractor';",
+    "target": "shared/src/business/useCases/trialSessions/generateNoticeOfChangeToRemoteProceedingInteractor.ts",
+    "disappeared_at": "c5dd9e10597fd4bd518cd1afe6c8ca95cd00da47"
+   },
+   {
+    "source": "shared/src/business/utilities/documentGenerators/noticeOfTrialIssuedInPerson.ts",
+    "line": 2,
+    "statement": "import { FormattedTrialInfoType } from '@shared/business/useCases/trialSessions/generateNoticeOfTrialIssuedInteractor';",
+    "target": "shared/src/business/useCases/trialSessions/generateNoticeOfTrialIssuedInteractor.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/utilities/pdfGenerator/documentTemplates/NoticeOfChangeOfTrialJudge.tsx",
+    "line": 3,
+    "statement": "import { FormattedTrialInfoType } from '@shared/business/useCases/trialSessions/generateNoticeOfTrialIssuedInteractor';",
+    "target": "shared/src/business/useCases/trialSessions/generateNoticeOfTrialIssuedInteractor.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/utilities/pdfGenerator/documentTemplates/NoticeOfChangeToInPersonProceeding.tsx",
+    "line": 3,
+    "statement": "import { FormattedTrialInfo } from '@shared/business/useCases/trialSessions/generateNoticeOfChangeOfTrialJudgeInteractor';",
+    "target": "shared/src/business/useCases/trialSessions/generateNoticeOfChangeOfTrialJudgeInteractor.ts",
+    "disappeared_at": "1e813b25053c03d27f933c1f6c3cbfe9152c0a2d"
+   },
+   {
+    "source": "shared/src/business/utilities/pdfGenerator/documentTemplates/NoticeOfChangeToRemoteProceeding.tsx",
+    "line": 4,
+    "statement": "import { TrialInfoType } from '@shared/business/useCases/trialSessions/generateNoticeOfChangeToRemoteProceedingInteractor';",
+    "target": "shared/src/business/useCases/trialSessions/generateNoticeOfChangeToRemoteProceedingInteractor.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/utilities/pdfGenerator/documentTemplates/NoticeOfTrialIssued.tsx",
+    "line": 4,
+    "statement": "import { TrialInfoType } from '@shared/business/useCases/trialSessions/generateNoticeOfChangeToRemoteProceedingInteractor';",
+    "target": "shared/src/business/useCases/trialSessions/generateNoticeOfChangeToRemoteProceedingInteractor.ts",
+    "disappeared_at": "c5dd9e10597fd4bd518cd1afe6c8ca95cd00da47"
+   },
+   {
+    "source": "shared/src/business/utilities/pdfGenerator/documentTemplates/NoticeOfTrialIssuedInPerson.tsx",
+    "line": 3,
+    "statement": "import { FormattedTrialInfoType } from '@shared/business/useCases/trialSessions/generateNoticeOfTrialIssuedInteractor';",
+    "target": "shared/src/business/useCases/trialSessions/generateNoticeOfTrialIssuedInteractor.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "62b298a25013",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "3ae67f6c2be0f9710619b1ec4db6c110c2859530",
+  "date": "2023-12-27T12:11:28-05:00",
+  "subject": "Merge pull request #4444 from flexion/10151-story",
+  "notes": [
+   "This adds another import from `shared/src/business/utilities` to `shared/src/business/useCases`; 14 already existed."
+  ],
+  "why_shown": "44 files in useCases import business/utilities; only 1 file in business/utilities imports useCases (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/src/business/utilities/**"
+   ],
+   "to": [
+    "shared/src/business/useCases/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/utilities/aggregateCommonQueryParams.ts",
+    "line": 1,
+    "statement": "import { CaseAdvancedSearchParamsRequestType } from '@shared/business/useCases/caseAdvancedSearchInteractor';",
+    "target": "shared/src/business/useCases/caseAdvancedSearchInteractor.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "eead66f0bfbf",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "27603d5562f00ef09bd4adcadbecd83ae1e2adae",
+  "date": "2024-01-17T23:04:09-05:00",
+  "subject": "Merge pull request #4540 from flexion/10202-bugfix",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 8 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/utilities/getFormattedTrialSessionDetails.ts",
+    "line": 1,
+    "statement": "import { CalendaredCaseItemType, TrialSessionState, } from '@web-client/presenter/state/trialSessionState';",
+    "target": "web-client/src/presenter/state/trialSessionState.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "5140017dc690",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "8556f873b9d3e6e75f99dbec3238061bc535b76c",
+  "date": "2024-02-29T09:50:40-05:00",
+  "subject": "Merge pull request #4615 from ustaxcourt/devex-1195-calculate-indexing-delay",
+  "notes": [
+   "This adds the first import from `shared/src/business` to `shared/admin-tools`."
+  ],
+  "why_shown": "30 files in persistence and admin-tools import business; nothing in business imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/src/business/**"
+   ],
+   "to": [
+    "shared/src/persistence/**",
+    "shared/admin-tools/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/useCases/processStreamRecords/processCompletionMarkers.ts",
+    "line": 1,
+    "statement": "import { approvePendingJob } from '../../../../admin-tools/circleci/circleci-helper';",
+    "target": "shared/admin-tools/circleci/circleci-helper.ts",
+    "disappeared_at": "331f2da5f444f62da7c8456cd2dcab2f6d8bed89"
+   }
+  ]
+ },
+ {
+  "id": "2f5461e7cd5a",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "0751c4872052221cfe07a35eaea3088953f7f69e",
+  "date": "2024-03-12T15:55:01-04:00",
+  "subject": "Merge pull request #4447 from flexion/10007-story",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 9 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/auth/changePasswordProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/auth/confirmSignUpProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/auth/forgotPasswordProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "32b3dae79339",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "378622ef3e380c26df0a3ff934ded7061e327d7b",
+  "date": "2024-03-15T13:41:33-04:00",
+  "subject": "Merge pull request #4740 from ustaxcourt/10007-old-login-handling",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 12 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/auth/logOldLoginAttemptProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": "b4c3d37d0a3b7bf31276907eb781770ac7a1758b"
+   }
+  ]
+ },
+ {
+  "id": "6f09621f6e53",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "be03712a15df5dd4a4a1af3d259ac61bb9e29bde",
+  "date": "2024-03-28T10:01:14-04:00",
+  "subject": "Merge pull request #4775 from flexion/10068-story",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 13 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/utilities/getCaseDocumentsIdsFilteredByDocumentType.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '../../../../web-client/src/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/utilities/getDocketEntriesByFilter.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '../../../../web-client/src/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": "e8c27506d42e06de8bda65076787b55e33458913"
+   }
+  ]
+ },
+ {
+  "id": "49c7427eba82",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "2da19a46b7492326c343312709d76b02699fecb4",
+  "date": "2024-05-31T09:08:54-04:00",
+  "subject": "Merge pull request #4925 from flexion/10350-story",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 15 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/entities/externalDocument/ExternalDocumentInformationFactory.ts",
+    "line": 8,
+    "statement": "import { GENERATION_TYPES } from '@web-client/getConstants';",
+    "target": "web-client/src/getConstants.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "7fc41468f793",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "4b3c50bb2a8d1546a41538885e27e5c05aae7995",
+  "date": "2024-06-13T17:23:26-04:00",
+  "subject": "Merge pull request #4967 from flexion/devex-typefix-1",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 15 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/useCases/correspondence/uploadCorrespondenceDocumentInteractor.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "1805e631e61a",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "ebde6a88d9b8a46838c6285126281ce765296ac4",
+  "date": "2024-06-18T14:49:33-04:00",
+  "subject": "Merge pull request #5027 from flexion/devex-typefix-2",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 16 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/useCases/externalDocument/uploadDocumentInteractor.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/useCases/externalDocument/uploadExternalDocumentsInteractor.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/useCases/externalDocument/uploadOrderDocumentInteractor.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "3b3c73782a09",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "62053ab2670d8796e1eded597a53009a58b313cc",
+  "date": "2024-06-20T15:45:12-04:00",
+  "subject": "Merge pull request #5082 from flexion/fix-request-app-context-typing",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 19 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/caseAssociation/generateEntryOfAppearancePdfProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/courtIssuedOrder/createCourtIssuedOrderPdfFromHtmlProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/practitioners/getPractitionersByNameProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/public/getPublicPractitionersByNameProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/requests.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/users/checkEmailAvailabilityProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "5d053ac803aa",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "6257db79dd33b4899e9fec26802385d4f82381a2",
+  "date": "2024-06-26T11:07:47-07:00",
+  "subject": "Merge pull request #5071 from flexion/10371-story",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 25 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/utilities/pdfGenerator/components/SessionNotesSection.tsx",
+    "line": 1,
+    "statement": "import { PreformattedText } from '@web-client/ustc-ui/PreformatedText/PreformattedText';",
+    "target": "web-client/src/ustc-ui/PreformatedText/PreformattedText.tsx",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/utilities/pdfGenerator/documentTemplates/PrintableWorkingCopySessionList.tsx",
+    "line": 1,
+    "statement": "import { PreformattedText } from '@web-client/ustc-ui/PreformatedText/PreformattedText';",
+    "target": "web-client/src/ustc-ui/PreformatedText/PreformattedText.tsx",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/utilities/pdfGenerator/documentTemplates/TrialCalendar.tsx",
+    "line": 1,
+    "statement": "import { PreformattedText } from '@web-client/ustc-ui/PreformatedText/PreformattedText';",
+    "target": "web-client/src/ustc-ui/PreformatedText/PreformattedText.tsx",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "4904e40457c5",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "c159f1ce73574d7de5bb531d538bb25e8e9dc650",
+  "date": "2024-07-18T13:15:20-04:00",
+  "subject": "Merge pull request #5159 from flexion/10372-complete-message-from-inbox",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 28 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/messages/completeMessageProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "6faee5e5e509",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "683ddf1943a4b392e4e1cf0aff721702d1cd103c",
+  "date": "2024-07-26T15:56:54-04:00",
+  "subject": "Merge pull request #4924 from flexion/5512-story",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 29 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/entities/cases/ElectronicPetition.ts",
+    "line": 16,
+    "statement": "import { PETITION_TYPES } from '@web-client/presenter/actions/setupPetitionStateAction';",
+    "target": "web-client/src/presenter/actions/setupPetitionStateAction.ts",
+    "disappeared_at": "cb3a59dfeabbca352130d577d5aa3af71e985585"
+   },
+   {
+    "source": "shared/src/business/entities/cases/ElectronicPetitionInformationFactory.ts",
+    "line": 5,
+    "statement": "import { PETITION_TYPES } from '@web-client/presenter/actions/setupPetitionStateAction';",
+    "target": "web-client/src/presenter/actions/setupPetitionStateAction.ts",
+    "disappeared_at": "cb3a59dfeabbca352130d577d5aa3af71e985585"
+   },
+   {
+    "source": "shared/src/business/entities/startCase/UploadPetitionStep2.ts",
+    "line": 4,
+    "statement": "import { PETITION_TYPES } from '@web-client/presenter/actions/setupPetitionStateAction';",
+    "target": "web-client/src/presenter/actions/setupPetitionStateAction.ts",
+    "disappeared_at": "cb3a59dfeabbca352130d577d5aa3af71e985585"
+   },
+   {
+    "source": "shared/src/business/entities/startCase/UploadPetitionStep3.ts",
+    "line": 5,
+    "statement": "import { CreateCaseIrsForm } from '@web-client/presenter/state';",
+    "target": "web-client/src/presenter/state.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "983cfa517746",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "cb3a59dfeabbca352130d577d5aa3af71e985585",
+  "date": "2024-08-15T21:16:47-04:00",
+  "subject": "Merge pull request #5212 from flexion/5512-story-updates",
+  "notes": [
+   "This adds the first import from `shared/src/business/utilities` to `shared/src/business/useCases`."
+  ],
+  "why_shown": "44 files in useCases import business/utilities; only 1 file in business/utilities imports useCases (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/src/business/utilities/**"
+   ],
+   "to": [
+    "shared/src/business/useCases/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/utilities/documentGenerators/petition.ts",
+    "line": 1,
+    "statement": "import { IrsNoticesWithCaseDescription, PetitionPdfBase, } from '@shared/business/useCases/generatePetitionPdfInteractor';",
+    "target": "shared/src/business/useCases/generatePetitionPdfInteractor.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/utilities/pdfGenerator/documentTemplates/Petition.tsx",
+    "line": 10,
+    "statement": "import { IrsNoticesWithCaseDescription, PetitionPdfBase, } from '@shared/business/useCases/generatePetitionPdfInteractor';",
+    "target": "shared/src/business/useCases/generatePetitionPdfInteractor.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "201fad064d0a",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "cb3a59dfeabbca352130d577d5aa3af71e985585",
+  "date": "2024-08-15T21:16:47-04:00",
+  "subject": "Merge pull request #5212 from flexion/5512-story-updates",
+  "notes": [
+   "This adds the first import from `shared/src/business/entities` to `shared/src/business/useCases`."
+  ],
+  "why_shown": "207 files in useCases and useCaseHelper import entities; nothing in entities imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/src/business/entities/**"
+   ],
+   "to": [
+    "shared/src/business/useCases/**",
+    "shared/src/business/useCaseHelper/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/entities/startCase/GeneratePetitionPdf.ts",
+    "line": 2,
+    "statement": "import { Contact, ContactSecondary, IrsNotice, } from '@shared/business/useCases/generatePetitionPdfInteractor';",
+    "target": "shared/src/business/useCases/generatePetitionPdfInteractor.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "217bf2349599",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "cb3a59dfeabbca352130d577d5aa3af71e985585",
+  "date": "2024-08-15T21:16:47-04:00",
+  "subject": "Merge pull request #5212 from flexion/5512-story-updates",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 33 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/useCases/generatePetitionPdfInteractor.ts",
+    "line": 5,
+    "statement": "import { CreateCaseIrsForm } from '@web-client/presenter/state';",
+    "target": "web-client/src/presenter/state.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "4cd0a20981ed",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "de75c3960e6e6c26f044c7efde02a94f2d37e57f",
+  "date": "2024-09-11T13:55:07-07:00",
+  "subject": "Merge pull request #5316 from flexion/10401-story",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 31 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/reports/generatePrintableCaseInventoryReportProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "3ae26e27221c",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "d785673a3926b9577e321ff337d858060bf568bd",
+  "date": "2024-09-26T10:00:05-04:00",
+  "subject": "Merge pull request #5312 from flexion/10001-design-debt",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 32 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/logErrorProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "3fb87e7286aa",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "aa04c03aa8deba180b9d0214466cfe47f5cc6e1b",
+  "date": "2024-10-18T10:59:15-04:00",
+  "subject": "Merge pull request #5319 from flexion/10409-story",
+  "notes": [
+   "This adds the first import from `web-client/src/presenter/actions` to `web-client/src/presenter/sequences`."
+  ],
+  "why_shown": "492 files in sequences import actions; nothing in actions imports sequences. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "web-client/src/presenter/actions/**"
+   ],
+   "to": [
+    "web-client/src/presenter/sequences/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "web-client/src/presenter/actions/TrialSession/resetTrialSessionsFiltersAction.ts",
+    "line": 1,
+    "statement": "import { ResetTrialSessionsFiltersSequence } from '@web-client/presenter/sequences/resetTrialSessionsFiltersSequence';",
+    "target": "web-client/src/presenter/sequences/resetTrialSessionsFiltersSequence.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "2f3b9898c3ab",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "bb9ca500f53ed013ed6ab7b5f076fffb3b05e509",
+  "date": "2024-10-24T16:50:34-04:00",
+  "subject": "Merge pull request #5397 from flexion/10261-story",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 33 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/useCases/getPractitionerCasesInteractor.ts",
+    "line": 2,
+    "statement": "import { PractitionerCaseDetail } from '@web-client/presenter/state';",
+    "target": "web-client/src/presenter/state.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/practitioners/getPractitionerCasesProxy.ts",
+    "line": 1,
+    "statement": "import { PractitionerCaseDetail } from '@web-client/presenter/state';",
+    "target": "web-client/src/presenter/state.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "344da8335d28",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "d95d05f9ee81c6a2eb12ae73063c1ca9b693577c",
+  "date": "2024-11-13T13:55:18-05:00",
+  "subject": "Merge pull request #5469 from flexion/devex-custom-case-no-appcontext",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 35 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/customCaseReport/createCsvCustomCaseReportFileProxy.ts",
+    "line": 2,
+    "statement": "import { applicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/reports/getCustomCaseReportProxy.ts",
+    "line": 5,
+    "statement": "import { applicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "c8d715f22e7b",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "ad64c9992b279af0480be2980d0e25f63ba1c209",
+  "date": "2025-01-03T09:18:12-05:00",
+  "subject": "Merge pull request #5663 from flexion/10434-story",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 37 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/trialSessions/getTrialSessionPlanningReportProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "d36886619ad4",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "0e1492facde45ae2e6f24c8d9fc27daafee64fc3",
+  "date": "2025-02-26T16:37:20-05:00",
+  "subject": "Merge pull request #5821 from flexion/10570-story",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 38 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/pendingItems/exportPendingReportProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/pendingItems/generatePrintablePendingReportProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "1377b0ca1c49",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "e3e6429afaad701447520a757cf0d1c7b0e95477",
+  "date": "2025-06-05T12:24:14-04:00",
+  "subject": "Merge pull request #5773 from flexion/10419-story",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 40 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/trialSessionMinutes/generateTrialSessionMinutesPdfProxy.ts",
+    "line": 1,
+    "statement": "import { applicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/trialSessionMinutes/getMinuteSheetProxy.ts",
+    "line": 1,
+    "statement": "import { applicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/trialSessionMinutes/updateMinuteSheetProxy.ts",
+    "line": 2,
+    "statement": "import { applicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "105c96004f77",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "99f01b7aa33f2543ff67971590e6d9a08b4d8ee7",
+  "date": "2025-06-13T16:31:21-04:00",
+  "subject": "Merge pull request #5900 from flexion/10103-story-2",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 43 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/workitems/getDocumentQCInboxForSectionProxy.ts",
+    "line": 3,
+    "statement": "import { applicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "3eb7168ffdd9",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "2c7407c61cbe96180638cca1a5725107a0ab37a9",
+  "date": "2025-07-31T17:37:26-04:00",
+  "subject": "Merge pull request #6207 from ustaxcourt/10670-update-browser-modal-alert",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 44 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/utilities/pdfs/getPdfJs.ts",
+    "line": 1,
+    "statement": "import { UNSUPPORTED_BROWSER_ERROR_MESSAGE } from '@web-client/views/FileHandlingHelpers/pdfValidation';",
+    "target": "web-client/src/views/FileHandlingHelpers/pdfValidation.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "9f942fd00837",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "881c24918ab13e76547afd8f3527f297b8ff0bcc",
+  "date": "2025-08-05T13:21:43-04:00",
+  "subject": "Merge pull request #5948 from flexion/10576-story",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 45 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/caseDeadline/getConsolidatedCaseDeadlinesProxy.ts",
+    "line": 2,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "68dd2986c6b4",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "710ea51c298c800963ef810b9bdf6c5fbaab3145",
+  "date": "2025-08-21T16:43:44-04:00",
+  "subject": "Merge pull request #6364 from ustaxcourt/10692-minute-sheet-update-package",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 46 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/trialSessionMinutes/saveMinuteSheetToDraftsProxy.ts",
+    "line": 1,
+    "statement": "import { applicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "75fec2568de2",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "54d5ffc36f7b4073a3920eebdc7fcab6de030b2b",
+  "date": "2025-09-23T09:36:26-04:00",
+  "subject": "Merge pull request #9086 from ustaxcourt/10685-display-recently-filed-docs-reverted",
+  "notes": [
+   "This adds another import from `shared/src/business/utilities` to `shared/src/business/useCases`; 2 already existed."
+  ],
+  "why_shown": "44 files in useCases import business/utilities; only 1 file in business/utilities imports useCases (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/src/business/utilities/**"
+   ],
+   "to": [
+    "shared/src/business/useCases/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/utilities/sortRecentFilings.ts",
+    "line": 2,
+    "statement": "import { RecentFiling } from '@shared/business/useCases/getRecentFilingsForUserInteractor';",
+    "target": "shared/src/business/useCases/getRecentFilingsForUserInteractor.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "55313a40ce63",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "494817e7bb1e71edaff17787a0d040d0b7f330cd",
+  "date": "2026-01-23T14:39:01-05:00",
+  "subject": "Merge pull request #9575 from ustaxcourt/9305-minute-sheets-on-case",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 48 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/trialSessionMinutes/getUnscheduledMinuteSheetsProxy.ts",
+    "line": 1,
+    "statement": "import { applicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/proxies/trialSessionMinutes/validateCaseForNewMinuteSheetProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "1d7a676b224e",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "3bac5a77a9c112ca1210cd0afeaff3a6a13511f2",
+  "date": "2026-01-29T10:14:45-05:00",
+  "subject": "Merge pull request #9687 from ustaxcourt/8789-ts-cleanup-property-not-found-type",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 50 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/utilities/getFormattedCaseDetail.ts",
+    "line": 21,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "b5db6e974c51",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "5909e413dc0f183e889b3ff1b481b4bad115c7e9",
+  "date": "2026-02-26T16:47:22-05:00",
+  "subject": "Merge pull request #9751 from ustaxcourt/8784-TS-Error-Cleanup-Arg-Type-Mismatch",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 51 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/useCases/generatePDFFromJPGDataInteractor.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/useCases/loadPDFForSigningInteractor.ts",
+    "line": 2,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/useCases/practitioners/validateAddPractitionerDocumentFormInteractor.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/useCases/practitioners/validateAddPractitionerInteractor.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "3e7dc11d7b0a",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "08dc237d1e0d08d46231a7a6bd94edb1e3475795",
+  "date": "2026-04-08T10:50:57-04:00",
+  "subject": "Merge pull request #9671 from ustaxcourt/8994-autogen-notow-counsel",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 54 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/proxies/documents/generateNoticeOfWithdrawalPdfProxy.ts",
+    "line": 1,
+    "statement": "import { ClientApplicationContext } from '@web-client/applicationContext';",
+    "target": "web-client/src/applicationContext.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "8af099bf222a",
+  "repo": "ustaxcourt/ef-cms",
+  "clone": "ef-cms.git",
+  "commit": "9e4645ac3fcde19e01dfc31d9f0320c35b264b20",
+  "date": "2026-05-12T22:41:48-04:00",
+  "subject": "Merge pull request #9907 from ustaxcourt/9697-cleanup-shared-directory",
+  "notes": [
+   "This adds another import from `shared` to `web-client`; 55 already existed."
+  ],
+  "why_shown": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "shared/**"
+   ],
+   "to": [
+    "web-client/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "shared/src/business/entities/docketEntry/DocketEntryFactory.ts",
+    "line": 10,
+    "statement": "import { ExternalDocumentFactory } from '@web-client/business/entities/externalDocument/ExternalDocumentFactory';",
+    "target": "web-client/src/business/entities/externalDocument/ExternalDocumentFactory.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/entities/externalDocument/ExternalDocumentNonStandardH.ts",
+    "line": 2,
+    "statement": "import { ExternalDocumentFactory } from '@web-client/business/entities/externalDocument/ExternalDocumentFactory';",
+    "target": "web-client/src/business/entities/externalDocument/ExternalDocumentFactory.ts",
+    "disappeared_at": null
+   },
+   {
+    "source": "shared/src/business/useCases/externalDocument/validateExternalDocumentInteractor.ts",
+    "line": 1,
+    "statement": "import { ExternalDocumentFactory } from '@web-client/business/entities/externalDocument/ExternalDocumentFactory';",
+    "target": "web-client/src/business/entities/externalDocument/ExternalDocumentFactory.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "baed7ab63ae2",
+  "repo": "bytebase/bytebase",
+  "clone": "bytebase.git",
+  "commit": "e274f2f59df3fbb860d3d5bbe56deb85d8660a2e",
+  "date": "2026-07-27T10:07:35+08:00",
+  "subject": "fix(plan): align list review status with issue lifecycle (#21017)",
+  "notes": [
+   "This adds the first import from `frontend/src/lib` to `frontend/src/hooks`."
+  ],
+  "why_shown": "190 files in src/components, routes, src/api and hooks import lib; nothing in lib imports any of them.",
+  "rule": {
+   "from": [
+    "frontend/src/lib/**"
+   ],
+   "to": [
+    "frontend/src/components/**",
+    "frontend/src/routes/**",
+    "frontend/src/api/**",
+    "frontend/src/hooks/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "frontend/src/lib/projectPagedDataCache.ts",
+    "line": 1,
+    "statement": "import { invalidatePagedDataCacheScope } from \"@/hooks/pagedDataCache\";",
+    "target": "frontend/src/hooks/pagedDataCache.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "28846205e24e",
+  "repo": "bytebase/bytebase",
+  "clone": "bytebase.git",
+  "commit": "a657aa9dfef0d8be3f3233f6e110d861c5fad1b5",
+  "date": "2026-08-06T15:37:23+08:00",
+  "subject": "feat(UX): support instance in project (#21105)",
+  "notes": [
+   "This adds another import from `frontend/src/lib` to `frontend/src/hooks`; 1 already existed."
+  ],
+  "why_shown": "190 files in src/components, routes, src/api and hooks import lib; nothing in lib imports any of them.",
+  "rule": {
+   "from": [
+    "frontend/src/lib/**"
+   ],
+   "to": [
+    "frontend/src/components/**",
+    "frontend/src/routes/**",
+    "frontend/src/api/**",
+    "frontend/src/hooks/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "frontend/src/lib/resourceStateFilter.ts",
+    "line": 2,
+    "statement": "import { legacyStateSearchParams } from \"@/hooks/useURLSearchParam\";",
+    "target": "frontend/src/hooks/useURLSearchParam.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "849e50adf1df",
+  "repo": "bytebase/bytebase",
+  "clone": "bytebase.git",
+  "commit": "156bd18891ea61af472d0f95b7664f77c8e4112a",
+  "date": "2026-08-26T10:36:04+08:00",
+  "subject": "refactor: unified guide (#21243)",
+  "notes": [
+   "This adds the first import from `frontend/src/components` to `frontend/src/modules/sql-editor`."
+  ],
+  "why_shown": "306 files in routes, sql-editor, schema-editor and 3 others import src/components; nothing in src/components imports any of them.",
+  "rule": {
+   "from": [
+    "frontend/src/components/**"
+   ],
+   "to": [
+    "frontend/src/routes/**",
+    "frontend/src/modules/sql-editor/**",
+    "frontend/src/modules/schema-editor/**",
+    "frontend/src/modules/ai/**",
+    "frontend/src/modules/schema-diagram/**",
+    "frontend/src/app/layouts/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "frontend/src/components/WorkspaceSetupGuide.tsx",
+    "line": 32,
+    "statement": "import { sqlEditorEvents } from \"@/modules/sql-editor/model/events\";",
+    "target": "frontend/src/modules/sql-editor/model/events.ts",
+    "disappeared_at": "8ddb9d00e0fa4002752c41552344d89e5930a307"
+   }
+  ]
+ },
+ {
+  "id": "2081e7b601bf",
+  "repo": "bytebase/bytebase",
+  "clone": "bytebase.git",
+  "commit": "3d12ecbb9bf6ddc02efaa28f12d1e02acb47c199",
+  "date": "2026-09-05T14:31:55+08:00",
+  "subject": "perf(tests): share one Postgres across the backend (#21349)",
+  "notes": [
+   "This adds the first import from `backend/common` to `backend/store`."
+  ],
+  "why_shown": "409 files in plugin, backend/api, backend/store and 6 others import backend/common; nothing in backend/common imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "backend/common/**"
+   ],
+   "to": [
+    "backend/plugin/**",
+    "backend/api/**",
+    "backend/store/**",
+    "backend/runner/**",
+    "backend/component/**",
+    "backend/server/**",
+    "backend/bin/**",
+    "backend/resources/**",
+    "backend/utils/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "backend/common/testcontainer/metadata.go",
+    "line": 22,
+    "statement": "import \"github.com/bytebase/bytebase/backend/store\"",
+    "target": "backend/store",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "2b384f36c207",
+  "repo": "bytebase/bytebase",
+  "clone": "bytebase.git",
+  "commit": "8acbe4b639c3f8a9575b985d1cf9c73975722ebf",
+  "date": "2026-09-21T10:19:38+08:00",
+  "subject": "refactor(backend): extract transaction configuration and audit helpers (#21508)",
+  "notes": [
+   "This adds the first import from `backend/plugin/parser` to `backend/plugin/db`."
+  ],
+  "why_shown": "102 files in advisor, db and schema import parser; nothing in parser imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "backend/plugin/parser/**"
+   ],
+   "to": [
+    "backend/plugin/advisor/**",
+    "backend/plugin/db/**",
+    "backend/plugin/schema/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "backend/plugin/parser/base/transaction_mode.go",
+    "line": 7,
+    "statement": "import \"github.com/bytebase/bytebase/backend/plugin/db/transaction\"",
+    "target": "backend/plugin/db/transaction",
+    "disappeared_at": "99dc21750b8c80800171e14393ddd6c1996ee04a"
+   }
+  ]
+ },
+ {
+  "id": "d70b208e1d05",
+  "repo": "bytebase/bytebase",
+  "clone": "bytebase.git",
+  "commit": "0e6b03ddafde023b986e8fa859ca5c77ce6f8fe4",
+  "date": "2026-12-03T15:31:59-08:00",
+  "subject": "refactor: one typed engine table for drivers, schema, review and spans; document masking contract; masking and gh-ost fixes (rounds 18-20) (#22334)",
+  "notes": [
+   "This adds the first import from `backend/store` to `backend/plugin`."
+  ],
+  "why_shown": "180 files in plugin, backend/api, runner and 3 others import backend/store; nothing in backend/store imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "backend/store/**"
+   ],
+   "to": [
+    "backend/plugin/**",
+    "backend/api/**",
+    "backend/runner/**",
+    "backend/component/**",
+    "backend/server/**",
+    "backend/utils/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "backend/store/db_schema.go",
+    "line": 14,
+    "statement": "import \"github.com/bytebase/bytebase/backend/plugin/parser/base\"",
+    "target": "backend/plugin/parser/base",
+    "disappeared_at": "09ccd808af401200b778474b867aa7558afe2c38"
+   },
+   {
+    "source": "backend/store/instance.go",
+    "line": 21,
+    "statement": "import \"github.com/bytebase/bytebase/backend/plugin/parser/base\"",
+    "target": "backend/plugin/parser/base",
+    "disappeared_at": "09ccd808af401200b778474b867aa7558afe2c38"
+   }
+  ]
+ },
+ {
+  "id": "9061ddcb5b5b",
+  "repo": "bytebase/bytebase",
+  "clone": "bytebase.git",
+  "commit": "99dc21750b8c80800171e14393ddd6c1996ee04a",
+  "date": "2026-12-06T18:49:05-08:00",
+  "subject": "refactor(parser,db,query): consolidate the omni glue and move the query pipeline into component/query (#22342)",
+  "notes": [
+   "This adds another import from `backend/plugin/parser` to `backend/plugin/db`; 1 already existed."
+  ],
+  "why_shown": "102 files in advisor, db and schema import parser; nothing in parser imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "backend/plugin/parser/**"
+   ],
+   "to": [
+    "backend/plugin/advisor/**",
+    "backend/plugin/db/**",
+    "backend/plugin/schema/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "backend/plugin/parser/advisor.go",
+    "line": 21,
+    "statement": "import \"github.com/bytebase/bytebase/backend/plugin/db\"",
+    "target": "backend/plugin/db",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "7706e3852094",
+  "repo": "bytebase/bytebase",
+  "clone": "bytebase.git",
+  "commit": "1c4eba2a4204e3f2b70124c90ada70ab64a04bde",
+  "date": "2026-12-07T14:22:43+08:00",
+  "subject": "feat(masking): implement Data Masking v1.1 (#22327)",
+  "notes": [
+   "This adds the first import from `backend/store` to `backend/component`."
+  ],
+  "why_shown": "180 files in plugin, backend/api, runner and 3 others import backend/store; nothing in backend/store imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "backend/store/**"
+   ],
+   "to": [
+    "backend/plugin/**",
+    "backend/api/**",
+    "backend/runner/**",
+    "backend/component/**",
+    "backend/server/**",
+    "backend/utils/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "backend/store/workspace.go",
+    "line": 18,
+    "statement": "import \"github.com/bytebase/bytebase/backend/component/masker\"",
+    "target": "backend/component/masker",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "00c9d03c8d93",
+  "repo": "bytebase/bytebase",
+  "clone": "bytebase.git",
+  "commit": "1c4eba2a4204e3f2b70124c90ada70ab64a04bde",
+  "date": "2026-12-07T14:22:43+08:00",
+  "subject": "feat(masking): implement Data Masking v1.1 (#22327)",
+  "notes": [
+   "This adds another import from `frontend/src/lib` to `frontend/src/hooks`; 2 already existed."
+  ],
+  "why_shown": "190 files in src/components, routes, src/api and hooks import lib; nothing in lib imports any of them.",
+  "rule": {
+   "from": [
+    "frontend/src/lib/**"
+   ],
+   "to": [
+    "frontend/src/components/**",
+    "frontend/src/routes/**",
+    "frontend/src/api/**",
+    "frontend/src/hooks/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "frontend/src/lib/sensitive-data/maskingExemption.ts",
+    "line": 3,
+    "statement": "import { useSemanticTypes } from \"@/hooks/useSemanticTypes\";",
+    "target": "frontend/src/hooks/useSemanticTypes.ts",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "6dd40d1ebfd4",
+  "repo": "photoprism/photoprism",
+  "clone": "photoprism.git",
+  "commit": "d3775f02e64072cab0ce458a07effc3398f7eb6f",
+  "date": "2025-09-15T06:43:43+02:00",
+  "subject": "API: Add cluster operations endpoints to manage and register nodes #98",
+  "notes": [
+   "This adds the first import from `internal/service` to `internal/config`."
+  ],
+  "why_shown": "65 files in entity, workers, config and api import internal/service or i18n; nothing in internal/service or i18n imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "internal/service/**",
+    "pkg/i18n/**"
+   ],
+   "to": [
+    "internal/entity/**",
+    "internal/workers/**",
+    "internal/config/**",
+    "internal/api/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "internal/service/cluster/provisioner/db.go",
+    "line": 13,
+    "statement": "import \"github.com/photoprism/photoprism/internal/config\"",
+    "target": "internal/config",
+    "disappeared_at": "61ced7119cc59e44dcaf6dd6c120f44c8d494ea9"
+   },
+   {
+    "source": "internal/service/cluster/provisioner/naming.go",
+    "line": 10,
+    "statement": "import \"github.com/photoprism/photoprism/internal/config\"",
+    "target": "internal/config",
+    "disappeared_at": null
+   },
+   {
+    "source": "internal/service/cluster/registry/file.go",
+    "line": 12,
+    "statement": "import \"github.com/photoprism/photoprism/internal/config\"",
+    "target": "internal/config",
+    "disappeared_at": "75af48c0c04aa31599dfd4c951cbfd57fa3990e9"
+   }
+  ]
+ },
+ {
+  "id": "9d7fa190a57d",
+  "repo": "photoprism/photoprism",
+  "clone": "photoprism.git",
+  "commit": "a4cd1ac1fd095c35c52a6ce3838fe48b647f0bcb",
+  "date": "2025-09-15T13:40:56+02:00",
+  "subject": "API: Move \"service/cluster\" package from \"pkg\" to \"internal\" #98",
+  "notes": [
+   "This adds the first import from `internal/service` to `internal/entity`."
+  ],
+  "why_shown": "65 files in entity, workers, config and api import internal/service or i18n; nothing in internal/service or i18n imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "internal/service/**",
+    "pkg/i18n/**"
+   ],
+   "to": [
+    "internal/entity/**",
+    "internal/workers/**",
+    "internal/config/**",
+    "internal/api/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "internal/service/cluster/registry/response.go",
+    "line": 4,
+    "statement": "import \"github.com/photoprism/photoprism/internal/entity\"",
+    "target": "internal/entity",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "1b74933ed23c",
+  "repo": "photoprism/photoprism",
+  "clone": "photoprism.git",
+  "commit": "e1d031bea7e73174a5ad50583f0d0a2ea725202c",
+  "date": "2025-09-16T23:30:23+02:00",
+  "subject": "Config: Add cluster instance bootstrap and registration hook #98",
+  "notes": [
+   "This adds another import from `internal/service` to `internal/config`; 3 already existed."
+  ],
+  "why_shown": "65 files in entity, workers, config and api import internal/service or i18n; nothing in internal/service or i18n imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "internal/service/**",
+    "pkg/i18n/**"
+   ],
+   "to": [
+    "internal/entity/**",
+    "internal/workers/**",
+    "internal/config/**",
+    "internal/api/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "internal/service/cluster/instance/bootstrap.go",
+    "line": 18,
+    "statement": "import \"github.com/photoprism/photoprism/internal/config\"",
+    "target": "internal/config",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "a162f4527c7a",
+  "repo": "photoprism/photoprism",
+  "clone": "photoprism.git",
+  "commit": "75af48c0c04aa31599dfd4c951cbfd57fa3990e9",
+  "date": "2025-09-19T04:15:53+02:00",
+  "subject": "API: Refactor the node registry to use the entity.Client model  #98",
+  "notes": [
+   "This adds another import from `internal/service` to `internal/entity`; 1 already existed."
+  ],
+  "why_shown": "65 files in entity, workers, config and api import internal/service or i18n; nothing in internal/service or i18n imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "internal/service/**",
+    "pkg/i18n/**"
+   ],
+   "to": [
+    "internal/entity/**",
+    "internal/workers/**",
+    "internal/config/**",
+    "internal/api/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "internal/service/cluster/registry/client.go",
+    "line": 8,
+    "statement": "import \"github.com/photoprism/photoprism/internal/entity\"",
+    "target": "internal/entity",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "8e180cb19789",
+  "repo": "photoprism/photoprism",
+  "clone": "photoprism.git",
+  "commit": "4bbba226b76a680f904af319fabc772c725f49b8",
+  "date": "2025-10-07T21:08:04+02:00",
+  "subject": "Security: Add a system log for publishing internal warnings and errors",
+  "notes": [
+   "This adds the first import from `internal/event` to `internal/auth`."
+  ],
+  "why_shown": "108 files in api, entity, photoprism and 7 others import event; nothing in event imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "internal/event/**"
+   ],
+   "to": [
+    "internal/api/**",
+    "internal/entity/**",
+    "internal/photoprism/**",
+    "internal/workers/**",
+    "internal/ai/**",
+    "internal/auth/**",
+    "internal/service/**",
+    "internal/server/**",
+    "internal/thumb/**",
+    "internal/ffmpeg/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "internal/event/audit.go",
+    "line": 6,
+    "statement": "import \"github.com/photoprism/photoprism/internal/auth/acl\"",
+    "target": "internal/auth/acl",
+    "disappeared_at": null
+   },
+   {
+    "source": "internal/event/system.go",
+    "line": 6,
+    "statement": "import \"github.com/photoprism/photoprism/internal/auth/acl\"",
+    "target": "internal/auth/acl",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "06443a58796f",
+  "repo": "photoprism/photoprism",
+  "clone": "photoprism.git",
+  "commit": "b47ee0fddc4a7edf265da1d1169b0caa81d6b516",
+  "date": "2025-10-18T17:42:22+02:00",
+  "subject": "Cluster: Refactor request/response structs and JSON serialization",
+  "notes": [
+   "This adds another import from `internal/service` to `internal/config`; 4 already existed."
+  ],
+  "why_shown": "65 files in entity, workers, config and api import internal/service or i18n; nothing in internal/service or i18n imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "internal/service/**",
+    "pkg/i18n/**"
+   ],
+   "to": [
+    "internal/entity/**",
+    "internal/workers/**",
+    "internal/config/**",
+    "internal/api/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "internal/service/cluster/node/options_apply.go",
+    "line": 9,
+    "statement": "import \"github.com/photoprism/photoprism/internal/config\"",
+    "target": "internal/config",
+    "disappeared_at": "a79eb6e1a419aeac075f0daf3161fb286d165007"
+   }
+  ]
+ },
+ {
+  "id": "bec0a1cbb2f4",
+  "repo": "photoprism/photoprism",
+  "clone": "photoprism.git",
+  "commit": "6cc0fe49c93ef3492919175a032289a67c7242c3",
+  "date": "2026-03-09T15:19:30Z",
+  "subject": "Faces: Merge PR #5481",
+  "notes": [
+   "This adds the first import from `pkg` to `internal`."
+  ],
+  "why_shown": "420 files in internal import pkg; nothing in pkg imports internal. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "pkg/**"
+   ],
+   "to": [
+    "internal/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "pkg/vector/alg/dbscan.go",
+    "line": 8,
+    "statement": "import \"github.com/photoprism/photoprism/internal/event\"",
+    "target": "internal/event",
+    "disappeared_at": "dad865a009c1f5fb88f3faa95a2dfe48fcd985bf"
+   }
+  ]
+ },
+ {
+  "id": "b55bb1db679d",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "62bf81eebe4424851e184bcaafd04a79f2290faa",
+  "date": "2020-04-02T10:30:06+02:00",
+  "subject": "Merge pull request #3002 from entur/otp2_routing_request_slak_params",
+  "notes": [
+   "This adds the first import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/transit/TripTimesSearch.java",
+    "line": 4,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "83dd4073c90806089f7a33505e40b2c0edb39534"
+   }
+  ]
+ },
+ {
+  "id": "0807759a42ac",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "c9c7a2b5de6c843af52f01905f5d8d552e976bf6",
+  "date": "2020-04-21T10:51:20+02:00",
+  "subject": "Merge pull request #3011 from entur/otp2_redesign_api_modes",
+  "notes": [
+   "This adds the first import from `src/main/java/org/opentripplanner/util` to `src/main/java/org/opentripplanner/model`."
+  ],
+  "why_shown": "76 files in updater, graph_builder, gtfs and 3 others import util; nothing in util imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/util/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/updater/**",
+    "src/main/java/org/opentripplanner/graph_builder/**",
+    "src/main/java/org/opentripplanner/gtfs/**",
+    "src/main/java/org/opentripplanner/api/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/util/TravelOptionsMaker.java",
+    "line": 5,
+    "statement": "import org.opentripplanner.model.TransitMode;",
+    "target": "src/main/java/org/opentripplanner/model/TransitMode.java",
+    "disappeared_at": "e969743a248d1d1e6269b7ce833db315ac82d77e"
+   }
+  ]
+ },
+ {
+  "id": "3b91a438ae50",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "17f456e80e848c884eba515ea7bcb33bf8047689",
+  "date": "2020-06-02T11:09:14+02:00",
+  "subject": "Merge pull request #3075 from entur/otp2_optimize_mc_raptor_patterns",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`; 1 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/api/debug/DebugEvent.java",
+    "line": 4,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "c5d274e88c92",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "53c93c8985f92495f872b42f06d4575bbdb3817b",
+  "date": "2020-06-02T11:54:26+02:00",
+  "subject": "Merge pull request #3084 from entur/otp2_div_filter_updates",
+  "notes": [
+   "This adds the first import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/routing`."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/util/PathStringBuilder.java",
+    "line": 3,
+    "statement": "import org.opentripplanner.routing.core.TraverseMode;",
+    "target": "src/main/java/org/opentripplanner/routing/core/TraverseMode.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "20f2c22ba9ee",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "ae1999078e581c94296a75391e2e34f77135dc48",
+  "date": "2020-08-27T11:42:42+03:00",
+  "subject": "Merge pull request #3134 from kyyticom/remove-alert-patcher",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/routing` to `src/main/java/org/opentripplanner/updater`; 1 already existed."
+  ],
+  "why_shown": "110 files in graph_builder and updater import routing; only 3 files in routing import any of them (6 imports, listed as existing debt). Held in 1 of 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/routing/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/graph_builder/**",
+    "src/main/java/org/opentripplanner/updater/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/routing/impl/DelegatingTransitAlertServiceImpl.java",
+    "line": 8,
+    "statement": "import org.opentripplanner.updater.alerts.GtfsRealtimeAlertsUpdater;",
+    "target": "src/main/java/org/opentripplanner/updater/alerts/GtfsRealtimeAlertsUpdater.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "886080134665",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "75b9ab408d638d0d9dada53eb71b3ae89c7bee60",
+  "date": "2020-11-24T16:52:01+01:00",
+  "subject": "Merge remote-tracking branch 'otp/2.0-rc' into dev-2.x",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`; 2 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/api/request/SearchParams.java",
+    "line": 3,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "738c831c8726",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "83dd4073c90806089f7a33505e40b2c0edb39534",
+  "date": "2021-01-14T11:35:05+01:00",
+  "subject": "Merge pull request #3314 from entur/otp2_raptor_acceptance_tests",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`; 3 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/multicriteria/PatternRide.java",
+    "line": 3,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/path/ReversePathMapper.java",
+    "line": 3,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "c8ab22d48071f3af15e5070a3b507c67f9347ca2"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/transit/BoarAndAlightTime.java",
+    "line": 3,
+    "statement": "import org.opentripplanner.model.base.ValueObjectToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ValueObjectToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "a5b7abb1c083",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "caf4df30cdfc744fb19b288619d405ee1065db9d",
+  "date": "2021-03-16T11:22:39+01:00",
+  "subject": "Merge pull request #3347 from entur/otp2_booking_arrangments",
+  "notes": [
+   "This adds the first import from `src/main/java/org/opentripplanner/model` to `src/main/java/org/opentripplanner/netex`."
+  ],
+  "why_shown": "71 files in api, netex, index and 2 others import model; nothing in model imports any of them. Held in 3 of 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/model/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/api/**",
+    "src/main/java/org/opentripplanner/netex/**",
+    "src/main/java/org/opentripplanner/index/**",
+    "src/main/java/org/opentripplanner/updater/**",
+    "src/main/java/org/opentripplanner/standalone/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/model/BookingInfo.java",
+    "line": 3,
+    "statement": "import org.opentripplanner.netex.mapping.BookingTime;",
+    "target": "src/main/java/org/opentripplanner/netex/mapping/BookingTime.java",
+    "disappeared_at": "952d08ea0c7c0d85a62dbd99d318e98ed30ee6c9"
+   }
+  ]
+ },
+ {
+  "id": "e87f6f240f01",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "f6fbfad690035f82518217586f7c8086bf4f58ac",
+  "date": "2021-03-16T11:41:32+01:00",
+  "subject": "Merge pull request #3351 from entur/otp2_vertex_linker",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/routing` to `src/main/java/org/opentripplanner/graph_builder`; 5 already existed."
+  ],
+  "why_shown": "110 files in graph_builder and updater import routing; only 3 files in routing import any of them (6 imports, listed as existing debt). Held in 1 of 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/routing/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/graph_builder/**",
+    "src/main/java/org/opentripplanner/updater/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/routing/core/RoutingContext.java",
+    "line": 3,
+    "statement": "import org.opentripplanner.graph_builder.linking.SameEdgeAdjuster;",
+    "target": "src/main/java/org/opentripplanner/graph_builder/linking/SameEdgeAdjuster.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/routing/core/RoutingContext.java",
+    "line": 13,
+    "statement": "import org.opentripplanner.graph_builder.linking.DisposableEdgeCollection;",
+    "target": "src/main/java/org/opentripplanner/graph_builder/linking/DisposableEdgeCollection.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/routing/edgetype/StreetEdge.java",
+    "line": 14,
+    "statement": "import org.opentripplanner.graph_builder.linking.LinkingDirection;",
+    "target": "src/main/java/org/opentripplanner/graph_builder/linking/LinkingDirection.java",
+    "disappeared_at": "98459e169a0a1e867a5a44f6c6d6a1c683e8c7a0"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/routing/edgetype/StreetEdge.java",
+    "line": 21,
+    "statement": "import org.opentripplanner.graph_builder.linking.DisposableEdgeCollection;",
+    "target": "src/main/java/org/opentripplanner/graph_builder/linking/DisposableEdgeCollection.java",
+    "disappeared_at": "d9c01cc60c18c6de0b9c2f606baaa86b29d215ca"
+   }
+  ]
+ },
+ {
+  "id": "76a5b32f6979",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "10536311ece7a43f14cc36a95376d3430e5f71f5",
+  "date": "2021-03-23T17:42:57+01:00",
+  "subject": "Merge pull request #3381 from entur/otp2_improve_debug_logging",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`; 6 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/standard/besttimes/BestTimes.java",
+    "line": 6,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/standard/heuristics/HeuristicsAdapter.java",
+    "line": 6,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "c7216df2af69",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "5044bfa85210843a21b878cf19960ae7c389028a",
+  "date": "2021-03-30T13:00:27+02:00",
+  "subject": "Merge pull request #3383 from entur/otp2_clean_code_transfers",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`; 8 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/api/path/TransitPathLegBuilder.java",
+    "line": 3,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "62790751d549f2871570f2ca2bbeb56dd401bcab"
+   }
+  ]
+ },
+ {
+  "id": "89b40f0fb660",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "8adb5591cef21f25b1a1d5c71a2b3fc78c860837",
+  "date": "2021-04-22T10:28:31+02:00",
+  "subject": "Merge pull request #3405 from mfdz/german-way-properties",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/routing` to `src/main/java/org/opentripplanner/graph_builder`; 11 already existed."
+  ],
+  "why_shown": "110 files in graph_builder and updater import routing; only 3 files in routing import any of them (6 imports, listed as existing debt). Held in 1 of 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/routing/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/graph_builder/**",
+    "src/main/java/org/opentripplanner/updater/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/routing/api/request/RoutingRequest.java",
+    "line": 14,
+    "statement": "import org.opentripplanner.graph_builder.module.osm.WayPropertySetSource.DrivingDirection;",
+    "target": "src/main/java/org/opentripplanner/graph_builder/module/osm/WayPropertySetSource.java",
+    "disappeared_at": "723cfd73e73428798defadd0da18ec218e414521"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/routing/core/SimpleIntersectionTraversalCostModel.java",
+    "line": 4,
+    "statement": "import org.opentripplanner.graph_builder.module.osm.WayPropertySetSource.DrivingDirection;",
+    "target": "src/main/java/org/opentripplanner/graph_builder/module/osm/WayPropertySetSource.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "46f5ee34b9d3",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "ab3d510782dc80ee2629005b9cd7210fe39d69f9",
+  "date": "2021-05-05T19:39:06+02:00",
+  "subject": "Merge pull request #3430 from entur/otp2_transfers_priority_part_2",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`; 8 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/transit/TripScheduleAlightSearch.java",
+    "line": 4,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/transit/TripScheduleBoardSearch.java",
+    "line": 4,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/transit/TripScheduleExactMatchSearch.java",
+    "line": 4,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "d8f7b9cca7b2",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "f1b29a5064d139aeceb864fdc5929455ee11e2f1",
+  "date": "2021-06-28T11:40:36+02:00",
+  "subject": "Merge pull request #3542 from entur/otp2_refactor_tx_cost",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`; 11 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/api/request/McCostParams.java",
+    "line": 5,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "431fc2bd91ec",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "642dab9775b2cdb9c99f42168a57502edca38592",
+  "date": "2021-09-30T11:07:37+02:00",
+  "subject": "Merge pull request #3619 from entur/otp2_cost_transfer_refactorings",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`; 12 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/api/view/ArrivalView.java",
+    "line": 5,
+    "statement": "import org.opentripplanner.model.base.OtpNumberFormat;",
+    "target": "src/main/java/org/opentripplanner/model/base/OtpNumberFormat.java",
+    "disappeared_at": "5adb29f80f425fcc989aa033fd3d0dfbec27272e"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/util/PathStringBuilder.java",
+    "line": 6,
+    "statement": "import org.opentripplanner.model.base.OtpNumberFormat;",
+    "target": "src/main/java/org/opentripplanner/model/base/OtpNumberFormat.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "2234416626c8",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "62790751d549f2871570f2ca2bbeb56dd401bcab",
+  "date": "2021-10-21T16:33:37+02:00",
+  "subject": "Merge pull request #3629 from entur/otp2_cost_transfer",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`; 13 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/path/DestinationArrivalPaths.java",
+    "line": 7,
+    "statement": "import org.opentripplanner.model.base.OtpNumberFormat;",
+    "target": "src/main/java/org/opentripplanner/model/base/OtpNumberFormat.java",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "0569c8a75d66",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "b9ccc82b01ebd5b3ac5b83dbeacd73f30ceb1c9b",
+  "date": "2021-12-02T16:56:43+01:00",
+  "subject": "Merge pull request #3744 from entur/otp2_add_timing_data",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/util` to `src/main/java/org/opentripplanner/routing`; 2 already existed."
+  ],
+  "why_shown": "25 files in routing import util; only 1 file in util imports routing (2 imports, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/util/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/util/logging/MetricsLogging.java",
+    "line": 20,
+    "statement": "import org.opentripplanner.routing.graph.Graph;",
+    "target": "src/main/java/org/opentripplanner/routing/graph/Graph.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "9c9131effac8",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "b9ccc82b01ebd5b3ac5b83dbeacd73f30ceb1c9b",
+  "date": "2021-12-02T16:56:43+01:00",
+  "subject": "Merge pull request #3744 from entur/otp2_add_timing_data",
+  "notes": [
+   "This adds the first import from `src/main/java/org/opentripplanner/util` to `src/main/java/org/opentripplanner/standalone`."
+  ],
+  "why_shown": "76 files in updater, graph_builder, gtfs and 3 others import util; nothing in util imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/util/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/updater/**",
+    "src/main/java/org/opentripplanner/graph_builder/**",
+    "src/main/java/org/opentripplanner/gtfs/**",
+    "src/main/java/org/opentripplanner/api/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/util/logging/MetricsLogging.java",
+    "line": 21,
+    "statement": "import org.opentripplanner.standalone.server.OTPServer;",
+    "target": "src/main/java/org/opentripplanner/standalone/server/OTPServer.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/util/logging/MetricsLogging.java",
+    "line": 22,
+    "statement": "import org.opentripplanner.standalone.server.Router;",
+    "target": "src/main/java/org/opentripplanner/standalone/server/Router.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "85ce61d1874e",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "efb9ea28ff16fe7f6bc983ef336d2679ada8ba13",
+  "date": "2021-12-21T18:39:46+02:00",
+  "subject": "Merge pull request #3759 from entur/otp2_cusor_based_scrolling",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`; 13 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/api/request/SearchParamsBuilder.java",
+    "line": 7,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "6a3b9c662b51",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "c5e8e858e429df8b7cb27fe585a57b9aa3fca591",
+  "date": "2022-02-03T15:11:24+01:00",
+  "subject": "Merge pull request #3858 from entur/otp_enable_raptor_debuging",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/routing`; 1 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/SystemErrDebugLogger.java",
+    "line": 13,
+    "statement": "import org.opentripplanner.routing.algorithm.raptor.transit.cost.RaptorCostConverter;",
+    "target": "src/main/java/org/opentripplanner/routing/algorithm/raptor/transit/cost/RaptorCostConverter.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "ed9de01332f7",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "d460e6217ce7790a6e392f63996da37dbe4a4f8e",
+  "date": "2022-02-04T15:01:54+01:00",
+  "subject": "Merge pull request #3860 from entur/otp2_remove_lombok",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/routing` to `src/main/java/org/opentripplanner/graph_builder`; 14 already existed."
+  ],
+  "why_shown": "110 files in graph_builder and updater import routing; only 3 files in routing import any of them (6 imports, listed as existing debt). Held in 1 of 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/routing/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/graph_builder/**",
+    "src/main/java/org/opentripplanner/updater/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/routing/RoutingService.java",
+    "line": 24,
+    "statement": "import org.opentripplanner.graph_builder.DataImportIssueStore;",
+    "target": "src/main/java/org/opentripplanner/graph_builder/DataImportIssueStore.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/routing/RoutingService.java",
+    "line": 25,
+    "statement": "import org.opentripplanner.graph_builder.linking.VertexLinker;",
+    "target": "src/main/java/org/opentripplanner/graph_builder/linking/VertexLinker.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/routing/RoutingService.java",
+    "line": 26,
+    "statement": "import org.opentripplanner.graph_builder.module.osm.WayPropertySetSource.DrivingDirection;",
+    "target": "src/main/java/org/opentripplanner/graph_builder/module/osm/WayPropertySetSource.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "66cd6449f988",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "bb1a465959635d0f202fed71d37735e9116a3d12",
+  "date": "2022-03-11T12:52:10+01:00",
+  "subject": "Merge branch 'otp2.1-rc_fix_npe_path_raptor' into 2.1-rc",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`; 14 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/standard/stoparrivals/AccessStopArrivalState.java",
+    "line": 3,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/standard/stoparrivals/DefaultStopArrivalState.java",
+    "line": 3,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/standard/stoparrivals/EgressStopArrivalState.java",
+    "line": 5,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/raptor/rangeraptor/standard/stoparrivals/path/EgressArrivalToPathAdapter.java",
+    "line": 5,
+    "statement": "import org.opentripplanner.model.base.ToStringBuilder;",
+    "target": "src/main/java/org/opentripplanner/model/base/ToStringBuilder.java",
+    "disappeared_at": "4014788aaef4b019448dda15f0ae3bdf52dce129"
+   }
+  ]
+ },
+ {
+  "id": "a42b66648b75",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+  "date": "2022-11-01T15:41:38+01:00",
+  "subject": "Merge remote-tracking branch 'otp/dev-2.x'",
+  "notes": [
+   "This adds the first import from `src/main/java/org/opentripplanner/model` to `src/main/java/org/opentripplanner/standalone`.",
+   "This adds the first import from `src/main/java/org/opentripplanner/model` to `src/main/java/org/opentripplanner/updater`."
+  ],
+  "why_shown": "71 files in api, netex, index and 2 others import model; nothing in model imports any of them. Held in 3 of 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/model/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/api/**",
+    "src/main/java/org/opentripplanner/netex/**",
+    "src/main/java/org/opentripplanner/index/**",
+    "src/main/java/org/opentripplanner/updater/**",
+    "src/main/java/org/opentripplanner/standalone/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/model/Timetable.java",
+    "line": 30,
+    "statement": "import org.opentripplanner.updater.GtfsRealtimeMapper;",
+    "target": "src/main/java/org/opentripplanner/updater/GtfsRealtimeMapper.java",
+    "disappeared_at": "401b1c0dabd566ddf59b3b78df6cdaee3800d798"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/model/Timetable.java",
+    "line": 31,
+    "statement": "import org.opentripplanner.updater.trip.BackwardsDelayPropagationType;",
+    "target": "src/main/java/org/opentripplanner/updater/trip/BackwardsDelayPropagationType.java",
+    "disappeared_at": "401b1c0dabd566ddf59b3b78df6cdaee3800d798"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/model/calendar/openinghours/OpeningHoursCalendarService.java",
+    "line": 9,
+    "statement": "import org.opentripplanner.standalone.config.api.TransitServicePeriod;",
+    "target": "src/main/java/org/opentripplanner/standalone/config/api/TransitServicePeriod.java",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "06819fea5b06",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+  "date": "2022-11-01T15:41:38+01:00",
+  "subject": "Merge remote-tracking branch 'otp/dev-2.x'",
+  "notes": [
+   "This adds the first import from `src/main/java/org/opentripplanner/model` to `src/main/java/org/opentripplanner/gtfs`."
+  ],
+  "why_shown": "56 files in graph_builder and gtfs import model; only 1 file in model imports any of them (3 imports, listed as existing debt). Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/model/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/graph_builder/**",
+    "src/main/java/org/opentripplanner/gtfs/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/model/impl/OtpTransitServiceBuilder.java",
+    "line": 12,
+    "statement": "import org.opentripplanner.gtfs.mapping.StaySeatedNotAllowed;",
+    "target": "src/main/java/org/opentripplanner/gtfs/mapping/StaySeatedNotAllowed.java",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "e6937b19f127",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+  "date": "2022-11-01T15:41:38+01:00",
+  "subject": "Merge remote-tracking branch 'otp/dev-2.x'",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`; 18 already existed.",
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/routing`; 2 already existed.",
+   "This adds the first import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/standalone`."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/configure/TransitModule.java",
+    "line": 5,
+    "statement": "import org.opentripplanner.standalone.api.HttpRequestScoped;",
+    "target": "src/main/java/org/opentripplanner/standalone/api/HttpRequestScoped.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/network/RoutingTripPattern.java",
+    "line": 6,
+    "statement": "import org.opentripplanner.routing.algorithm.raptoradapter.api.DefaultTripPattern;",
+    "target": "src/main/java/org/opentripplanner/routing/algorithm/raptoradapter/api/DefaultTripPattern.java",
+    "disappeared_at": "93174996a0d5c18c023760abf6dd3af39f0508d9"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/network/StopPattern.java",
+    "line": 11,
+    "statement": "import org.opentripplanner.model.PickDrop;",
+    "target": "src/main/java/org/opentripplanner/model/PickDrop.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/network/StopPattern.java",
+    "line": 12,
+    "statement": "import org.opentripplanner.model.StopTime;",
+    "target": "src/main/java/org/opentripplanner/model/StopTime.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/network/TripPattern.java",
+    "line": 14,
+    "statement": "import org.opentripplanner.model.PickDrop;",
+    "target": "src/main/java/org/opentripplanner/model/PickDrop.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/network/TripPattern.java",
+    "line": 15,
+    "statement": "import org.opentripplanner.model.Timetable;",
+    "target": "src/main/java/org/opentripplanner/model/Timetable.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/network/TripPatternBuilder.java",
+    "line": 8,
+    "statement": "import org.opentripplanner.model.Timetable;",
+    "target": "src/main/java/org/opentripplanner/model/Timetable.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/network/TripPatternBuilder.java",
+    "line": 9,
+    "statement": "import org.opentripplanner.routing.algorithm.raptoradapter.api.SlackProvider;",
+    "target": "src/main/java/org/opentripplanner/routing/algorithm/raptoradapter/api/SlackProvider.java",
+    "disappeared_at": "48daef46381c6e3eadcf3a1ed10b5e0bdf9543f5"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/timetable/FrequencyEntry.java",
+    "line": 4,
+    "statement": "import org.opentripplanner.model.Frequency;",
+    "target": "src/main/java/org/opentripplanner/model/Frequency.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/timetable/TripTimes.java",
+    "line": 3,
+    "statement": "import static org.opentripplanner.model.UpdateError.UpdateErrorType.NEGATIVE_DWELL_TIME;",
+    "target": "src/main/java/org/opentripplanner/model/UpdateError.java",
+    "disappeared_at": "2121883e01c7403a34d0639da651086723253298"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/timetable/TripTimes.java",
+    "line": 13,
+    "statement": "import org.opentripplanner.model.BookingInfo;",
+    "target": "src/main/java/org/opentripplanner/model/BookingInfo.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/timetable/TripTimes.java",
+    "line": 14,
+    "statement": "import org.opentripplanner.model.StopTime;",
+    "target": "src/main/java/org/opentripplanner/model/StopTime.java",
+    "disappeared_at": "9d0bf79bce93ed216fe5c0a3bf2ef303d793a00a"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/DefaultTransitService.java",
+    "line": 18,
+    "statement": "import org.opentripplanner.model.FeedInfo;",
+    "target": "src/main/java/org/opentripplanner/model/FeedInfo.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/DefaultTransitService.java",
+    "line": 19,
+    "statement": "import org.opentripplanner.model.PathTransfer;",
+    "target": "src/main/java/org/opentripplanner/model/PathTransfer.java",
+    "disappeared_at": "7e6f0af9c351a5b86ef1bb5198c24637ee9d9c9c"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/DefaultTransitService.java",
+    "line": 20,
+    "statement": "import org.opentripplanner.model.StopTimesInPattern;",
+    "target": "src/main/java/org/opentripplanner/model/StopTimesInPattern.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/DefaultTransitService.java",
+    "line": 21,
+    "statement": "import org.opentripplanner.model.Timetable;",
+    "target": "src/main/java/org/opentripplanner/model/Timetable.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/DefaultTransitService.java",
+    "line": 22,
+    "statement": "import org.opentripplanner.model.TimetableSnapshot;",
+    "target": "src/main/java/org/opentripplanner/model/TimetableSnapshot.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/DefaultTransitService.java",
+    "line": 23,
+    "statement": "import org.opentripplanner.model.TripTimeOnDate;",
+    "target": "src/main/java/org/opentripplanner/model/TripTimeOnDate.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/DefaultTransitService.java",
+    "line": 24,
+    "statement": "import org.opentripplanner.model.calendar.CalendarService;",
+    "target": "src/main/java/org/opentripplanner/model/calendar/CalendarService.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/DefaultTransitService.java",
+    "line": 25,
+    "statement": "import org.opentripplanner.model.transfer.TransferService;",
+    "target": "src/main/java/org/opentripplanner/model/transfer/TransferService.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/DefaultTransitService.java",
+    "line": 26,
+    "statement": "import org.opentripplanner.routing.algorithm.raptoradapter.transit.TransitLayer;",
+    "target": "src/main/java/org/opentripplanner/routing/algorithm/raptoradapter/transit/TransitLayer.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/DefaultTransitService.java",
+    "line": 27,
+    "statement": "import org.opentripplanner.routing.services.TransitAlertService;",
+    "target": "src/main/java/org/opentripplanner/routing/services/TransitAlertService.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/DefaultTransitService.java",
+    "line": 28,
+    "statement": "import org.opentripplanner.routing.stoptimes.ArrivalDeparture;",
+    "target": "src/main/java/org/opentripplanner/routing/stoptimes/ArrivalDeparture.java",
+    "disappeared_at": "4e14cfa3b72430be724f6abc14cff44e11207dd2"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/DefaultTransitService.java",
+    "line": 29,
+    "statement": "import org.opentripplanner.routing.stoptimes.StopTimesHelper;",
+    "target": "src/main/java/org/opentripplanner/routing/stoptimes/StopTimesHelper.java",
+    "disappeared_at": "4e14cfa3b72430be724f6abc14cff44e11207dd2"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitEditorService.java",
+    "line": 3,
+    "statement": "import org.opentripplanner.model.FeedInfo;",
+    "target": "src/main/java/org/opentripplanner/model/FeedInfo.java",
+    "disappeared_at": "f6dd0832cfc2993f2ceb82a1f2c112e78daece9d"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitEditorService.java",
+    "line": 4,
+    "statement": "import org.opentripplanner.routing.algorithm.raptoradapter.transit.TransitLayer;",
+    "target": "src/main/java/org/opentripplanner/routing/algorithm/raptoradapter/transit/TransitLayer.java",
+    "disappeared_at": "77f809755e354aa6d4a56e2906225be6cb6eaa8d"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModel.java",
+    "line": 23,
+    "statement": "import org.opentripplanner.model.FeedInfo;",
+    "target": "src/main/java/org/opentripplanner/model/FeedInfo.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModel.java",
+    "line": 24,
+    "statement": "import org.opentripplanner.model.PathTransfer;",
+    "target": "src/main/java/org/opentripplanner/model/PathTransfer.java",
+    "disappeared_at": "7e6f0af9c351a5b86ef1bb5198c24637ee9d9c9c"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModel.java",
+    "line": 25,
+    "statement": "import org.opentripplanner.model.TimetableSnapshot;",
+    "target": "src/main/java/org/opentripplanner/model/TimetableSnapshot.java",
+    "disappeared_at": "1ebb8248f3ad17200c952c831165746cd6c44a7b"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModel.java",
+    "line": 26,
+    "statement": "import org.opentripplanner.model.TimetableSnapshotProvider;",
+    "target": "src/main/java/org/opentripplanner/model/TimetableSnapshotProvider.java",
+    "disappeared_at": "1ebb8248f3ad17200c952c831165746cd6c44a7b"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModel.java",
+    "line": 27,
+    "statement": "import org.opentripplanner.model.calendar.CalendarService;",
+    "target": "src/main/java/org/opentripplanner/model/calendar/CalendarService.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModel.java",
+    "line": 28,
+    "statement": "import org.opentripplanner.model.calendar.CalendarServiceData;",
+    "target": "src/main/java/org/opentripplanner/model/calendar/CalendarServiceData.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModel.java",
+    "line": 29,
+    "statement": "import org.opentripplanner.model.calendar.impl.CalendarServiceImpl;",
+    "target": "src/main/java/org/opentripplanner/model/calendar/impl/CalendarServiceImpl.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModel.java",
+    "line": 30,
+    "statement": "import org.opentripplanner.model.transfer.DefaultTransferService;",
+    "target": "src/main/java/org/opentripplanner/model/transfer/DefaultTransferService.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModel.java",
+    "line": 31,
+    "statement": "import org.opentripplanner.routing.algorithm.raptoradapter.transit.TransitLayer;",
+    "target": "src/main/java/org/opentripplanner/routing/algorithm/raptoradapter/transit/TransitLayer.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModel.java",
+    "line": 32,
+    "statement": "import org.opentripplanner.routing.algorithm.raptoradapter.transit.mappers.TransitLayerUpdater;",
+    "target": "src/main/java/org/opentripplanner/routing/algorithm/raptoradapter/transit/mappers/TransitLayerUpdater.java",
+    "disappeared_at": "1ebb8248f3ad17200c952c831165746cd6c44a7b"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModel.java",
+    "line": 33,
+    "statement": "import org.opentripplanner.routing.impl.DelegatingTransitAlertServiceImpl;",
+    "target": "src/main/java/org/opentripplanner/routing/impl/DelegatingTransitAlertServiceImpl.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModel.java",
+    "line": 34,
+    "statement": "import org.opentripplanner.routing.services.TransitAlertService;",
+    "target": "src/main/java/org/opentripplanner/routing/services/TransitAlertService.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModel.java",
+    "line": 35,
+    "statement": "import org.opentripplanner.routing.util.ConcurrentPublished;",
+    "target": "src/main/java/org/opentripplanner/routing/util/ConcurrentPublished.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModelIndex.java",
+    "line": 17,
+    "statement": "import org.opentripplanner.model.TimetableSnapshot;",
+    "target": "src/main/java/org/opentripplanner/model/TimetableSnapshot.java",
+    "disappeared_at": "cd86c223fd9aed680c9e562bc62820b814afc6f7"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitModelIndex.java",
+    "line": 18,
+    "statement": "import org.opentripplanner.model.calendar.CalendarService;",
+    "target": "src/main/java/org/opentripplanner/model/calendar/CalendarService.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitService.java",
+    "line": 16,
+    "statement": "import org.opentripplanner.model.FeedInfo;",
+    "target": "src/main/java/org/opentripplanner/model/FeedInfo.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitService.java",
+    "line": 17,
+    "statement": "import org.opentripplanner.model.PathTransfer;",
+    "target": "src/main/java/org/opentripplanner/model/PathTransfer.java",
+    "disappeared_at": "7e6f0af9c351a5b86ef1bb5198c24637ee9d9c9c"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitService.java",
+    "line": 18,
+    "statement": "import org.opentripplanner.model.StopTimesInPattern;",
+    "target": "src/main/java/org/opentripplanner/model/StopTimesInPattern.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitService.java",
+    "line": 19,
+    "statement": "import org.opentripplanner.model.Timetable;",
+    "target": "src/main/java/org/opentripplanner/model/Timetable.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitService.java",
+    "line": 20,
+    "statement": "import org.opentripplanner.model.TripTimeOnDate;",
+    "target": "src/main/java/org/opentripplanner/model/TripTimeOnDate.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitService.java",
+    "line": 21,
+    "statement": "import org.opentripplanner.model.calendar.CalendarService;",
+    "target": "src/main/java/org/opentripplanner/model/calendar/CalendarService.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitService.java",
+    "line": 22,
+    "statement": "import org.opentripplanner.model.transfer.TransferService;",
+    "target": "src/main/java/org/opentripplanner/model/transfer/TransferService.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitService.java",
+    "line": 23,
+    "statement": "import org.opentripplanner.routing.algorithm.raptoradapter.transit.TransitLayer;",
+    "target": "src/main/java/org/opentripplanner/routing/algorithm/raptoradapter/transit/TransitLayer.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitService.java",
+    "line": 24,
+    "statement": "import org.opentripplanner.routing.services.TransitAlertService;",
+    "target": "src/main/java/org/opentripplanner/routing/services/TransitAlertService.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/service/TransitService.java",
+    "line": 25,
+    "statement": "import org.opentripplanner.routing.stoptimes.ArrivalDeparture;",
+    "target": "src/main/java/org/opentripplanner/routing/stoptimes/ArrivalDeparture.java",
+    "disappeared_at": "4e14cfa3b72430be724f6abc14cff44e11207dd2"
+   }
+  ]
+ },
+ {
+  "id": "59be24219a18",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+  "date": "2022-11-01T15:41:38+01:00",
+  "subject": "Merge remote-tracking branch 'otp/dev-2.x'",
+  "notes": [
+   "This adds the first import from `src/main/java/org/opentripplanner/util` to `src/main/java/org/opentripplanner/api`."
+  ],
+  "why_shown": "76 files in updater, graph_builder, gtfs and 3 others import util; nothing in util imports any of them. Held in all 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/util/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/updater/**",
+    "src/main/java/org/opentripplanner/graph_builder/**",
+    "src/main/java/org/opentripplanner/gtfs/**",
+    "src/main/java/org/opentripplanner/api/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/util/TravelOptionsMaker.java",
+    "line": 6,
+    "statement": "import org.opentripplanner.api.parameter.ApiRequestMode;",
+    "target": "src/main/java/org/opentripplanner/api/parameter/ApiRequestMode.java",
+    "disappeared_at": "e969743a248d1d1e6269b7ce833db315ac82d77e"
+   }
+  ]
+ },
+ {
+  "id": "f850c4c663a6",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "de74528cb17ff5f2c3708abaccf632fba4f4d24f",
+  "date": "2023-03-07T13:48:26+01:00",
+  "subject": "Merge pull request #4869 from leonardehrenfried/graph-issue-metrics",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/routing` to `src/main/java/org/opentripplanner/graph_builder`; 1 already existed."
+  ],
+  "why_shown": "110 files in graph_builder and updater import routing; only 3 files in routing import any of them (6 imports, listed as existing debt). Held in 1 of 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/routing/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/graph_builder/**",
+    "src/main/java/org/opentripplanner/updater/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/routing/graph/SerializedGraphObject.java",
+    "line": 24,
+    "statement": "import org.opentripplanner.graph_builder.issue.api.DataImportIssueSummary;",
+    "target": "src/main/java/org/opentripplanner/graph_builder/issue/api/DataImportIssueSummary.java",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "fa2917d397e5",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "2121883e01c7403a34d0639da651086723253298",
+  "date": "2023-04-27T12:20:11+02:00",
+  "subject": "Merge pull request #5054 from leonardehrenfried/trip-times-validation",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/model` to `src/main/java/org/opentripplanner/updater`; 2 already existed."
+  ],
+  "why_shown": "71 files in api, netex, index and 2 others import model; nothing in model imports any of them. Held in 3 of 4 earlier snapshots.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/model/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/api/**",
+    "src/main/java/org/opentripplanner/netex/**",
+    "src/main/java/org/opentripplanner/index/**",
+    "src/main/java/org/opentripplanner/updater/**",
+    "src/main/java/org/opentripplanner/standalone/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/model/TimetableSnapshot.java",
+    "line": 25,
+    "statement": "import org.opentripplanner.updater.spi.UpdateError;",
+    "target": "src/main/java/org/opentripplanner/updater/spi/UpdateError.java",
+    "disappeared_at": "93174996a0d5c18c023760abf6dd3af39f0508d9"
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/model/TimetableSnapshot.java",
+    "line": 26,
+    "statement": "import org.opentripplanner.updater.spi.UpdateSuccess;",
+    "target": "src/main/java/org/opentripplanner/updater/spi/UpdateSuccess.java",
+    "disappeared_at": "93174996a0d5c18c023760abf6dd3af39f0508d9"
+   }
+  ]
+ },
+ {
+  "id": "f25ad4a62be3",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "9d0bf79bce93ed216fe5c0a3bf2ef303d793a00a",
+  "date": "2023-11-22T10:59:17+01:00",
+  "subject": "Merge pull request #5437 from entur/otp2_cleanup_trip_times_part_A",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`; 34 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/timetable/ScheduledTripTimes.java",
+    "line": 16,
+    "statement": "import org.opentripplanner.model.BookingInfo;",
+    "target": "src/main/java/org/opentripplanner/model/BookingInfo.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/timetable/ScheduledTripTimesBuilder.java",
+    "line": 7,
+    "statement": "import org.opentripplanner.model.BookingInfo;",
+    "target": "src/main/java/org/opentripplanner/model/BookingInfo.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/timetable/StopTimeToScheduledTripTimesMapper.java",
+    "line": 8,
+    "statement": "import org.opentripplanner.model.BookingInfo;",
+    "target": "src/main/java/org/opentripplanner/model/BookingInfo.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/timetable/TripTimesFactory.java",
+    "line": 4,
+    "statement": "import org.opentripplanner.model.StopTime;",
+    "target": "src/main/java/org/opentripplanner/model/StopTime.java",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "b629ecb1fc6e",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "8a9a7cf3868e5ea3eaf719454e3dbc9ab16e8c48",
+  "date": "2023-12-07T15:55:43+01:00",
+  "subject": "Merge pull request #5525 from entur/otp2_cleanup_trip_times_part_B",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/model`; 38 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/timetable/RealTimeTripTimes.java",
+    "line": 13,
+    "statement": "import org.opentripplanner.model.BookingInfo;",
+    "target": "src/main/java/org/opentripplanner/model/BookingInfo.java",
+    "disappeared_at": null
+   }
+  ]
+ },
+ {
+  "id": "134acd65f22a",
+  "repo": "opentripplanner/OpenTripPlanner",
+  "clone": "otp.git",
+  "commit": "896805dbaae937aec3b1b2595269d121f91eb17e",
+  "date": "2024-07-23T09:47:22+02:00",
+  "subject": "Merge pull request #5945 from entur/otp2_add_group_priority_to_direct_search",
+  "notes": [
+   "This adds another import from `src/main/java/org/opentripplanner/transit` to `src/main/java/org/opentripplanner/routing`; 15 already existed."
+  ],
+  "why_shown": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+  "rule": {
+   "from": [
+    "src/main/java/org/opentripplanner/transit/**"
+   ],
+   "to": [
+    "src/main/java/org/opentripplanner/routing/**",
+    "src/main/java/org/opentripplanner/standalone/**",
+    "src/main/java/org/opentripplanner/model/**"
+   ]
+  },
+  "imports": [
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/network/grouppriority/Matchers.java",
+    "line": 18,
+    "statement": "import org.opentripplanner.routing.api.request.request.filter.TransitGroupSelect;",
+    "target": "src/main/java/org/opentripplanner/routing/api/request/request/filter/TransitGroupSelect.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/network/grouppriority/TransitGroupPriorityService.java",
+    "line": 11,
+    "statement": "import org.opentripplanner.routing.api.request.framework.CostLinearFunction;",
+    "target": "src/main/java/org/opentripplanner/routing/api/request/framework/CostLinearFunction.java",
+    "disappeared_at": null
+   },
+   {
+    "source": "src/main/java/org/opentripplanner/transit/model/network/grouppriority/TransitGroupPriorityService.java",
+    "line": 12,
+    "statement": "import org.opentripplanner.routing.api.request.request.filter.TransitGroupSelect;",
+    "target": "src/main/java/org/opentripplanner/routing/api/request/request/filter/TransitGroupSelect.java",
+    "disappeared_at": null
+   }
+  ]
+ }
+]

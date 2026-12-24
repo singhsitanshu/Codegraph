@@ -1,0 +1,556 @@
+{
+ "events": [
+  {
+   "id": "f51310f25aae",
+   "true": true,
+   "label": "harmless",
+   "why": "New PDF image-diff test helper in utilities requires the generatePdfFromHtml use case; real but a test-only helper and the boundary already has one exception."
+  },
+  {
+   "id": "19835350b3de",
+   "true": true,
+   "label": "harmless",
+   "why": "Integration test journey imports fakeFile from the sibling public-tests helpers; test-only code, nothing a maintainer would act on."
+  },
+  {
+   "id": "dea237fe7469",
+   "true": true,
+   "label": "useful",
+   "why": "completeDocketEntryQC use case imports withLocking straight from persistence/dynamo/locks instead of going through the application context gateway; a reviewer would want to question that layering."
+  },
+  {
+   "id": "869052154c87",
+   "true": true,
+   "label": "harmless",
+   "why": "Type-only import of DynamoRecord types into a use case, the second persistence import in two days; real but low information."
+  },
+  {
+   "id": "d2fae523c32c",
+   "true": true,
+   "label": "harmless",
+   "why": "Four type-only ClientApplicationContext imports added to shared proxies and a util; real, erased at compile time, 1 prior exception."
+  },
+  {
+   "id": "033023243be1",
+   "true": true,
+   "label": "harmless",
+   "why": "More type-only ClientApplicationContext imports in shared report proxies; true but the pattern is just starting and costs nothing at runtime."
+  },
+  {
+   "id": "d4ec04400dd8",
+   "true": true,
+   "label": "useful",
+   "why": "Runtime import of GENERATION_TYPES from web-client/getConstants into a shared entity that the API also loads; a maintainer would want to move the constant instead."
+  },
+  {
+   "id": "53b302f85944",
+   "true": true,
+   "label": "harmless",
+   "why": "New local-dev lambda lives under terraform/ and web-api app.ts imports it; true but it is a local-only server file and the author clearly meant it."
+  },
+  {
+   "id": "4fc54f13032e",
+   "true": true,
+   "label": "harmless",
+   "why": "Type-only imports of interactor types into the planning report generator; true, minor, 2 already existed."
+  },
+  {
+   "id": "6a6fe175df81",
+   "true": true,
+   "label": "harmless",
+   "why": "Type-only ClientApplicationContext import in one more shared proxy, same PR as the previous note; true, tells little."
+  },
+  {
+   "id": "fc0ca80659bc",
+   "true": true,
+   "label": "harmless",
+   "why": "Ten type-only imports of interactor types into notice generators and templates; true but just type annotations, 4 already existed."
+  },
+  {
+   "id": "62b298a25013",
+   "true": true,
+   "label": "annoying",
+   "why": "Another type-only import of an interactor type into a utility, 14 existing; the boundary is already crossed all over, so the note teaches nothing."
+  },
+  {
+   "id": "eead66f0bfbf",
+   "true": true,
+   "label": "harmless",
+   "why": "Type-only import of web-client state types into a shared utility; true but only types."
+  },
+  {
+   "id": "5140017dc690",
+   "true": true,
+   "label": "useful",
+   "why": "A processStreamRecords use case in shared/business imports the circleci-helper from admin-tools, tying production lambda code to a CI script; worth a second look."
+  },
+  {
+   "id": "2f5461e7cd5a",
+   "true": true,
+   "label": "harmless",
+   "why": "Two new proxies with type-only ClientApplicationContext imports; true, 9 already existed, little new."
+  },
+  {
+   "id": "32b3dae79339",
+   "true": true,
+   "label": "annoying",
+   "why": "New logOldLoginAttempt proxy imports ClientApplicationContext type like 12 before it; the boundary is not enforced and the note is noise."
+  },
+  {
+   "id": "6f09621f6e53",
+   "true": true,
+   "label": "annoying",
+   "why": "Two new shared utilities import ClientApplicationContext via a relative web-client path, 13 existing; no new information."
+  },
+  {
+   "id": "49c7427eba82",
+   "true": true,
+   "label": "annoying",
+   "why": "Adds GENERATION_TYPES import to an entity factory, 15 existing crossings; note adds nothing."
+  },
+  {
+   "id": "7fc41468f793",
+   "true": true,
+   "label": "annoying",
+   "why": "Type-fix PR adding one more ClientApplicationContext type import, 15 existing."
+  },
+  {
+   "id": "1805e631e61a",
+   "true": true,
+   "label": "annoying",
+   "why": "Another ClientApplicationContext typing import in upload use cases, 16 existing."
+  },
+  {
+   "id": "3b3c73782a09",
+   "true": true,
+   "label": "annoying",
+   "why": "Six typing imports of ClientApplicationContext in proxies, 19 already existed; repetitive."
+  },
+  {
+   "id": "5d053ac803aa",
+   "true": true,
+   "label": "annoying",
+   "why": "PreformattedText import into PDF templates from web-client, 25 existing; the direction is routine here."
+  },
+  {
+   "id": "4904e40457c5",
+   "true": true,
+   "label": "annoying",
+   "why": "One more ClientApplicationContext proxy typing import, 28 existing."
+  },
+  {
+   "id": "6faee5e5e509",
+   "true": true,
+   "label": "annoying",
+   "why": "Entity imports PETITION_TYPES from a presenter action, 29 existing crossings; repeated note."
+  },
+  {
+   "id": "983cfa517746",
+   "true": true,
+   "label": "harmless",
+   "why": "Petition PDF generator and template import types from generatePetitionPdfInteractor; true and first utilities-to-useCases in this tree, but just types for its own interactor."
+  },
+  {
+   "id": "201fad064d0a",
+   "true": true,
+   "label": "useful",
+   "why": "A new entity file (GeneratePetitionPdf) imports types from a use case, so the entity layer depends on a use case; a maintainer would likely move the types into the entity."
+  },
+  {
+   "id": "217bf2349599",
+   "true": true,
+   "label": "annoying",
+   "why": "CreateCaseIrsForm type from web-client state into a shared use case, 33 existing."
+  },
+  {
+   "id": "4cd0a20981ed",
+   "true": true,
+   "label": "annoying",
+   "why": "ClientApplicationContext typing in another proxy, 31 existing."
+  },
+  {
+   "id": "3ae26e27221c",
+   "true": true,
+   "label": "annoying",
+   "why": "New logErrorProxy repeats the ClientApplicationContext import, 32 existing."
+  },
+  {
+   "id": "3fb87e7286aa",
+   "true": true,
+   "label": "harmless",
+   "why": "New action imports a sequence type from the sibling sequences directory; true, type-only, and normal for Cerebral code."
+  },
+  {
+   "id": "2f3b9898c3ab",
+   "true": true,
+   "label": "annoying",
+   "why": "PractitionerCaseDetail type from web-client state in new shared files, 33 existing."
+  },
+  {
+   "id": "344da8335d28",
+   "true": true,
+   "label": "annoying",
+   "why": "Proxies now import the applicationContext singleton from web-client, 35 existing; the note does not distinguish this from the type imports."
+  },
+  {
+   "id": "c8d715f22e7b",
+   "true": true,
+   "label": "annoying",
+   "why": "New proxy with ClientApplicationContext type import, 37 existing."
+  },
+  {
+   "id": "d36886619ad4",
+   "true": true,
+   "label": "annoying",
+   "why": "ClientApplicationContext typing in two proxies, 38 existing."
+  },
+  {
+   "id": "1377b0ca1c49",
+   "true": true,
+   "label": "annoying",
+   "why": "Three new proxies import the web-client applicationContext singleton, 40 existing; same noise."
+  },
+  {
+   "id": "105c96004f77",
+   "true": true,
+   "label": "annoying",
+   "why": "Proxy rewrite imports the web-client applicationContext, 43 existing."
+  },
+  {
+   "id": "3eb7168ffdd9",
+   "true": true,
+   "label": "annoying",
+   "why": "getPdfJs imports an error-message constant from web-client views, 44 existing; low value."
+  },
+  {
+   "id": "9f942fd00837",
+   "true": true,
+   "label": "annoying",
+   "why": "New proxy with ClientApplicationContext type import, 45 existing."
+  },
+  {
+   "id": "68dd2986c6b4",
+   "true": true,
+   "label": "annoying",
+   "why": "New proxy importing web-client applicationContext, 46 existing."
+  },
+  {
+   "id": "75fec2568de2",
+   "true": true,
+   "label": "harmless",
+   "why": "sortRecentFilings imports the RecentFiling type from its use case; true, type only, 2 existed."
+  },
+  {
+   "id": "55313a40ce63",
+   "true": true,
+   "label": "annoying",
+   "why": "New minute sheet proxies import web-client applicationContext, 48 existing."
+  },
+  {
+   "id": "1d7a676b224e",
+   "true": true,
+   "label": "annoying",
+   "why": "TS cleanup adds one ClientApplicationContext type, 50 existing."
+  },
+  {
+   "id": "b5db6e974c51",
+   "true": true,
+   "label": "annoying",
+   "why": "TS cleanup adds typing imports to use cases, 51 existing."
+  },
+  {
+   "id": "3e7dc11d7b0a",
+   "true": true,
+   "label": "annoying",
+   "why": "Another new proxy with the same type import, 54 existing."
+  },
+  {
+   "id": "8af099bf222a",
+   "true": false,
+   "label": "annoying",
+   "why": "The import of ExternalDocumentFactory already existed; the file moved into web-client and the path changed, so no new crossing was added."
+  },
+  {
+   "id": "baed7ab63ae2",
+   "true": false,
+   "label": "annoying",
+   "why": "projectPagedDataCache.ts was moved from routes/project to lib with the hooks import unchanged; no new crossing."
+  },
+  {
+   "id": "28846205e24e",
+   "true": false,
+   "label": "annoying",
+   "why": "resourceStateFilter.ts was renamed into lib with 0 content changes; the hooks import existed before the move."
+  },
+  {
+   "id": "849e50adf1df",
+   "true": true,
+   "label": "harmless",
+   "why": "WorkspaceSetupGuide in shared components now subscribes to the sql-editor event bus; true, first such import, but the guide is app-specific and little actionable."
+  },
+  {
+   "id": "2081e7b601bf",
+   "true": true,
+   "label": "useful",
+   "why": "backend/common/testcontainer now imports backend/store; common is the bottom layer imported by store, so this invites import cycles and a reviewer should be told."
+  },
+  {
+   "id": "2b384f36c207",
+   "true": true,
+   "label": "harmless",
+   "why": "parser/base now imports the small new db/transaction package that this refactor extracted to replace common types; true but deliberate and leaf-like."
+  },
+  {
+   "id": "d70b208e1d05",
+   "true": true,
+   "label": "useful",
+   "why": "store/db_schema.go and instance.go import plugin/parser/base; store is the data layer with 180 importers and had no non-test plugin imports before."
+  },
+  {
+   "id": "9061ddcb5b5b",
+   "true": false,
+   "label": "annoying",
+   "why": "advisor.go was moved from plugin/advisor to plugin/parser (R90) with its existing plugin/db import; the move created the crossing, not a new import."
+  },
+  {
+   "id": "7706e3852094",
+   "true": true,
+   "label": "useful",
+   "why": "store.CreateWorkspace now calls component/masker, while components such as dbfactory depend on store; a layering inversion a maintainer would want flagged."
+  },
+  {
+   "id": "00c9d03c8d93",
+   "true": true,
+   "label": "harmless",
+   "why": "lib/sensitive-data/maskingExemption.ts adds useSemanticTypes from hooks; true, but that lib file already contains hooks and 2 existed."
+  },
+  {
+   "id": "6dd40d1ebfd4",
+   "true": true,
+   "label": "useful",
+   "why": "New internal/service/cluster packages import internal/config, while config and entity already import internal/service; a maintainer may want to watch for cycles and layering."
+  },
+  {
+   "id": "9d7fa190a57d",
+   "true": true,
+   "label": "harmless",
+   "why": "New registry/response.go in service/cluster imports entity for Session; true but follows the same-day service-to-config pattern and is small."
+  },
+  {
+   "id": "1b74933ed23c",
+   "true": true,
+   "label": "harmless",
+   "why": "Cluster bootstrap file in internal/service imports config; same family as the earlier note, 3 existed."
+  },
+  {
+   "id": "a162f4527c7a",
+   "true": true,
+   "label": "harmless",
+   "why": "New registry client imports entity.Client; true, but the same cluster-package pattern and 1 existed."
+  },
+  {
+   "id": "8e180cb19789",
+   "true": true,
+   "label": "harmless",
+   "why": "event now imports auth/acl for a channel constant; acl is a leaf of constants, so little risk."
+  },
+  {
+   "id": "06443a58796f",
+   "true": true,
+   "label": "annoying",
+   "why": "Fifth note on the cluster subtree importing config (4 existed); no new information."
+  },
+  {
+   "id": "bec0a1cbb2f4",
+   "true": true,
+   "label": "useful",
+   "why": "pkg/vector/alg/dbscan.go imports internal/event; pkg is meant to be standalone, 420 files in internal import pkg and nothing back; first reverse crossing."
+  },
+  {
+   "id": "b55bb1db679d",
+   "true": true,
+   "label": "harmless",
+   "why": "New raptor file imports ToStringBuilder from model.base; the raptor README allows a few utility functions, so true but expected."
+  },
+  {
+   "id": "0807759a42ac",
+   "true": true,
+   "label": "harmless",
+   "why": "TravelOptionsMaker switches to the TransitMode type from model; true, util already imports routing, little signal."
+  },
+  {
+   "id": "3b91a438ae50",
+   "true": true,
+   "label": "annoying",
+   "why": "Another ToStringBuilder import into raptor; the README exempts utilities and the pattern repeats."
+  },
+  {
+   "id": "c5d274e88c92",
+   "true": true,
+   "label": "useful",
+   "why": "Raptor PathStringBuilder now imports routing.core.TraverseMode, violating the raptor README's no-OTP-dependencies design; a maintainer would push back."
+  },
+  {
+   "id": "20f2c22ba9ee",
+   "true": true,
+   "label": "harmless",
+   "why": "New DelegatingTransitAlertServiceImpl in routing imports updater classes; true, Graph already does the same."
+  },
+  {
+   "id": "886080134665",
+   "true": true,
+   "label": "annoying",
+   "why": "Merge of the 2.0-rc branch; ToStringBuilder import into raptor SearchParams, a utility the README exempts; repeat noise."
+  },
+  {
+   "id": "738c831c8726",
+   "true": true,
+   "label": "annoying",
+   "why": "Three more raptor ToStringBuilder imports; repetitive utility imports."
+  },
+  {
+   "id": "a5b7abb1c083",
+   "true": true,
+   "label": "useful",
+   "why": "New model.BookingInfo imports netex.mapping.BookingTime; the core model should not depend on the NeTEx mapper package."
+  },
+  {
+   "id": "e87f6f240f01",
+   "true": true,
+   "label": "harmless",
+   "why": "RoutingContext and StreetEdge import graph_builder.linking types for the vertex linker refactor; true, 5 existed."
+  },
+  {
+   "id": "76a5b32f6979",
+   "true": true,
+   "label": "annoying",
+   "why": "Two more ToStringBuilder imports in raptor, 6 existing."
+  },
+  {
+   "id": "c7216df2af69",
+   "true": true,
+   "label": "annoying",
+   "why": "New raptor class imports ToStringBuilder, 8 existing."
+  },
+  {
+   "id": "89b40f0fb660",
+   "true": true,
+   "label": "harmless",
+   "why": "RoutingRequest and traversal cost model import the DrivingDirection enum from graph_builder; true, 11 existed."
+  },
+  {
+   "id": "46f5ee34b9d3",
+   "true": true,
+   "label": "annoying",
+   "why": "Three raptor search classes add ToStringBuilder, 8 existing."
+  },
+  {
+   "id": "d8f7b9cca7b2",
+   "true": true,
+   "label": "annoying",
+   "why": "McCostParams adds ToStringBuilder, 11 existing."
+  },
+  {
+   "id": "431fc2bd91ec",
+   "true": true,
+   "label": "annoying",
+   "why": "OtpNumberFormat from model.base into raptor, a utility function; repeats."
+  },
+  {
+   "id": "2234416626c8",
+   "true": true,
+   "label": "annoying",
+   "why": "OtpNumberFormat import in raptor, 13 existing."
+  },
+  {
+   "id": "0569c8a75d66",
+   "true": true,
+   "label": "harmless",
+   "why": "New util/logging/MetricsLogging imports routing.graph.Graph; real but the next note about the same class is more informative."
+  },
+  {
+   "id": "9c9131effac8",
+   "true": true,
+   "label": "useful",
+   "why": "New util class MetricsLogging depends on standalone OTPServer and Router, so the low-level util package now depends on app startup."
+  },
+  {
+   "id": "85ce61d1874e",
+   "true": true,
+   "label": "annoying",
+   "why": "ToStringBuilder in raptor SearchParamsBuilder, 13 existing."
+  },
+  {
+   "id": "6a3b9c662b51",
+   "true": false,
+   "label": "annoying",
+   "why": "SystemErrDebugLogger was moved from src/test to src/main (R97) with the same RaptorCostConverter import; the import existed."
+  },
+  {
+   "id": "ed9de01332f7",
+   "true": false,
+   "label": "annoying",
+   "why": "RoutingService was lombok-expanded; the @Delegate already depended on these types, so the explicit imports are mechanical and add no crossing."
+  },
+  {
+   "id": "66cd6449f988",
+   "true": true,
+   "label": "annoying",
+   "why": "Merge of a raptor fix branch; more ToStringBuilder imports in raptor, 14 existing."
+  },
+  {
+   "id": "a42b66648b75",
+   "true": true,
+   "label": "useful",
+   "why": "Timetable in model imports updater classes and a new model class imports standalone config TransitServicePeriod; model now depends on updater and app config."
+  },
+  {
+   "id": "06819fea5b06",
+   "true": true,
+   "label": "harmless",
+   "why": "OtpTransitServiceBuilder imports the gtfs StaySeatedNotAllowed issue class in a large merge diff; real but low information."
+  },
+  {
+   "id": "e6937b19f127",
+   "true": true,
+   "label": "annoying",
+   "why": "51 imports in a large merge; the transit package now holds the domain model and the old raptor-based rule is obsolete, 18 existed."
+  },
+  {
+   "id": "59be24219a18",
+   "true": true,
+   "label": "harmless",
+   "why": "TravelOptionsMaker imports the api ApiRequestMode in a merge; true, a util class that is API-specific."
+  },
+  {
+   "id": "f850c4c663a6",
+   "true": true,
+   "label": "harmless",
+   "why": "SerializedGraphObject imports DataImportIssueSummary from graph_builder; routing already depends on graph_builder, 1 existed."
+  },
+  {
+   "id": "fa2917d397e5",
+   "true": false,
+   "label": "annoying",
+   "why": "UpdateError and UpdateSuccess were moved from model to updater.spi in the same change; they were previously same-package uses, so the move created the import."
+  },
+  {
+   "id": "f25ad4a62be3",
+   "true": true,
+   "label": "annoying",
+   "why": "New transit.model classes import model.BookingInfo; transit is now the domain package and the old rule is obsolete, 34 existed."
+  },
+  {
+   "id": "b629ecb1fc6e",
+   "true": true,
+   "label": "annoying",
+   "why": "RealTimeTripTimes in transit.model imports BookingInfo, 38 existing; obsolete boundary."
+  },
+  {
+   "id": "134acd65f22a",
+   "true": true,
+   "label": "annoying",
+   "why": "Files were moved into transit.model; TransitGroupSelect imports came with the move and the transit-to-routing rule is obsolete, 15 existed."
+  }
+ ]
+}
