@@ -5,7 +5,8 @@ Supported extensions, parsers, compiled queries, parse locks and every
 language-specific node type the parser inspects are derived from
 :data:`LANGUAGES`, so supporting a new language means adding one entry here
 plus its grammar package in ``backend/requirements.txt`` and a sample in
-``tests/test_parser_service.py``.
+``tests/test_parser_service.py``. How a language binds names is described by a
+reader in ``app/parsing/symbols``.
 """
 
 from collections.abc import Callable
@@ -17,6 +18,12 @@ import tree_sitter_java
 import tree_sitter_javascript
 import tree_sitter_python
 import tree_sitter_typescript
+
+from app.parsing.symbols.builder import SymbolReader
+from app.parsing.symbols.go import GoSymbolReader
+from app.parsing.symbols.java import JavaSymbolReader
+from app.parsing.symbols.javascript import JavaScriptSymbolReader
+from app.parsing.symbols.python import PythonSymbolReader
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +45,8 @@ class LanguageSpec:
     function_definitions_query: str
     function_calls_query: str
     class_definitions_query: str
+    symbol_reader: type[SymbolReader]
+    """Reads the scopes, imports and types that calls are resolved with."""
     scope_node_types: frozenset[str]
     """Named enclosing nodes that contribute to a qualified name."""
     call_node_types: frozenset[str]
@@ -81,6 +90,7 @@ PYTHON = LanguageSpec(
 (class_definition
   name: (identifier) @name)
 """,
+    symbol_reader=PythonSymbolReader,
     scope_node_types=frozenset({"class_definition", "function_definition"}),
     call_node_types=frozenset({"call"}),
     anonymous_function_node_types=frozenset({"lambda"}),
@@ -116,6 +126,7 @@ JAVASCRIPT = LanguageSpec(
 (class_declaration
   name: (identifier) @name)
 """,
+    symbol_reader=JavaScriptSymbolReader,
     scope_node_types=frozenset(
         {
             "class_declaration",
@@ -171,6 +182,7 @@ TYPESCRIPT = LanguageSpec(
 (abstract_class_declaration
   name: (type_identifier) @name)
 """,
+    symbol_reader=JavaScriptSymbolReader,
     scope_node_types=frozenset(
         {
             "class_declaration",
@@ -224,6 +236,7 @@ GO = LanguageSpec(
   name: (type_identifier) @name
   type: [(struct_type) (interface_type)])
 """,
+    symbol_reader=GoSymbolReader,
     scope_node_types=frozenset({"function_declaration", "method_declaration"}),
     call_node_types=frozenset({"call_expression"}),
     anonymous_function_node_types=frozenset({"func_literal"}),
@@ -251,6 +264,7 @@ JAVA = LanguageSpec(
 (class_declaration
   name: (identifier) @name)
 """,
+    symbol_reader=JavaSymbolReader,
     scope_node_types=frozenset(
         {
             "class_declaration",

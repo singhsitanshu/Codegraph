@@ -1,6 +1,7 @@
 """Disposable Neo4j verification; requires a working Docker daemon and image."""
 
 import asyncio
+import json
 import shutil
 import subprocess
 import time
@@ -19,6 +20,7 @@ from app.graph.writer import (
     DELETE_OUTGOING_CALLS_QUERY,
     DELETE_STALE_FUNCTIONS_QUERY,
     FETCH_EXISTING_DEFINITIONS_QUERY,
+    FETCH_FILE_SYMBOLS_QUERY,
     MERGE_CALLS_QUERY,
     MERGE_EXTERNAL_CALLS_QUERY,
     MERGE_FILES_QUERY,
@@ -81,6 +83,7 @@ async def _fake_embeddings(texts):
 
 WRITE_QUERIES = [
     FETCH_EXISTING_DEFINITIONS_QUERY,
+    FETCH_FILE_SYMBOLS_QUERY,
     DELETE_FILES_QUERY,
     DELETE_STALE_FUNCTIONS_QUERY,
     DELETE_OUTGOING_CALLS_QUERY,
@@ -174,6 +177,81 @@ def test_persisted_identity_calls_source_and_refresh(disposable_neo4j):
                 await rebuild_repository_graph([payments], REPO, total_repo_tokens=1)
                 with sync_driver.session() as session:
                     assert session.run("MATCH (f:Function {repo_name: $repo}) RETURN collect(f.file_path) AS paths", repo=REPO).single()["paths"] == ["src/payments.py"]
+        finally:
+            await async_driver.close()
+
+    asyncio.run(run())
+
+
+def test_incremental_update_resolves_calls_like_a_full_rebuild(disposable_neo4j):
+    uri, sync_driver = disposable_neo4j
+    unchanged = {
+        "pkg/__init__.py": b"from .impl import make as build\n",
+        "pkg/impl.py": (
+            b"from .base import Base\n"
+            b"class Client(Base):\n"
+            b"    def send(self): pass\n"
+            b"def make() -> Client:\n"
+            b"    return Client()\n"
+        ),
+        "pkg/base.py": b"class Base:\n    def close(self): pass\n",
+    }
+    changed = b"""from pkg import build
+def use(session):
+    client = build()
+    client.send()
+    client.close()
+    session.close()
+"""
+
+    def stored_calls():
+        with sync_driver.session() as session:
+            return session.run(
+                "MATCH (a:Function {repo_name: $repo})-[r:CALLS]->(b) "
+                "RETURN a.qualified_name AS caller, coalesce(b.qualified_name, b.name) AS target, "
+                "b:Function AS internal, r.resolution AS resolution, r.call_count AS count "
+                "ORDER BY caller, target, internal",
+                repo=REPO,
+            ).data()
+
+    async def run():
+        async_driver = AsyncGraphDatabase.driver(uri, auth=("neo4j", PASSWORD))
+        parser = CodeParser()
+
+        async def parse(path, code):
+            return identify_parsed_source(
+                await parser.parse_file(path, code), repository=REPO, file_path=path
+            )
+
+        others = [await parse(path, code) for path, code in unchanged.items()]
+        before = await parse("app.py", b"def use(): pass\n")
+        after = await parse("app.py", changed)
+        try:
+            with (
+                patch("app.graph.writer.get_neo4j_driver", return_value=async_driver),
+                patch("app.graph.queries.get_neo4j_driver", return_value=async_driver),
+                patch("app.ingestion.graph_ingestion.generate_embeddings", side_effect=_fake_embeddings),
+                patch("app.ingestion.graph_ingestion.run_leiden_clustering", new=AsyncMock()),
+                patch("app.ingestion.graph_ingestion.label_and_store_communities", new=AsyncMock()),
+            ):
+                await rebuild_repository_graph([*others, after], REPO, total_repo_tokens=1)
+                full = stored_calls()
+                await rebuild_repository_graph([*others, before], REPO, total_repo_tokens=1)
+                await apply_repository_changes([after], REPO, deleted_file_paths=[])
+                assert stored_calls() == full
+                assert [(row["target"], row["internal"], row["resolution"]) for row in full if row["caller"] == "use"] == [
+                    ("Base.close", True, "receiver_type"),
+                    ("Client.send", True, "receiver_type"),
+                    ("close", False, "external"),
+                    ("make", True, "import"),
+                ]
+                assert '"symbols"' not in json.dumps(await fetch_graph_view(REPO))
+
+                # A graph written before symbols were stored links nothing by name.
+                with sync_driver.session() as session:
+                    session.run("MATCH (f:File {repo_name: $repo}) REMOVE f.symbols", repo=REPO).consume()
+                await apply_repository_changes([after], REPO, deleted_file_paths=[])
+                assert not any(row["internal"] for row in stored_calls())
         finally:
             await async_driver.close()
 

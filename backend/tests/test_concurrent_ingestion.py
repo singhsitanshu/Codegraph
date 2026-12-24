@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from neo4j import Driver
 
-from app.communities.clustering import run_leiden_clustering
+from app.communities.clustering import PROJECT_CODEBASE_GRAPH_QUERY, run_leiden_clustering
 from app.database.driver import close_neo4j_driver
 from app.graph.writer import delete_repository_graph
 from app.ingestion.graph_ingestion import (
@@ -271,3 +271,40 @@ def test_disconnected_stream_releases_the_repository(
         _run(scenario())
 
     assert _stored_files(gds_database) == {}
+
+
+def test_unresolved_calls_to_a_common_name_do_not_join_functions(gds_database: Driver) -> None:
+    """``get`` is defined here, so calls to an unknown ``get`` share nothing."""
+
+    async def scenario() -> None:
+        parser = CodeParser()
+        sources = {
+            "store.py": "def get(): pass\n",
+            "one.py": "def one(x):\n    x.get()\n    x.shared()\ndef alone(x):\n    x.get()\n",
+            "two.py": "def two(x):\n    x.get()\n    x.shared()\n",
+        }
+        files = [
+            identify_parsed_source(
+                await parser.parse_file(path, source.encode()), repository=REPO, file_path=path
+            )
+            for path, source in sources.items()
+        ]
+        with patch("app.ingestion.graph_ingestion.run_leiden_clustering", new=AsyncMock()):
+            await rebuild_repository_graph(files, REPO, total_repo_tokens=1)
+
+    _run(scenario())
+
+    with gds_database.session() as session:
+        projected = session.run(
+            PROJECT_CODEBASE_GRAPH_QUERY, repo_name=REPO, graph_name=f"{REPO}-projection"
+        ).single()
+        session.run("CALL gds.graph.drop($name)", name=f"{REPO}-projection").consume()
+        plan = session.run(
+            "EXPLAIN " + PROJECT_CODEBASE_GRAPH_QUERY, repo_name=REPO, graph_name="unused"
+        ).consume().plan
+
+    assert projected is not None
+    # Three files, four functions and ``shared``; four DEFINES and two CALLS, both ways.
+    assert projected["nodeCount"] == 8
+    assert projected["relationshipCount"] == 12
+    assert "AllNodesScan" not in str(plan)

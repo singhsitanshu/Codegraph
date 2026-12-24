@@ -38,9 +38,16 @@ MATCH (fn:Function {repo_name: $repo_name})
 WHERE fn.entity_id IS NOT NULL
   AND NOT fn.file_path IN $paths
 RETURN fn.entity_id AS entity_id,
-       fn.name AS name,
-       fn.qualified_name AS qualified_name,
-       fn.file_path AS file_path
+       fn.file_path AS file_path,
+       fn.start_line AS start_line,
+       fn.start_column AS start_column
+"""
+
+FETCH_FILE_SYMBOLS_QUERY = """
+MATCH (file:File {repo_name: $repo_name})
+WHERE NOT file.path IN $paths
+RETURN file.path AS path,
+       file.symbols AS symbols
 """
 
 DELETE_FILES_QUERY = """
@@ -73,7 +80,8 @@ UNWIND $batch AS file
 MERGE (repository:Repository {repo_name: $repo_name})
 ON CREATE SET repository.name = $repo_name
 MERGE (f:File {path: file.path, repo_name: $repo_name})
-SET f.updated_at = datetime()
+SET f.updated_at = datetime(),
+    f.symbols = file.symbols
 MERGE (repository)-[:CONTAINS]->(f)
 """
 
@@ -168,8 +176,8 @@ class RepositoryGraphWriter:
     async def fetch_definitions_outside(
         self,
         paths: list[str],
-    ) -> list[dict[str, str]]:
-        """Return the identity fields of stored functions not in ``paths``."""
+    ) -> list[dict[str, Any]]:
+        """Return the identity and position of stored functions not in ``paths``."""
 
         result = await self._session.run(
             FETCH_EXISTING_DEFINITIONS_QUERY,
@@ -179,11 +187,21 @@ class RepositoryGraphWriter:
         return [
             record
             for record in await result.data()
-            if all(
-                isinstance(record.get(key), str)
-                for key in ("entity_id", "name", "qualified_name", "file_path")
-            )
+            if all(isinstance(record.get(key), str) for key in ("entity_id", "file_path"))
         ]
+
+    async def fetch_file_symbols_outside(self, paths: list[str]) -> list[dict[str, Any]]:
+        """Return the stored symbols of every file not in ``paths``.
+
+        ``symbols`` is ``None`` for files written before symbols were stored.
+        """
+
+        result = await self._session.run(
+            FETCH_FILE_SYMBOLS_QUERY,
+            repo_name=self._repo_name,
+            paths=paths,
+        )
+        return await result.data()
 
     async def store_token_baseline(
         self,

@@ -16,6 +16,7 @@ from app.parsing.parse_results import (
     ParsedSource,
     field_values,
 )
+from app.parsing.symbols.builder import SymbolReader
 
 
 logger = logging.getLogger(__name__)
@@ -270,6 +271,7 @@ class CodeParser:
         root_node: Node,
         source_code: bytes,
         definitions: list[_CapturedDefinition],
+        symbols: SymbolReader,
     ) -> tuple[dict[int, list[CallSite]], list[CallSite]]:
         """Attribute syntax to the innermost captured lexical function body.
 
@@ -299,6 +301,8 @@ class CodeParser:
                 receiver = call_node.child_by_field_name(spec.call_receiver_field)
                 if receiver is not None:
                     syntax = f"{cls._text(receiver, source_code)}.{syntax}"
+            else:
+                receiver = symbols.receiver(target)
             call = CallSite(
                 name=cls._text(name_node, source_code),
                 syntax=syntax,
@@ -306,6 +310,8 @@ class CodeParser:
                 end_line=cls._line_end(call_node),
                 start_column=call_node.start_point.column,
                 end_column=call_node.end_point.column,
+                receiver=None if receiver is None else symbols.expression(receiver),
+                scope=symbols.scope_of_call(call_node),
             )
             # The nearest enclosing body is the innermost lexical owner. Walking
             # ancestors avoids checking every definition for every call site.
@@ -355,12 +361,14 @@ class CodeParser:
             root_node,
             source_code,
         )
+        symbols = language.spec.symbol_reader(root_node, language.spec.call_node_types)
         owned_calls, unattributed_calls = self._capture_call_sites(
             language.spec,
             queries.function_calls,
             root_node,
             source_code,
             definitions,
+            symbols,
         )
 
         return ParsedSource(
@@ -396,6 +404,7 @@ class CodeParser:
                     source_code,
                 )
             ),
+            symbols=symbols.symbols,
         )
 
     async def parse_file(
