@@ -18,6 +18,15 @@ def _node(
     )
 
 
+def test_stored_source_and_symbols_stay_out_of_the_graph_payload() -> None:
+    serialized = serialize_node(
+        _node(path="src/a.py", symbols="[1]", raw_code="def a(): ...", embedding=[0.1])
+    )
+
+    assert serialized["data"]["path"] == "src/a.py"
+    assert not {"symbols", "raw_code", "embedding"} & serialized["data"].keys()
+
+
 def test_function_serialization_exposes_leiden_community_alias() -> None:
     node = _node(
         name="process_payment",

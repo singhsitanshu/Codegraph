@@ -32,7 +32,8 @@ from app.ingestion import ingestion_progress
 from app.ingestion.batching import chunk_data
 from app.ingestion.graph_records import extract_graph_records, resolve_calls
 from app.parsing.entity_identity import normalize_repository_path
-from app.parsing.parse_results import IdentifiedFile
+from app.parsing.parse_results import CallSite, IdentifiedFile
+from app.parsing.symbols.records import decode_symbols, encode_symbols
 from app.tokens import DEFAULT_TOKEN_MODEL
 
 
@@ -99,12 +100,36 @@ class _GraphRecords:
     external_calls: list[dict[str, Any]]
 
 
+def _decode_stored_files(
+    repo_name: str, stored_files: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Read stored symbols, leaving out files whose symbols cannot be read.
+
+    Calls into such a file stay unresolved until the repository is ingested
+    again, because nothing tells which of its functions a caller can reach.
+    """
+
+    files = [
+        {"path": file["path"], "symbols": symbols}
+        for file in stored_files
+        if (symbols := decode_symbols(file["symbols"])) is not None
+    ]
+    if len(files) != len(stored_files):
+        logger.warning(
+            "%d of %d stored files of %s have no readable symbols; "
+            "ingest the repository again to link calls to them",
+            len(stored_files) - len(files), len(stored_files), repo_name,
+        )
+    return files
+
+
 def _resolve_records(
     repo_name: str,
     files: list[dict[str, Any]],
     functions: list[dict[str, Any]],
-    function_calls: dict[str, list[str]],
+    function_calls: dict[str, list[CallSite]],
     existing_definitions: list[dict[str, Any]],
+    existing_files: list[dict[str, Any]],
 ) -> _GraphRecords:
     """Resolve calls against the written and the already stored definitions."""
 
@@ -113,6 +138,8 @@ def _resolve_records(
         functions,
         function_calls,
         [*existing_definitions, *functions],
+        [*existing_files, *files],
+        repo_name,
     )
     logger.info(
         "Ingestion %s: resolved %d functions and %d call edges in %.2fs",
@@ -120,7 +147,7 @@ def _resolve_records(
         perf_counter() - stage_started,
     )
     return _GraphRecords(
-        files=files,
+        files=[{**file, "symbols": encode_symbols(file["symbols"])} for file in files],
         functions=[
             {
                 **function,
@@ -252,6 +279,7 @@ async def rebuild_repository_graph_with_progress(
         repo_name,
         *extract_graph_records(files, repo_name),
         existing_definitions=[],
+        existing_files=[],
     )
     async with repository_write_lock(repo_name):
         async with open_repository_graph_writer(repo_name) as graph:
@@ -308,6 +336,9 @@ async def apply_repository_changes(
                 function_calls,
                 existing_definitions=await graph.fetch_definitions_outside(
                     affected_paths
+                ),
+                existing_files=_decode_stored_files(
+                    repo_name, await graph.fetch_file_symbols_outside(affected_paths)
                 ),
             )
             if deleted_paths:

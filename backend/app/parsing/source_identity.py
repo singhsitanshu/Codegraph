@@ -45,4 +45,5 @@ def identify_parsed_source(
             )
             for function in parsed_source.functions
         ),
+        symbols=parsed_source.symbols,
     )

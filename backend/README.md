@@ -44,7 +44,7 @@ docker compose --env-file backend/.env up -d --force-recreate neo4j
 ## Ingestion performance
 
 Call attribution walks the syntax tree's enclosing bodies, and target resolution
-builds one repository lookup index before processing call sites. Unresolved calls
+indexes the repository's symbols once and remembers what each name resolved to. Unresolved calls
 use separate indexed Function and File lookups in Neo4j. These paths preserve the
 identity and ambiguity rules without repeatedly scanning every definition or node.
 
@@ -103,8 +103,8 @@ an `APIRouter` and include that router in `app/main.py`. A module that queries
 Neo4j must be listed in `PERSISTENCE_MODULES` in `tests/test_layering.py`,
 which rejects database access, FastAPI imports and import cycles elsewhere.
 
-To add a language, add one `LanguageSpec` in `app/parsing/languages.py`, its
-grammar package in `requirements.txt` and a sample in
+To add a language, add one `LanguageSpec` in `app/parsing/languages.py`, a
+symbol reader in `app/parsing/symbols` for how it binds names, its grammar package in `requirements.txt` and a sample in
 `tests/test_parser_service.py`. The grammar must expose `parameters` and `body`
 fields on its function definitions.
 

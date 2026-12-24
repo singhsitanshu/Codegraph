@@ -1,8 +1,8 @@
 """Graph records derived from identified source files.
 
 Identified files are flattened into the File and Function records the graph
-stores, and each function's call names are resolved to the definitions they
-refer to. Records are plain dicts shaped like the persistence layer's query
+stores, and each function's calls are resolved to the definitions they refer
+to. Records are plain dicts shaped like the persistence layer's query
 parameters; nothing here touches the database.
 """
 
@@ -10,7 +10,8 @@ import logging
 from collections.abc import Iterable
 from typing import Any
 
-from app.parsing.parse_results import IdentifiedFile, IdentifiedFunction
+from app.ingestion.call_resolution import CallResolver
+from app.parsing.parse_results import CallSite, IdentifiedFile, IdentifiedFunction
 
 
 logger = logging.getLogger(__name__)
@@ -41,16 +42,17 @@ def _function_record(
 def extract_graph_records(
     parsed_files: list[IdentifiedFile],
     repo_name: str,
-) -> tuple[list[dict[str, str]], list[dict[str, Any]], dict[str, list[str]]]:
-    """Flatten identified files into File records, Function records, and call names.
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, list[CallSite]]]:
+    """Flatten identified files into File records, Function records, and calls.
 
-    The third value maps each caller ``entity_id`` to the callee names the
-    parser attributed to that function's body, in source order.
+    A File record holds the file's path and its symbols. The third value maps
+    each caller ``entity_id`` to the calls the parser attributed to that
+    function's body, in source order.
     """
 
-    files: list[dict[str, str]] = []
+    files: list[dict[str, Any]] = []
     functions: list[dict[str, Any]] = []
-    function_calls: dict[str, list[str]] = {}
+    function_calls: dict[str, list[CallSite]] = {}
     seen_files: set[str] = set()
 
     for parsed_file in parsed_files:
@@ -61,7 +63,7 @@ def extract_graph_records(
             )
         if parsed_file.file_path not in seen_files:
             seen_files.add(parsed_file.file_path)
-            files.append({"path": parsed_file.file_path})
+            files.append({"path": parsed_file.file_path, "symbols": parsed_file.symbols})
 
         for function in parsed_file.functions:
             if function.entity_id in function_calls:
@@ -72,62 +74,37 @@ def extract_graph_records(
                 )
                 continue
             functions.append(_function_record(function, parsed_file))
-            function_calls[function.entity_id] = [
-                call.name for call in function.calls
-            ]
+            function_calls[function.entity_id] = list(function.calls)
 
     return files, functions, function_calls
 
 
-def _append_index(index: dict[Any, list[str]], key: Any, entity_id: str) -> None:
-    index.setdefault(key, []).append(entity_id)
-
-
 def resolve_calls(
     functions: list[dict[str, Any]],
-    function_calls: dict[str, list[str]],
+    function_calls: dict[str, list[CallSite]],
     definitions: Iterable[dict[str, Any]],
+    files: Iterable[dict[str, Any]],
+    repo_name: str,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, list[str]]]:
-    """Map call names to Function IDs without collapsing same-named definitions.
+    """Map calls to Function IDs where the syntax proves which one is meant.
 
-    A callee resolves to exactly one definition: first the nearest enclosing
-    lexical scope in the caller's file, then a unique same-file name, then a
-    unique repository-wide name. Names that never match become external calls;
-    names with several equally plausible definitions are recorded as ambiguous
-    on the caller instead of being linked to an arbitrary one.
+    ``definitions`` and ``files`` describe the whole repository, not only the
+    callers. Calls that no evidence ties to a repository function become
+    external; a call that reaches several definitions of one name is recorded
+    as ambiguous on the caller instead of being linked to an arbitrary one.
     """
 
-    by_scope: dict[tuple[str, str], list[str]] = {}
-    by_file_name: dict[tuple[str, str], list[str]] = {}
-    by_name: dict[str, list[str]] = {}
-    for definition in definitions:
-        entity_id = definition["entity_id"]
-        file_path = definition["file_path"]
-        name = definition["name"]
-        _append_index(by_scope, (file_path, definition["qualified_name"]), entity_id)
-        _append_index(by_file_name, (file_path, name), entity_id)
-        _append_index(by_name, name, entity_id)
-
-    def resolve(caller: dict[str, Any], name: str) -> tuple[list[str], str]:
-        file_path = caller["file_path"]
-        scope = caller["qualified_name"].split(".")
-        for depth in range(len(scope), -1, -1):
-            qualified_name = ".".join([*scope[:depth], name])
-            matches = by_scope.get((file_path, qualified_name), [])
-            if matches:
-                return matches, "lexical_scope"
-        matches = by_file_name.get((file_path, name), [])
-        if matches:
-            return matches, "same_file"
-        return by_name.get(name, []), "repository_unique"
-
+    resolver = CallResolver(
+        {file["path"]: file["symbols"] for file in files}, definitions, repo_name
+    )
     internal: dict[tuple[str, str], dict[str, Any]] = {}
     external: dict[tuple[str, str], dict[str, Any]] = {}
     ambiguous: dict[str, list[str]] = {}
     for caller in functions:
         caller_id = caller["entity_id"]
-        for name in function_calls.get(caller_id, []):
-            matches, resolution = resolve(caller, name)
+        for call in function_calls.get(caller_id, []):
+            name = call.name
+            matches, resolution = resolver.resolve(caller["file_path"], call)
             if len(matches) > 1:
                 names = ambiguous.setdefault(caller_id, [])
                 if name not in names:

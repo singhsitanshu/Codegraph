@@ -496,7 +496,10 @@ def test_incremental_update_keeps_identity_and_incoming_edges(
             "def target():\n    pass\n\ndef removed():\n    pass\n",
             file_path=library_path,
         ),
-        _parse("def caller():\n    target()\n", file_path="src/app.py"),
+        _parse(
+            "from src.library import target\n\ndef caller():\n    target()\n",
+            file_path="src/app.py",
+        ),
         _parse("def obsolete():\n    pass\n", file_path="src/obsolete.py"),
     ]
     second_version = [
@@ -555,7 +558,7 @@ def test_incremental_update_keeps_identity_and_incoming_edges(
     assert functions[1]["entity_id"] == target_id
     assert functions[1]["raw_code"] == "def target():\n    return 1"
     assert files == ["src/app.py", library_path]
-    assert incoming == ["repository_unique"]
+    assert incoming == ["import"]
 
 
 
