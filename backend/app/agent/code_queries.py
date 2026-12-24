@@ -100,25 +100,56 @@ ORDER BY CASE
 LIMIT $limit
 """
 
-# Source is returned only for a single match, so listing the candidates for an
-# ambiguous name never loads their code.
-FUNCTION_SOURCE_QUERY = """
-MATCH (fn:Function {repo_name: $repo_name})
-WHERE (fn.name = $func_name OR fn.qualified_name = $func_name)
-  AND ($file_path IS NULL OR fn.file_path = $file_path)
-  AND ($start_line IS NULL OR fn.start_line = $start_line)
-WITH fn
-ORDER BY fn.file_path, fn.start_line, fn.start_column
-LIMIT $limit
-WITH collect(fn) AS matches
+# Resolves each request on its own. Source is returned only for a single match,
+# so listing the candidates for an ambiguous name never loads their code.
+FUNCTION_SOURCES_QUERY = """
+UNWIND range(0, size($requests) - 1) AS request_index
+WITH request_index, $requests[request_index] AS request
+CALL (request) {
+    MATCH (fn:Function {repo_name: $repo_name})
+    WHERE (fn.name = request.name OR fn.qualified_name = request.name)
+      AND (request.file_path IS NULL OR fn.file_path = request.file_path)
+      AND (request.start_line IS NULL OR fn.start_line = request.start_line)
+    WITH fn
+    ORDER BY fn.file_path, fn.start_line, fn.start_column
+    LIMIT $limit
+    RETURN collect(fn) AS matches
+}
 UNWIND matches AS fn
-RETURN elementId(fn) AS node_id,
+RETURN request_index,
+       elementId(fn) AS node_id,
        coalesce(fn.qualified_name, fn.name) AS function_name,
        fn.file_path AS file_path,
        fn.signature AS signature,
        fn.start_line AS start_line,
+       fn.start_column AS start_column,
        fn.end_line AS end_line,
+       fn.end_column AS end_column,
        CASE WHEN size(matches) = 1 THEN fn.raw_code END AS code
+ORDER BY request_index, file_path, start_line, start_column
+"""
+
+FUNCTION_SIZES_QUERY = """
+MATCH (fn:Function {repo_name: $repo_name})
+WHERE fn.file_path IN $file_paths
+RETURN fn.file_path AS file_path,
+       fn.start_line AS start_line,
+       fn.start_column AS start_column,
+       fn.end_line AS end_line,
+       fn.end_column AS end_column,
+       size(coalesce(fn.raw_code, '')) AS characters
+"""
+
+# Ingestion records the simple names a caller uses that match several
+# definitions, instead of linking the call to an arbitrary one.
+POSSIBLE_CALLERS_QUERY = """
+MATCH (caller:Function {repo_name: $repo_name})
+WHERE $simple_name IN caller.ambiguous_calls
+RETURN coalesce(caller.qualified_name, caller.name) AS caller,
+       caller.file_path AS file_path,
+       caller.start_line AS start_line
+ORDER BY file_path, start_line, caller
+LIMIT $limit
 """
 
 
@@ -214,20 +245,48 @@ async def find_functions_by_name(
     )
 
 
-async def fetch_function_source(
+async def fetch_function_sources(
     repo_name: str,
-    function_name: str,
-    file_path: str | None,
-    start_line: int | None,
+    requests: list[dict[str, Any]],
     limit: int,
 ) -> list[dict[str, Any]]:
-    """Return the definitions with this name, with ``code`` only if just one."""
+    """Return the definitions matching each request's name, file and start line.
+
+    Rows carry the ``request_index`` they answer, and ``code`` only when that
+    request matches a single definition.
+    """
 
     return await _read_records(
-        FUNCTION_SOURCE_QUERY,
+        FUNCTION_SOURCES_QUERY,
         repo_name=repo_name,
-        func_name=function_name,
-        file_path=file_path,
-        start_line=start_line,
+        requests=requests,
+        limit=limit,
+    )
+
+
+async def fetch_function_sizes(
+    repo_name: str,
+    file_paths: list[str],
+) -> list[dict[str, Any]]:
+    """Return the span and code size of every function in these files."""
+
+    return await _read_records(
+        FUNCTION_SIZES_QUERY,
+        repo_name=repo_name,
+        file_paths=file_paths,
+    )
+
+
+async def fetch_possible_callers(
+    repo_name: str,
+    simple_name: str,
+    limit: int,
+) -> list[dict[str, Any]]:
+    """Return functions that call this name without one resolved definition."""
+
+    return await _read_records(
+        POSSIBLE_CALLERS_QUERY,
+        repo_name=repo_name,
+        simple_name=simple_name,
         limit=limit,
     )

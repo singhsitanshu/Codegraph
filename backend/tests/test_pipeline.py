@@ -11,12 +11,17 @@ import pytest
 from fastapi.testclient import TestClient
 from neo4j import Driver
 
-from app.agent.code_queries import fetch_function_source, search_functions_by_embedding
+from app.agent.code_queries import (
+    fetch_function_sizes,
+    fetch_function_sources,
+    fetch_possible_callers,
+    search_functions_by_embedding,
+)
 from app.agent.graph import (
     CodeAgentAnswer,
     build_repository_tools,
 )
-from app.agent.source_reading import OpenedFunction, SourceReading
+from app.agent.source_reading import OpenedFunction, SourceReading, Span
 from app.database.driver import close_neo4j_driver
 from app.embeddings.constants import EMBEDDING_DIMENSIONS
 from app.graph.schema import initialize_database
@@ -352,11 +357,11 @@ def test_api_chat_endpoint() -> None:
                             node_id="4:abc:12",
                             name="Session.send",
                             file_path="src/sessions.py",
-                            start_line=10,
-                            end_line=42,
+                            span=Span((10, 4), (42, 20)),
                             tokens=312,
                         )
                     ],
+                    file_tokens={"src/sessions.py": 2_000},
                 ),
             )
         ),
@@ -384,8 +389,9 @@ def test_api_chat_endpoint() -> None:
                 }
             ],
             "tokens_used": 312,
-            "token_limit": 8_000,
+            "token_limit": 5_000,
             "limit_reached": False,
+            "turn_limit_reached": False,
         },
     }
 
@@ -513,24 +519,26 @@ def test_agent_finds_and_reads_functions_in_its_own_repository(
                 tool.name: tool
                 for tool in build_repository_tools(TEST_REPO_NAME, reading)
             }
-            find, read = tools["find_functions_by_name"], tools["read_function_source"]
+            find = tools["find_functions_by_name"]
+
+            async def read(**request: object) -> str:
+                return await tools["read_functions"].ainvoke({"functions": [request]})
+
             outputs = {
                 "in_file": await tools["list_functions_in_file"].ainvoke(
                     {"file_path": "src/a.py"}
                 ),
                 "found": await find.ainvoke({"name": "send"}),
-                "ambiguous": await read.ainvoke({"function_name": "send"}),
-                "by_line": await read.ainvoke(
-                    {"function_name": "send", "file_path": "src/a.py", "start_line": 2}
+                "ambiguous": await read(name="send"),
+                "by_line": await read(
+                    name="send", file_path="src/a.py", start_line=2
                 ),
-                "by_qualified_name": await read.ainvoke({"function_name": "Beta.send"}),
-                "wrong_file": await read.ainvoke(
-                    {"function_name": "Beta.send", "file_path": "src/b.py"}
-                ),
-                "other_repository": await read.ainvoke({"function_name": "secret"}),
+                "by_qualified_name": await read(name="Beta.send"),
+                "wrong_file": await read(name="Beta.send", file_path="src/b.py"),
+                "other_repository": await read(name="secret"),
             }
-            candidates = await fetch_function_source(
-                TEST_REPO_NAME, "send", None, None, limit=5
+            candidates = await fetch_function_sources(
+                TEST_REPO_NAME, [{"name": "missing"}, {"name": "send"}], limit=5
             )
             return outputs, candidates
         finally:
@@ -565,11 +573,13 @@ def test_agent_finds_and_reads_functions_in_its_own_repository(
     assert "Alpha.send(self) (src/a.py:2-3)" in outputs["ambiguous"]
     assert "Beta.send(self) (src/a.py:6-7)" in outputs["ambiguous"]
     assert "SEND" not in outputs["ambiguous"]
-    assert [candidate["code"] for candidate in candidates] == [None, None]
+    assert [
+        (candidate["request_index"], candidate["code"]) for candidate in candidates
+    ] == [(1, None), (1, None)]
     assert outputs["by_line"].endswith(f":\n{alpha_source}")
     assert outputs["by_qualified_name"].endswith("return 'beta'")
-    assert outputs["wrong_file"].startswith("No function matches")
-    assert outputs["other_repository"].startswith("No function matches")
+    assert outputs["wrong_file"].startswith("[1] No function matches")
+    assert outputs["other_repository"].startswith("[1] No function matches")
 
     assert [function.name for function in reading.functions] == ["Alpha.send", "Beta.send"]
     with db_cleanup.session() as session:
@@ -579,6 +589,86 @@ def test_agent_finds_and_reads_functions_in_its_own_repository(
             repo_name=TEST_REPO_NAME,
         ).value()
     assert [function.node_id for function in reading.functions] == stored_ids
+
+
+def test_agent_queries_read_scope_and_possible_callers(db_cleanup: Driver) -> None:
+    """Measure files and list unresolved calls, from one repository only."""
+
+    outer_source = "def outer():\n    def inner():\n        return 1\n    return inner()"
+    last_source = "def last():\n    return 'é'"
+    repository = [
+        _parse(f"{outer_source}\n\n{last_source}\n", file_path="src/a.py"),
+        _parse(
+            "class Alpha:\n    def send(self):\n        pass\n\n"
+            "class Beta:\n    def send(self):\n        pass\n",
+            file_path="src/b.py",
+        ),
+        _parse("def caller(client):\n    client.send()\n", file_path="src/c.py"),
+    ]
+    other_repository = [
+        _parse(
+            "class Alpha:\n    def send(self):\n        pass\n\n"
+            "class Beta:\n    def send(self):\n        pass\n\n"
+            "def intruder(client):\n    client.send()\n",
+            repo_name=OTHER_TEST_REPO_NAME,
+            file_path="src/a.py",
+        )
+    ]
+    reading = SourceReading()
+
+    async def save_and_query():
+        try:
+            await rebuild_repository_graph(repository, TEST_REPO_NAME, total_repo_tokens=1)
+            await rebuild_repository_graph(
+                other_repository, OTHER_TEST_REPO_NAME, total_repo_tokens=1
+            )
+            tools = {
+                tool.name: tool
+                for tool in build_repository_tools(TEST_REPO_NAME, reading)
+            }
+            return (
+                await fetch_function_sizes(TEST_REPO_NAME, ["src/a.py"]),
+                await fetch_possible_callers(TEST_REPO_NAME, "send", limit=5),
+                await tools["read_functions"].ainvoke(
+                    {"functions": [{"name": name} for name in ("last", "outer", "inner")]}
+                ),
+                await tools["read_functions"].ainvoke({"functions": [{"name": ""}]}),
+                await tools["query_graph_blast_radius"].ainvoke(
+                    {"function_name": "Alpha.send"}
+                ),
+            )
+        finally:
+            await close_neo4j_driver()
+
+    with patch(
+        "app.ingestion.graph_ingestion.generate_embeddings",
+        side_effect=_fake_embeddings,
+    ), patch(
+        "app.ingestion.graph_ingestion.run_leiden_clustering",
+        new=AsyncMock(),
+    ), patch(
+        "app.ingestion.graph_ingestion.label_and_store_communities",
+        new=AsyncMock(),
+    ):
+        sizes, possible_callers, source, invalid, blast_radius = asyncio.run(save_and_query())
+
+    assert sorted(size["characters"] for size in sizes) == sorted(
+        map(len, ["def inner():\n        return 1", outer_source, last_source])
+    )
+    assert possible_callers == [
+        {"caller": "caller", "file_path": "src/c.py", "start_line": 1}
+    ]
+    payload = json.loads(blast_radius)
+    assert payload["callers"] == []
+    assert payload["possible callers (unconfirmed)"] == possible_callers
+
+    assert "[3] The source of outer.inner() (src/a.py:2-3) was already provided" in source
+    assert [function.name for function in reading.functions] == ["last", "outer"]
+    # inner is part of outer, so it is not counted again.
+    assert reading.file_tokens == {
+        "src/a.py": (len(outer_source) + len(last_source)) // 4
+    }
+    assert invalid.startswith("[1] Invalid request: name")
 
 
 def test_initialize_database_creates_function_identity_constraint(

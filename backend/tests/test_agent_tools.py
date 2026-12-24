@@ -21,7 +21,7 @@ from app.agent.graph import (
     ARCHITECTURE_TOOL_NAME,
     CODE_AGENT_SYSTEM_PROMPT,
     FIND_FUNCTIONS_TOOL_NAME,
-    READ_FUNCTION_TOOL_NAME,
+    READ_FUNCTIONS_TOOL_NAME,
     ask_code_agent,
     build_repository_tools,
 )
@@ -50,13 +50,14 @@ def test_code_agent_system_prompt_requires_structured_markdown() -> None:
     assert ARCHITECTURE_TOOL_NAME in TOOLS
     assert "labeled architectural" in rendered_prompt
     assert "function count" in rendered_prompt
-    for tool_name in (FIND_FUNCTIONS_TOOL_NAME, READ_FUNCTION_TOOL_NAME):
+    for tool_name in (FIND_FUNCTIONS_TOOL_NAME, READ_FUNCTIONS_TOOL_NAME):
         assert f"`{tool_name}`" in rendered_prompt
         assert tool_name in TOOLS
-    assert "8,000 tokens" in rendered_prompt
+    assert "tokens" not in rendered_prompt
     assert "Only the code of functions can be read" in rendered_prompt
-    assert "call tools before answering" in rendered_prompt
-    assert "never decline or ask to narrow the scope" in rendered_prompt
+    assert "functions of each relevant part before answering" in rendered_prompt
+    assert "never recall or reconstruct it" in rendered_prompt
+    assert "never decline" in rendered_prompt
     assert "unless a tool returned it" in rendered_prompt
 
 
@@ -198,7 +199,7 @@ def test_blast_radius_surfaces_external_target_status() -> None:
     payload = json.loads(output)
     assert payload["target_is_external"] is True
     assert payload["callers"][0]["target_is_external"] is True
-    run_query.assert_awaited_once_with(
+    run_query.assert_any_await(
         CALLERS_QUERY,
         repo_name="owner/repository",
         func_name="Exception",
@@ -294,7 +295,10 @@ def test_analyze_architectural_subsystems_returns_scoped_communities() -> None:
         records,
     )
 
-    assert json.loads(output) == records
+    summaries, _, note = output.partition("\n")
+    assert json.loads(summaries) == records
+    assert "not evidence" in note
+    assert "Open functions before explaining behaviour" in note
     run_query.assert_awaited_once_with(
         ARCHITECTURAL_SUBSYSTEMS_QUERY,
         repo_name="owner/repository",
@@ -311,9 +315,7 @@ def test_analyze_architectural_subsystems_returns_scoped_communities() -> None:
         ("semantic_code_search", {"query": "payments", "top_k": 0}),
         ("semantic_code_search", {"query": "payments", "top_k": 21}),
         ("find_functions_by_name", {"name": " "}),
-        ("read_function_source", {"function_name": " "}),
-        ("read_function_source", {"function_name": "send", "file_path": ""}),
-        ("read_function_source", {"function_name": "send", "start_line": 0}),
+        ("read_functions", {"functions": []}),
     ],
 )
 def test_tools_reject_invalid_llm_arguments_before_querying(
@@ -354,7 +356,7 @@ def test_code_agent_runs_with_tools_bound_to_the_requested_repository() -> None:
         "semantic_code_search",
         "analyze_architectural_subsystems",
         "find_functions_by_name",
-        "read_function_source",
+        "read_functions",
     ]
     output, run_query = _invoke_tool(
         registered_tools[1],

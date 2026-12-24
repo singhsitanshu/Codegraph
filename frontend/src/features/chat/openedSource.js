@@ -29,6 +29,7 @@ export function readOpenedSource(source) {
     tokensUsed: source.tokens_used,
     tokenLimit: source.token_limit,
     limitReached: source.limit_reached,
+    turnLimitReached: source.turn_limit_reached === true,
   };
 }
 
@@ -39,8 +40,24 @@ export function describeOpenedSource({
   tokensUsed,
   tokenLimit,
   limitReached,
+  turnLimitReached,
 }) {
   const count = functions.length;
+  const notices = [];
+  if (limitReached) {
+    // The limit grows as the agent opens more files, so a function refused
+    // early might fit the final limit shown here, or have been opened later.
+    notices.push({
+      title: "Code limit reached.",
+      text: `At least one function did not fit when the agent asked for it, so its code may be missing from this answer. The limit for this question ended at ${formatCount(tokenLimit)} tokens.`,
+    });
+  }
+  if (turnLimitReached) {
+    notices.push({
+      title: "Step limit reached.",
+      text: "The agent ran out of steps for this question, so this answer may be incomplete.",
+    });
+  }
   return {
     summary:
       count === 0
@@ -49,9 +66,7 @@ export function describeOpenedSource({
     usage:
       count === 0
         ? ""
-        : `${formatCount(tokensUsed)} of ${formatCount(tokenLimit)} tokens`,
-    limitNotice: limitReached
-      ? `At least one function did not fit in the ${formatCount(tokenLimit)}-token limit, so its code was not read for this answer.`
-      : "",
+        : `${formatCount(tokensUsed)} of ${formatCount(tokenLimit)} tokens for this question`,
+    notices,
   };
 }

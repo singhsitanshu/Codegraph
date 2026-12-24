@@ -77,9 +77,19 @@ for raw measurements, graph verification, and the reproduction command.
 ## Source the agent may read
 
 Chat answers structure questions from the graph. For behavior questions the
-agent can open one stored function at a time, up to `SOURCE_TOKEN_LIMIT` (8,000)
-tokens per question, set in `app/agent/source_reading.py`. A function that does
-not fit in what remains is refused whole. The response lists what was opened:
+agent opens stored functions by name, several per call. The source it may open
+for one question is limited to `min(16,000, 4,000 + W / 2)` tokens, where `W` is
+the function code stored for the files it has opened functions from. The limit
+adapts because a question about one small file needs little source and one that
+spans many files needs more. A function that does not fit is refused whole. The
+rule is in `app/agent/source_reading.py`.
+
+A question gets at most `MAX_MODEL_CALLS` (15) model calls, set in
+`app/agent/graph.py`: the first must use a tool, and the last gets no tools and
+must answer. To try another chat model, change `_get_code_model` there; it must
+accept a forced first tool call (`tool_choice="any"`).
+
+The response lists what was opened:
 
 ```json
 {
@@ -96,15 +106,18 @@ not fit in what remains is refused whole. The response lists what was opened:
       }
     ],
     "tokens_used": 312,
-    "token_limit": 8000,
-    "limit_reached": false
+    "token_limit": 5000,
+    "limit_reached": false,
+    "turn_limit_reached": false
   }
 }
 ```
 
-`limit_reached` is true once any read was refused for the limit. Tokens are
+`limit_reached` is true once any read was refused for the limit, and
+`turn_limit_reached` once the last model call was used. Function tokens are
 counted with the `gpt-4o` tiktoken encoding, which only approximates Claude's
-tokenizer, so this caps our count of source, not billed usage.
+tokenizer, so this caps our count of source, not billed usage. `W` is estimated
+at four characters per token, but is never less than what was read.
 
 ## Extending the backend
 

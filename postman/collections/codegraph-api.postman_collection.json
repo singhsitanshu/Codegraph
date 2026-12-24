@@ -220,6 +220,7 @@
                   "    pm.expect(source).to.be.an('object');",
                   "    pm.expect(source.functions).to.be.an('array');",
                   "    pm.expect(source.limit_reached).to.be.a('boolean');",
+                  "    pm.expect(source.turn_limit_reached).to.be.a('boolean');",
                   "    source.functions.forEach(function (item) {",
                   "        ['node_id', 'name', 'file_path'].forEach(function (key) { pm.expect(item[key], key).to.be.a('string').and.not.empty; });",
                   "        ['start_line', 'end_line', 'tokens'].forEach(function (key) { pm.expect(Number.isInteger(item[key]) && item[key] > 0, 'positive integer ' + key).to.be.true; });",

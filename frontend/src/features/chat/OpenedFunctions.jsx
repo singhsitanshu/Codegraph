@@ -3,7 +3,7 @@ import { describeOpenedSource } from "./openedSource.js";
 // Lists the functions whose code the agent read for one answer. `disabled`
 // keeps the list readable when there is no repository to load their code from.
 export default function OpenedFunctions({ source, disabled, onOpenFunction }) {
-  const { summary, usage, limitNotice } = describeOpenedSource(source);
+  const { summary, usage, notices } = describeOpenedSource(source);
 
   return (
     <div className="mt-3 border-t border-[#e3e9e4] pt-2.5 text-[11px] leading-4 text-[#5d7069]">
@@ -33,14 +33,15 @@ export default function OpenedFunctions({ source, disabled, onOpenFunction }) {
           ))}
         </ul>
       )}
-      {limitNotice && (
+      {notices.map(({ title, text }) => (
         <p
+          key={title}
           role="status"
           className="mt-2 rounded-lg border border-[#e6d3a3] bg-[#fdf8e9] px-2.5 py-1.5 text-[#6f5613]"
         >
-          <strong>Code limit reached.</strong> {limitNotice}
+          <strong>{title}</strong> {text}
         </p>
-      )}
+      ))}
     </div>
   );
 }

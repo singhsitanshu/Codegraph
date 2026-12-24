@@ -11,7 +11,7 @@ The resulting graph is both visual and conversational. The React dashboard expos
 - **Multi-language parsing:** Tree-sitter extraction for seven source extensions across Python, JavaScript/JSX, TypeScript/TSX, Go, and Java.
 - **Repository-scoped graph model:** every repository, file, function, community, and query is keyed by canonical `owner/repository` context.
 - **Streaming ingestion:** the API returns newline-delimited JSON progress while downloading, parsing, embedding, persisting, clustering, and labeling a repository.
-- **Graph-RAG agent:** a Claude-powered LangGraph agent can inspect structure, functions, direct callers, outgoing calls, external dependencies, semantic matches, and architectural subsystems, and read a limited amount of source one function at a time.
+- **Graph-RAG agent:** a Claude-powered LangGraph agent can inspect structure, functions, direct callers, outgoing calls, external dependencies, semantic matches, and architectural subsystems, and read the source of individual functions within a limit.
 - **Semantic retrieval:** OpenAI `text-embedding-3-small` vectors are stored in a 1,536-dimensional Neo4j vector index.
 - **Architectural discovery:** Neo4j GDS projects each repository's function-call graph as undirected, runs Leiden clustering, and releases the in-memory projection even when the algorithm fails.
 - **Interactive graph UI:** React Flow visualization with force-directed layout, dependency highlighting, module filtering, minimap navigation, and on-demand syntax-highlighted source.
@@ -133,7 +133,7 @@ The chat endpoint invokes a repository-scoped LangGraph ReAct agent backed by `c
 
 | Tool capability | What it reads |
 | --- | --- |
-| Blast radius | Direct callers of a named function |
+| Blast radius | Direct callers of a named function, plus possible callers whose call could not be matched to one definition |
 | Codebase structure | Sorted repository file paths |
 | Functions in file | Functions defined by one stored file, with their start lines |
 | Outgoing dependencies | Direct call targets for a named function |
@@ -141,11 +141,21 @@ The chat endpoint invokes a repository-scoped LangGraph ReAct agent backed by `c
 | Semantic code search | Top vector matches for a natural-language query |
 | Architectural subsystems | Stored community names, descriptions, and function counts |
 | Find functions by name | Name, signature, file, and lines of up to 20 matching functions, without code |
-| Read function source | Stored source of one function, within the per-question limit |
+| Read functions | Stored source of up to 40 named functions per call, within the question's limit |
 
 Every Cypher query includes a repository predicate. The agent's tools are built per request with the validated repository name bound in code, so the model never supplies or chooses the repository scope. The system prompt instructs Claude to use stored community summaries for architecture questions.
 
-Structure questions are answered from the graph. For behavior questions the agent can open source one function at a time; no tool reads a whole file or repository. If a name matches several functions, the agent gets their locations and must choose one. The backend allows at most 8,000 tokens of source per question. A function that would exceed what is left is refused whole, never truncated, though a smaller one may still fit.
+Structure questions are answered from the graph. For behavior questions the agent opens the source of individual functions, several per call; no tool reads a whole file or repository. If a name matches several functions, the agent gets their locations and must choose one. A function that does not fit in what is left of the limit is refused whole, never truncated, though a smaller one may still fit.
+
+The backend sets the limit on source tokens per question:
+
+```text
+limit = min(16,000, 4,000 + W / 2)
+```
+
+`W` is the size of all stored function code in the files the question has opened functions from, including the file of the function being requested. A fixed limit is too generous for a question about one small file and too tight for one that spans many. This one grows as the question reaches more code, but never past 16,000. If all the function code in those files is 8,000 tokens or less, it can be read in full. A refused function does not add its file to `W`, and a function inside one already opened is not sent or charged again.
+
+Each question gets at most 15 model calls. The first must use a tool, so no answer is given before looking at the repository. The last gets no tools and must answer from what was found.
 
 The response lists every function whose code reached the model, in the order opened:
 
@@ -164,15 +174,16 @@ The response lists every function whose code reached the model, in the order ope
       }
     ],
     "tokens_used": 312,
-    "token_limit": 8000,
-    "limit_reached": false
+    "token_limit": 5000,
+    "limit_reached": false,
+    "turn_limit_reached": false
   }
 }
 ```
 
-`node_id` is the ID that `GET /api/node/{node_id}/code` takes. `limit_reached` is true once any read was refused for the limit, even if `functions` is empty.
+`node_id` is the ID that `GET /api/node/{node_id}/code` takes. `limit_reached` is true once any read was refused for the limit, even if `functions` is empty. `token_limit` is the final limit for this question. `turn_limit_reached` is true if the agent used all its model calls and had to answer from what it had.
 
-Tokens are counted with tiktoken's `gpt-4o` encoding, which only approximates Claude's tokenizer. The limit covers function source only, not the system prompt, the question, other tool results or the answer, so it is not a cap on billed usage.
+Function tokens are counted with tiktoken's `gpt-4o` encoding, which only approximates Claude's tokenizer. `W` is estimated at four characters per token, so that a file's code need not be loaded, but a file never counts for less than what was read from it. The limit covers function source only, not the system prompt, the question, other tool results or the answer, so it is not a cap on billed usage.
 
 ## Dashboard
 
@@ -386,7 +397,7 @@ Webhook updates are incremental merges. They do not remove deleted paths, recalc
 | Parser failures | A full ingestion stops before writing anything if a supported file cannot be read or parsed. | Files with syntax errors still parse, with whatever Tree-sitter could recover. |
 | Overlapping updates | Rebuilds, webhook updates and deletions of one repository run one at a time; different repositories run in parallel. | The lock covers one API process, and orders graph writes rather than downloads, so close-together pushes can still be applied out of order. |
 | GDS cleanup | Temporary projections are dropped in a `finally` block, including algorithm/projection-consumption failures. | GDS or labeling failure fails the overall ingestion after graph records may already exist. |
-| Source minimization | Bulk graph serialization strips `raw_code` and `embedding`; source requires a separate scoped lookup. The agent reads one function at a time, up to a fixed limit per question. | The unauthenticated source endpoint still exposes stored code to any caller that can reach it. |
+| Source minimization | Bulk graph serialization strips `raw_code` and `embedding`; source requires a separate scoped lookup. The agent reads only named functions, up to a limit per question. | The unauthenticated source endpoint still exposes stored code to any caller that can reach it. |
 | Webhook authenticity | HMAC SHA-256 signatures use `hmac.compare_digest`. | There is no replay cache, delivery-ID deduplication, queue, retry store, or webhook audit table. |
 
 ## Testing
