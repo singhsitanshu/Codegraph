@@ -65,7 +65,7 @@ each. Then it is offered a two-week trial.
 | --- | --- | --- | --- | --- | --- |
 | S1 | True | 95% | 99% | 92% | **91%** |
 | S2 | Useful | 50% | 35% | 14% | **12%** |
-| S3 | Annoying | at most 20% | 29% | 49% | **53%** |
+| S3 | Annoying | at most 20% | 29% | 53% | **53%** |
 
 Real teams will not be shown this version. Looking back at the same flags, which explains
 the result but cannot overturn it:

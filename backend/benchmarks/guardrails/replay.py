@@ -84,7 +84,7 @@ def run(
     max_commits: int | None = None,
     adapters: Sequence[LanguageAdapter] | None = None,
     cache_dir: str | Path | None = None,
-    check_fn: Callable[[RuleSet, ImportGraph, ImportGraph, dict[str, str]], CheckResult] | None = None,
+    check_fn: Callable[..., CheckResult] | None = None,
     evaluate_fn: Callable[[RuleSet, ImportGraph], Sequence[Violation]] | None = None,
     load_ruleset_fn: Callable[[str], RuleSet] | None = None,
     progress: bool = True,
@@ -163,7 +163,14 @@ def run(
                 phase = phase_at(i)
                 if touches_source and phase is not None:
                     source_touching += 1
-                    result = check_fn(phase.ruleset, base, head, renames)
+                    previous = phase_at(i - 1)
+                    result = check_fn(
+                        phase.ruleset,
+                        base,
+                        head,
+                        renames,
+                        base_ruleset=previous.ruleset if previous and previous is not phase else None,
+                    )
                     _record(state, repo, name, url, commit, phase.ruleset, result)
             if progress and (i + 1) % 50 == 0:
                 _log(f"  {i + 1}/{len(chain)} commits, {len(state.events)} events")

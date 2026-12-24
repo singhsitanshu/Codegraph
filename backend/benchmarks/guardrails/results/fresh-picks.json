@@ -1,0 +1,82 @@
+{
+  "picks": [
+    {
+      "name": "EleutherAI/lm-evaluation-harness",
+      "language": "python",
+      "clone": "EleutherAI__lm-evaluation-harness.git",
+      "since": "90429563fe1150d3bbee7d86fd7504b7f45173b0",
+      "until": "65a25f43a712bceced763bcb2a1e31e16936253f"
+    },
+    {
+      "name": "peach-mitao/peach",
+      "language": "python",
+      "clone": "peach-mitao__peach.git",
+      "since": "f83953c2b293f823e1b371e0b7e14a1119afe6c4",
+      "until": "945ae9bbcc3f6fb3a98271d8ac22a6a347497041"
+    },
+    {
+      "name": "genspark-ai/genoffice",
+      "language": "typescript",
+      "clone": "genspark-ai__genoffice.git",
+      "since": "093ecfb9097140c5add4d51c0d3dcd8e17b1604f",
+      "until": "6f20ab6380e336e489ba802cdc7bde036357e61a"
+    },
+    {
+      "name": "documenso/documenso",
+      "language": "typescript",
+      "clone": "documenso__documenso.git",
+      "since": "16406b3aae5fcbdf8bd2554017b3793c8b88e6c9",
+      "until": "1af80278910157ec04783552cfeafd2ce017fbad"
+    },
+    {
+      "name": "infracost/infracost",
+      "language": "go",
+      "clone": "infracost__infracost.git",
+      "since": "fcce56fe51f6bd0e97d8ba861628602b9c57f5a0",
+      "until": "5179e4354bac06d4f294f04a3a09113382390941"
+    },
+    {
+      "name": "crowdsecurity/crowdsec",
+      "language": "go",
+      "clone": "crowdsecurity__crowdsec.git",
+      "since": "579cecde04df7a552d754f99a0c2d687983e1022",
+      "until": "812f8b102336812ee8540c1ca3276c6bf40aca00"
+    },
+    {
+      "name": "apache/iceberg",
+      "language": "java",
+      "clone": "apache__iceberg.git",
+      "since": "76283899d2c671082b402cd2bb476a29c77ba009",
+      "until": "9b1c132691bd07249c30a5c40ef13684598c4b7a"
+    },
+    {
+      "name": "material-components/material-components-android",
+      "language": "java",
+      "clone": "material-components__material-components-android.git",
+      "since": "8c2b511ad1daab5472e6aeeb46d7c7b454086765",
+      "until": "3271f491bca411ef2945b1187f0dba2bb32e89d0"
+    }
+  ],
+  "log": [
+    "openai/evals: 326 source files, 662 first-parent commits",
+    "EleutherAI/lm-evaluation-harness: PICKED, 771 source files, 1754 first-parent commits",
+    "peach-mitao/peach: PICKED, 666 source files, 2622 first-parent commits",
+    "genspark-ai/genoffice: PICKED, 3013 source files, 1714 first-parent commits",
+    "Tonejs/Tone.js: 235 source files, 3446 first-parent commits",
+    "eigent-ai/eigent: 884 source files, 1021 first-parent commits",
+    "mswjs/msw: 106 source files, 1838 first-parent commits",
+    "documenso/documenso: PICKED, 2225 source files, 2554 first-parent commits",
+    "DNSCrypt/dnscrypt-proxy: 77 source files, 2493 first-parent commits",
+    "infracost/infracost: PICKED, 785 source files, 2889 first-parent commits",
+    "NoFxAiOS/nofx: 263 source files, 621 first-parent commits",
+    "dgraph-io/badger: 67 source files, 1454 first-parent commits",
+    "v2rayA/v2rayA: 245 source files, 1669 first-parent commits",
+    "mikefarah/yq: 165 source files, 2117 first-parent commits",
+    "projectdiscovery/subfinder: 85 source files, 1032 first-parent commits",
+    "cloudwego/eino: 202 source files, 463 first-parent commits",
+    "dariubs/GoBooks: 1 source files, 189 first-parent commits",
+    "crowdsecurity/crowdsec: PICKED, 778 source files, 2493 first-parent commits",
+    "apache/iceberg: PICKED, 3578 source files, 9958 first-parent commits",
+    "material-components/material-components-android: PICKED, 762 source files, 6483 first-parent commits"
+  ]
+}
