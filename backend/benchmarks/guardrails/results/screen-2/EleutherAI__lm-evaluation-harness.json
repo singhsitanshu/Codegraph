@@ -1,0 +1,64 @@
+{
+ "repo": "EleutherAI/lm-evaluation-harness",
+ "source_touching_changes": 1032,
+ "proposals": [
+  {
+   "at": "90429563fe1150d3bbee7d86fd7504b7f45173b0",
+   "rules": []
+  },
+  {
+   "at": "818c056bce35d717d0c46ca11ab4080c284d7af2",
+   "rules": [
+    "api-below-models-and-others"
+   ]
+  },
+  {
+   "at": "bb4fa95eedcb4fe921fbc82fdd1c7deb74c64f68",
+   "rules": [
+    "api-below-models-and-others"
+   ]
+  }
+ ],
+ "notes": [
+  {
+   "id": "b417095bb0c0",
+   "repo": "EleutherAI/lm-evaluation-harness",
+   "commit": "95b20f961ab161ce0943da40bb3040c6d43deea8",
+   "date": "2025-12-02T10:24:32Z",
+   "subject": "Merge pull request #3428 from EleutherAI/registry_",
+   "mode": "advise",
+   "rule": "api-below-models-and-others",
+   "reason": "",
+   "from": "api",
+   "to": "models",
+   "summary": "This adds the first import from `api` to `models`.",
+   "first": true,
+   "tests_did_before": false,
+   "evidence": "20 files in `models` import `api`; before this change nothing in `api` imported `models`. The two now depend on each other.",
+   "opposite_files": 20,
+   "loop": true,
+   "imports": [
+    {
+     "path": "lm_eval/api/registry.py",
+     "line": 505,
+     "statement": "import lm_eval.models",
+     "targets": [
+      "lm_eval/models/__init__.py"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": true
+    }
+   ],
+   "module_paths": {
+    "api": [
+     "lm_eval/api/**"
+    ],
+    "models": [
+     "lm_eval/models/**"
+    ]
+   }
+  }
+ ],
+ "seconds": 130
+}

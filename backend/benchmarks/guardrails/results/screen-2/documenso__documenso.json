@@ -1,0 +1,261 @@
+{
+ "repo": "documenso/documenso",
+ "source_touching_changes": 1037,
+ "proposals": [
+  {
+   "at": "16406b3aae5fcbdf8bd2554017b3793c8b88e6c9",
+   "rules": [
+    "packages-below-apps",
+    "lib-below-ui-and-others",
+    "components-below-app",
+    "constants-below-server-only-and-others",
+    "prisma-below-lib-and-others"
+   ]
+  },
+  {
+   "at": "6df8b3aac8edfeb8856e3efb0e2e0baf206896ae",
+   "rules": [
+    "packages-below-apps",
+    "packages-lib-below-ui-and-others",
+    "lib-utils-below-server-only-and-others",
+    "constants-below-server-only-and-others",
+    "app-components-below-routes",
+    "types-below-server-only-and-others"
+   ]
+  },
+  {
+   "at": "6fb88fede5aa8382f74e6e008c9d25d4ad58a5c8",
+   "rules": [
+    "packages-below-apps",
+    "packages-lib-below-trpc-and-others",
+    "app-components-below-app-routes",
+    "lib-utils-below-server-only-and-others"
+   ]
+  }
+ ],
+ "notes": [
+  {
+   "id": "9730da74cec7",
+   "repo": "documenso/documenso",
+   "commit": "383b5f78f0435d1bb855599e0fffd8dbc5150be3",
+   "date": "2025-01-02T15:33:37+11:00",
+   "subject": "feat: migrate nextjs to rr7",
+   "mode": "advise",
+   "rule": "constants-below-server-only-and-others",
+   "reason": "",
+   "from": "constants",
+   "to": "utils",
+   "summary": "This adds the first 5 imports from `constants` to `utils`.",
+   "first": true,
+   "tests_did_before": false,
+   "evidence": "8 files in `utils` import `constants`; before this change nothing in `constants` imported `utils`. The two now depend on each other.",
+   "opposite_files": 8,
+   "loop": true,
+   "imports": [
+    {
+     "path": "packages/lib/constants/app.ts",
+     "line": 1,
+     "statement": "import { env } from '@documenso/lib/utils/env';",
+     "targets": [
+      "packages/lib/utils/env.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    },
+    {
+     "path": "packages/lib/constants/auth.ts",
+     "line": 1,
+     "statement": "import { env } from '../utils/env';",
+     "targets": [
+      "packages/lib/utils/env.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    },
+    {
+     "path": "packages/lib/constants/crypto.ts",
+     "line": 1,
+     "statement": "import { env } from '../utils/env';",
+     "targets": [
+      "packages/lib/utils/env.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    },
+    {
+     "path": "packages/lib/constants/email.ts",
+     "line": 1,
+     "statement": "import { env } from '../utils/env';",
+     "targets": [
+      "packages/lib/utils/env.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    },
+    {
+     "path": "packages/lib/constants/feature-flags.ts",
+     "line": 1,
+     "statement": "import { env } from '@documenso/lib/utils/env';",
+     "targets": [
+      "packages/lib/utils/env.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    }
+   ],
+   "module_paths": {
+    "constants": [
+     "packages/lib/constants/**"
+    ],
+    "utils": [
+     "packages/lib/utils/**"
+    ]
+   }
+  },
+  {
+   "id": "4c495c94a6b3",
+   "repo": "documenso/documenso",
+   "commit": "7f09ba72f45af3ae361774c077f1be082c1fb0fb",
+   "date": "2025-10-14T21:56:36+11:00",
+   "subject": "feat: add envelopes (#2025)",
+   "mode": "advise",
+   "rule": "types-below-server-only-and-others",
+   "reason": "",
+   "from": "types",
+   "to": "constants",
+   "summary": "This adds the first 2 imports from `types` to `constants`.",
+   "first": true,
+   "tests_did_before": false,
+   "evidence": "3 files in `constants` import `types`; before this change nothing in `types` imported `constants`. The two now depend on each other.",
+   "opposite_files": 3,
+   "loop": true,
+   "imports": [
+    {
+     "path": "packages/lib/types/document-meta.ts",
+     "line": 5,
+     "statement": "import { VALID_DATE_FORMAT_VALUES } from '@documenso/lib/constants/date-formats';",
+     "targets": [
+      "packages/lib/constants/date-formats.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    },
+    {
+     "path": "packages/lib/types/document-meta.ts",
+     "line": 6,
+     "statement": "import { SUPPORTED_LANGUAGE_CODES } from '@documenso/lib/constants/i18n';",
+     "targets": [
+      "packages/lib/constants/i18n.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    }
+   ],
+   "module_paths": {
+    "types": [
+     "packages/lib/types/**"
+    ],
+    "constants": [
+     "packages/lib/constants/**"
+    ]
+   }
+  },
+  {
+   "id": "f7a2ef81163d",
+   "repo": "documenso/documenso",
+   "commit": "7f09ba72f45af3ae361774c077f1be082c1fb0fb",
+   "date": "2025-10-14T21:56:36+11:00",
+   "subject": "feat: add envelopes (#2025)",
+   "mode": "advise",
+   "rule": "types-below-server-only-and-others",
+   "reason": "",
+   "from": "types",
+   "to": "lib/utils",
+   "summary": "This adds the first 2 imports from `types` to `lib/utils`.",
+   "first": true,
+   "tests_did_before": false,
+   "evidence": "7 files in `lib/utils` import `types`; before this change nothing in `types` imported `lib/utils`. The two now depend on each other.",
+   "opposite_files": 7,
+   "loop": true,
+   "imports": [
+    {
+     "path": "packages/lib/types/document-meta.ts",
+     "line": 7,
+     "statement": "import { isValidRedirectUrl } from '@documenso/lib/utils/is-valid-redirect-url';",
+     "targets": [
+      "packages/lib/utils/is-valid-redirect-url.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    },
+    {
+     "path": "packages/lib/types/webhook-payload.ts",
+     "line": 16,
+     "statement": "import { mapSecondaryIdToDocumentId, mapSecondaryIdToTemplateId } from '../utils/envelope';",
+     "targets": [
+      "packages/lib/utils/envelope.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    }
+   ],
+   "module_paths": {
+    "types": [
+     "packages/lib/types/**"
+    ],
+    "lib/utils": [
+     "packages/lib/utils/**"
+    ]
+   }
+  },
+  {
+   "id": "b295fd0559ad",
+   "repo": "documenso/documenso",
+   "commit": "d5ce222482c2da81a1b0e6740e7d829752ea8f7f",
+   "date": "2026-06-16T23:37:34+10:00",
+   "subject": "feat: add CSC AES/QES signing (v1 instance-wide config) (#2874)",
+   "mode": "advise",
+   "rule": "lib-utils-below-server-only-and-others",
+   "reason": "",
+   "from": "lib/utils",
+   "to": "server-only",
+   "summary": "This adds the first import from `lib/utils` to `server-only`.",
+   "first": true,
+   "tests_did_before": false,
+   "evidence": "129 files in `server-only` import `lib/utils`; before this change nothing in `lib/utils` imported `server-only`. The two now depend on each other.",
+   "opposite_files": 129,
+   "loop": true,
+   "imports": [
+    {
+     "path": "packages/lib/utils/document.ts",
+     "line": 5,
+     "statement": "import { resolveSigningOrder } from '../server-only/signature-level/resolve-signing-order';",
+     "targets": [
+      "packages/lib/server-only/signature-level/resolve-signing-order.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    }
+   ],
+   "module_paths": {
+    "lib/utils": [
+     "packages/lib/utils/**"
+    ],
+    "server-only": [
+     "packages/lib/server-only/**"
+    ]
+   }
+  }
+ ],
+ "seconds": 174
+}

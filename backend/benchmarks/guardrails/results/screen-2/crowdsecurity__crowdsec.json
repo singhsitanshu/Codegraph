@@ -1,0 +1,74 @@
+{
+ "repo": "crowdsecurity/crowdsec",
+ "source_touching_changes": 1002,
+ "proposals": [
+  {
+   "at": "579cecde04df7a552d754f99a0c2d687983e1022",
+   "rules": [
+    "pkg-below-cmd-and-others",
+    "types-below-leakybucket-and-others",
+    "csconfig-below-apiserver-and-others",
+    "database-below-apiserver",
+    "leakybucket-below-acquisition"
+   ]
+  },
+  {
+   "at": "d760b401e6047a4643fed035c3a93e4c64d3bab9",
+   "rules": [
+    "pkg-below-cmd",
+    "types-below-acquisition-and-others",
+    "csconfig-below-apiserver-and-others"
+   ]
+  },
+  {
+   "at": "7f4a6cb4db925717ddfece740a373da3b53d348e",
+   "rules": [
+    "pkg-below-cmd",
+    "types-below-acquisition-and-others",
+    "metrics-below-acquisition-and-others"
+   ]
+  }
+ ],
+ "notes": [
+  {
+   "id": "38cde85c2cf7",
+   "repo": "crowdsecurity/crowdsec",
+   "commit": "b1c09f75127704fea25dacaad1bccb7cddd008f5",
+   "date": "2024-03-13T14:57:19+01:00",
+   "subject": "acquisition : take prometheus level into account (#2885)",
+   "mode": "advise",
+   "rule": "csconfig-below-apiserver-and-others",
+   "reason": "",
+   "from": "csconfig",
+   "to": "acquisition",
+   "summary": "This adds the first import from `csconfig` to `acquisition`.",
+   "first": true,
+   "tests_did_before": false,
+   "evidence": "2 files in `acquisition` import `csconfig`; before this change nothing in `csconfig` imported `acquisition`. The two now depend on each other.",
+   "opposite_files": 2,
+   "loop": true,
+   "imports": [
+    {
+     "path": "pkg/csconfig/config.go",
+     "line": 15,
+     "statement": "import \"github.com/crowdsecurity/crowdsec/pkg/acquisition/configuration\"",
+     "targets": [
+      "pkg/acquisition/configuration"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    }
+   ],
+   "module_paths": {
+    "csconfig": [
+     "pkg/csconfig/**"
+    ],
+    "acquisition": [
+     "pkg/acquisition/**"
+    ]
+   }
+  }
+ ],
+ "seconds": 117
+}

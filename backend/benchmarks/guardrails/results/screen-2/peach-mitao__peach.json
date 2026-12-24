@@ -1,0 +1,329 @@
+{
+ "repo": "peach-mitao/peach",
+ "source_touching_changes": 1341,
+ "proposals": [
+  {
+   "at": "f83953c2b293f823e1b371e0b7e14a1119afe6c4",
+   "rules": []
+  },
+  {
+   "at": "001bfcc6a1ce05878c190ae0fcc65e8d36a44b59",
+   "rules": [
+    "boardui-below-settings-and-others",
+    "components-below-follow-manage-and-others",
+    "settings-below-follow-manage-and-others"
+   ]
+  },
+  {
+   "at": "2b3b6cf10f8f0ce3091befba5078c0e1645a0616",
+   "rules": [
+    "components-below-settings-and-others",
+    "boardui-below-settings-and-others",
+    "ui-kit-below-react-and-others",
+    "core-below-react-and-others",
+    "card-art-below-react-and-others",
+    "settings-below-data-cleanup-and-others",
+    "history-below-react-and-others",
+    "appearance-below-react-and-others"
+   ]
+  }
+ ],
+ "notes": [
+  {
+   "id": "617af8a3d046",
+   "repo": "peach-mitao/peach",
+   "commit": "aecd77baba5f3d23534055bac993b720527f1f19",
+   "date": "2026-10-11T16:08:13+08:00",
+   "subject": "Merge branch 'agent/codex/settings-structure'",
+   "mode": "advise",
+   "rule": "settings-below-follow-manage-and-others",
+   "reason": "",
+   "from": "settings",
+   "to": "follow-manage",
+   "summary": "This adds the first 2 imports from `settings` to `follow-manage`.",
+   "first": true,
+   "tests_did_before": false,
+   "evidence": "6 files in `follow-manage` import `settings`; before this change nothing in `settings` imported `follow-manage`. The two now depend on each other.",
+   "opposite_files": 6,
+   "loop": true,
+   "imports": [
+    {
+     "path": "frontend/src/react/settings/source-settings.tsx",
+     "line": 5,
+     "statement": "import { Credentials } from '../follow-manage/credentials';",
+     "targets": [
+      "frontend/src/react/follow-manage/credentials.tsx"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    },
+    {
+     "path": "frontend/src/react/settings/source-settings.tsx",
+     "line": 6,
+     "statement": "import { fetchCredentials, FOLLOW_CREDENTIALS_KEY } from '../follow-manage/follow-manage';",
+     "targets": [
+      "frontend/src/react/follow-manage/follow-manage.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    }
+   ],
+   "module_paths": {
+    "settings": [
+     "frontend/src/react/settings/**"
+    ],
+    "follow-manage": [
+     "frontend/src/react/follow-manage/**"
+    ]
+   }
+  },
+  {
+   "id": "1767cee73cbe",
+   "repo": "peach-mitao/peach",
+   "commit": "63b45ae0fdcc13be7b8ef2f4a5ca3e04b8d7f9bf",
+   "date": "2026-10-25T05:09:59+08:00",
+   "subject": "Merge branch 'agent/codex/integration-batch-20261025'",
+   "mode": "advise",
+   "rule": "components-below-settings-and-others",
+   "reason": "",
+   "from": "components",
+   "to": "index",
+   "summary": "This adds the first import from `components` to `index`.",
+   "first": true,
+   "tests_did_before": false,
+   "evidence": "5 files in `index` import `components`; before this change nothing in `components` imported `index`. The two now depend on each other.",
+   "opposite_files": 5,
+   "loop": true,
+   "imports": [
+    {
+     "path": "frontend/src/react/components/detail-tags.tsx",
+     "line": 9,
+     "statement": "import { TagEditor, type ManagedTag, type TagScope } from '../index/tag-operations';",
+     "targets": [
+      "frontend/src/react/index/tag-operations.tsx"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    }
+   ],
+   "module_paths": {
+    "components": [
+     "frontend/src/react/components/**"
+    ],
+    "index": [
+     "frontend/src/react/index/**"
+    ]
+   }
+  },
+  {
+   "id": "c39eb1cc73c7",
+   "repo": "peach-mitao/peach",
+   "commit": "d132389895a4ccf1497d7890ce241b14b981e0e2",
+   "date": "2026-11-07T03:01:36+08:00",
+   "subject": "Merge branch 'agent/codex/library-scope-manage-order' (#463)",
+   "mode": "advise",
+   "rule": "appearance-below-react-and-others",
+   "reason": "",
+   "from": "appearance",
+   "to": "application",
+   "summary": "This adds the first import from `appearance` to `application`.",
+   "first": true,
+   "tests_did_before": false,
+   "evidence": "9 files in `application` import `appearance`; before this change nothing in `appearance` imported `application`. The two now depend on each other.",
+   "opposite_files": 9,
+   "loop": true,
+   "imports": [
+    {
+     "path": "frontend/src/appearance/settings.ts",
+     "line": 10,
+     "statement": "import { MANAGE_MENU_SECTIONS, normalizeManageOrder } from '../application/navigation-items';",
+     "targets": [
+      "frontend/src/application/navigation-items.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    }
+   ],
+   "module_paths": {
+    "appearance": [
+     "frontend/src/appearance/**"
+    ],
+    "application": [
+     "frontend/src/application/**"
+    ]
+   }
+  },
+  {
+   "id": "83f7c6e1b8a2",
+   "repo": "peach-mitao/peach",
+   "commit": "4aa4d48a6ec598cd649f1976c9cb3060cbe3b742",
+   "date": "2026-11-08T21:22:30+08:00",
+   "subject": "Merge branch 'agent/claude/card-artwork-missing-state' (#508)",
+   "mode": "advise",
+   "rule": "components-below-settings-and-others",
+   "reason": "",
+   "from": "components",
+   "to": "library-processing",
+   "summary": "This adds the first 2 imports from `components` to `library-processing`.",
+   "first": true,
+   "tests_did_before": false,
+   "evidence": "8 files in `library-processing` import `components`; before this change nothing in `components` imported `library-processing`. The two now depend on each other.",
+   "opposite_files": 8,
+   "loop": true,
+   "imports": [
+    {
+     "path": "frontend/src/react/components/artwork-gap.tsx",
+     "line": 15,
+     "statement": "import { fetchLibraryProcessing, LIBRARY_PROCESSING_KEY, pollInterval, processingActive, } from '../library-processing/library-processing';",
+     "targets": [
+      "frontend/src/react/library-processing/library-processing.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    },
+    {
+     "path": "frontend/src/react/components/artwork-gap.tsx",
+     "line": 18,
+     "statement": "import { confirmMeteredPreviews, startPreviews } from '../library-processing/metered-previews';",
+     "targets": [
+      "frontend/src/react/library-processing/metered-previews.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    }
+   ],
+   "module_paths": {
+    "components": [
+     "frontend/src/react/components/**"
+    ],
+    "library-processing": [
+     "frontend/src/react/library-processing/**"
+    ]
+   }
+  },
+  {
+   "id": "fcadc01ab7e4",
+   "repo": "peach-mitao/peach",
+   "commit": "1d1900e1d8527262675bedee53117f94218fce9a",
+   "date": "2026-11-17T06:20:52+08:00",
+   "subject": "Merge branch 'agent/claude/fb-integration' (#741)",
+   "mode": "advise",
+   "rule": "settings-below-data-cleanup-and-others",
+   "reason": "",
+   "from": "settings",
+   "to": "scraping",
+   "summary": "This adds the first import from `settings` to `scraping`.",
+   "first": true,
+   "tests_did_before": false,
+   "evidence": "2 files in `scraping` import `settings`; before this change nothing in `settings` imported `scraping`. The two now depend on each other.",
+   "opposite_files": 2,
+   "loop": true,
+   "imports": [
+    {
+     "path": "frontend/src/react/settings/scraping-browser-settings.tsx",
+     "line": 9,
+     "statement": "import { SCRAPING_KEY, SCRAPING_SETTINGS_URL, fetchSources, type BrowserMode, type ScrapingData } from '../scraping/scraping';",
+     "targets": [
+      "frontend/src/react/scraping/scraping.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    }
+   ],
+   "module_paths": {
+    "settings": [
+     "frontend/src/react/settings/**"
+    ],
+    "scraping": [
+     "frontend/src/react/scraping/**"
+    ]
+   }
+  },
+  {
+   "id": "d2bab20fe70e",
+   "repo": "peach-mitao/peach",
+   "commit": "6ff646a46cbf8218ff44656f31bf4caf4272ae81",
+   "date": "2026-11-17T18:32:43+08:00",
+   "subject": "Merge branch 'agent/codex/feedback-cleanup-review' (#761)",
+   "mode": "advise",
+   "rule": "components-below-settings-and-others",
+   "reason": "",
+   "from": "components",
+   "to": "review",
+   "summary": "This adds the first import from `components` to `review`.",
+   "first": true,
+   "tests_did_before": false,
+   "evidence": "6 files in `review` import `components`; before this change nothing in `components` imported `review`. The two now depend on each other.",
+   "opposite_files": 6,
+   "loop": true,
+   "imports": [
+    {
+     "path": "frontend/src/react/components/filename-comparison.tsx",
+     "line": 3,
+     "statement": "import { ComparisonText } from '../review/comparison-text';",
+     "targets": [
+      "frontend/src/react/review/comparison-text.tsx"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    }
+   ],
+   "module_paths": {
+    "components": [
+     "frontend/src/react/components/**"
+    ],
+    "review": [
+     "frontend/src/react/review/**"
+    ]
+   }
+  },
+  {
+   "id": "7ccd916ed521",
+   "repo": "peach-mitao/peach",
+   "commit": "747647f58c06606f2ec529cab484216013dcd137",
+   "date": "2026-12-04T15:46:29+08:00",
+   "subject": "Merge branch 'agent/claude/boardui-batch' (#1000)",
+   "mode": "advise",
+   "rule": "card-art-below-react-and-others",
+   "reason": "",
+   "from": "card-art",
+   "to": "react",
+   "summary": "This adds the first import from `card-art` to `react`.",
+   "first": true,
+   "tests_did_before": false,
+   "evidence": "61 files in `react` import `card-art`; before this change nothing in `card-art` imported `react`. The two now depend on each other.",
+   "opposite_files": 61,
+   "loop": true,
+   "imports": [
+    {
+     "path": "frontend/src/card-art/cover-state.ts",
+     "line": 4,
+     "statement": "import { SECONDARY_SMALL_BUTTON, SMALL_BUTTON_LABEL } from '../react/components/button-class';",
+     "targets": [
+      "frontend/src/react/components/button-class.ts"
+     ],
+     "type_only": false,
+     "moved": [],
+     "returned": false
+    }
+   ],
+   "module_paths": {
+    "card-art": [
+     "frontend/src/card-art/**"
+    ],
+    "react": [
+     "frontend/src/react/**"
+    ]
+   }
+  }
+ ],
+ "seconds": 297
+}

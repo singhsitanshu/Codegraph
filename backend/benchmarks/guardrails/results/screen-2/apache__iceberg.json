@@ -1,0 +1,35 @@
+{
+ "repo": "apache/iceberg",
+ "source_touching_changes": 914,
+ "proposals": [
+  {
+   "at": "76283899d2c671082b402cd2bb476a29c77ba009",
+   "rules": [
+    "core-below-spark-and-others",
+    "api-below-spark-and-others",
+    "parquet-below-spark-and-others",
+    "orc-below-spark-and-others"
+   ]
+  },
+  {
+   "at": "9479711b5806d2771b9d1f5abc650e7d6f047266",
+   "rules": [
+    "core-below-spark-and-others",
+    "api-below-spark-and-others",
+    "parquet-below-spark-and-others",
+    "orc-below-spark-and-others"
+   ]
+  },
+  {
+   "at": "b2161a9cc965850f299854a3b8e910c3cbc294e4",
+   "rules": [
+    "core-below-spark-and-others",
+    "api-below-spark-and-others",
+    "parquet-below-spark-and-others",
+    "orc-below-spark-and-others"
+   ]
+  }
+ ],
+ "notes": [],
+ "seconds": 231
+}

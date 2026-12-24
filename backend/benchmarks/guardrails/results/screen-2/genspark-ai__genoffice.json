@@ -1,0 +1,26 @@
+{
+ "repo": "genspark-ai/genoffice",
+ "source_touching_changes": 1456,
+ "proposals": [
+  {
+   "at": "093ecfb9097140c5add4d51c0d3dcd8e17b1604f",
+   "rules": [
+    "packages-below-apps"
+   ]
+  },
+  {
+   "at": "89cf72180935749a2b052579c425e1f974160d70",
+   "rules": [
+    "packages-below-apps"
+   ]
+  },
+  {
+   "at": "18249eead4ff7e3d6be42904ab088463d6978676",
+   "rules": [
+    "packages-below-apps"
+   ]
+  }
+ ],
+ "notes": [],
+ "seconds": 294
+}

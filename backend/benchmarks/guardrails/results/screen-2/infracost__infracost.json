@@ -1,0 +1,38 @@
+{
+ "repo": "infracost/infracost",
+ "source_touching_changes": 1124,
+ "proposals": [
+  {
+   "at": "fcce56fe51f6bd0e97d8ba861628602b9c57f5a0",
+   "rules": [
+    "resources-below-providers",
+    "schema-below-providers-and-others",
+    "usage-below-resources-and-others",
+    "internal-below-cmd",
+    "config-below-providers-and-others"
+   ]
+  },
+  {
+   "at": "0e939a7d333ca5f3ea643cc8df7acb30cc60aa31",
+   "rules": [
+    "resources-below-providers",
+    "schema-below-providers-and-others",
+    "usage-below-resources-and-others",
+    "internal-below-cmd",
+    "config-below-providers-and-others"
+   ]
+  },
+  {
+   "at": "a0e5aa7bb0ddbf4444a879f4719b25d6d15a346a",
+   "rules": [
+    "resources-below-providers",
+    "schema-below-providers-and-others",
+    "usage-below-resources-and-others",
+    "internal-below-cmd",
+    "config-below-providers-and-others"
+   ]
+  }
+ ],
+ "notes": [],
+ "seconds": 131
+}

@@ -1,0 +1,35 @@
+{
+ "repo": "material-components/material-components-android",
+ "source_touching_changes": 961,
+ "proposals": [
+  {
+   "at": "8c2b511ad1daab5472e6aeeb46d7c7b454086765",
+   "rules": [
+    "lib-below-catalog",
+    "internal-below-textfield-and-others",
+    "color-below-material-progressindicator-and-others",
+    "shape-below-material-transition-and-others"
+   ]
+  },
+  {
+   "at": "ad9719410800f827a96b5fcf04bdf5bae3576b38",
+   "rules": [
+    "lib-below-catalog",
+    "internal-below-textfield-and-others",
+    "color-below-material-progressindicator-and-others",
+    "shape-below-material-transition-and-others"
+   ]
+  },
+  {
+   "at": "de1f5e1952e3a87d26712994a58e75dcce3647a2",
+   "rules": [
+    "lib-below-catalog",
+    "color-below-progressindicator-and-others",
+    "internal-below-textfield-and-others",
+    "shape-below-material-transition-and-others"
+   ]
+  }
+ ],
+ "notes": [],
+ "seconds": 135
+}

@@ -1,0 +1,82 @@
+{
+ "events": [
+  {
+   "id": "b417095bb0c0",
+   "true": true,
+   "label": "harmless",
+   "why": "Real new import, but it is a function-local lazy `import lm_eval.models` in get_model that the author wrote on purpose (with a comment) to populate the registry; the maintainer already knows the cycle."
+  },
+  {
+   "id": "617af8a3d046",
+   "true": true,
+   "label": "harmless",
+   "why": "New SourceSettings file embeds follow-manage's Credentials, and follow-manage already imports settings/section and use-action; true folder-level loop but no file cycle and an expected composition in a settings restructure."
+  },
+  {
+   "id": "1767cee73cbe",
+   "true": true,
+   "label": "useful",
+   "why": "New shared components/detail-tags.tsx pulls TagEditor from the index feature folder (which itself imports components/select); a reviewer would ask whether TagEditor should be shared instead."
+  },
+  {
+   "id": "c39eb1cc73c7",
+   "true": true,
+   "label": "harmless",
+   "why": "True, but only constants from a dependency-free navigation-items.ts are imported into appearance settings; application already depends on appearance, so it is a small layering oddity of little consequence."
+  },
+  {
+   "id": "83f7c6e1b8a2",
+   "true": true,
+   "label": "harmless",
+   "why": "New components/artwork-gap.tsx imports library-processing state and actions; true, but components already imports about eight feature folders here, so the boundary is not a clean layer and the note adds little."
+  },
+  {
+   "id": "fcadc01ab7e4",
+   "true": true,
+   "label": "harmless",
+   "why": "New settings panel reuses the scraping query key and fetcher, while scraping imports settings/section helpers; true but a natural reuse with no real layering concern."
+  },
+  {
+   "id": "d2bab20fe70e",
+   "true": true,
+   "label": "annoying",
+   "why": "components/filename-comparison imports a 21-line pure presentational ComparisonText from review; this is the third components-to-feature note and 'components' already imports many feature folders, so it teaches people to ignore it."
+  },
+  {
+   "id": "7ccd916ed521",
+   "true": true,
+   "label": "useful",
+   "why": "Low-level vanilla card-art module now reaches into the React tree (react/components/button-class) for class-name strings; a maintainer would want to move those constants to a neutral place."
+  },
+  {
+   "id": "9730da74cec7",
+   "true": true,
+   "label": "harmless",
+   "why": "True: constants files swap next-runtime-env for the local utils/env helper, but env.ts is a dependency-free leaf, so no real cycle risk; five imports of one helper are not informative."
+  },
+  {
+   "id": "4c495c94a6b3",
+   "true": true,
+   "label": "harmless",
+   "why": "True: document-meta.ts now imports constants for zod enums, a natural schema use of constants and no file-level cycle; of little interest to a reviewer."
+  },
+  {
+   "id": "f7a2ef81163d",
+   "true": true,
+   "label": "harmless",
+   "why": "True: types files import leaf helpers (is-valid-redirect-url, envelope) from utils, with no file cycle; this is largely redundant with the sibling types-to-constants note from the same commit."
+  },
+  {
+   "id": "b295fd0559ad",
+   "true": true,
+   "label": "useful",
+   "why": "utils/document.ts, imported by many client components in apps/remix, now imports from lib/server-only; the folder name says it should not be reachable from client-shared code, so the maintainer would want to check or move it."
+  },
+  {
+   "id": "38cde85c2cf7",
+   "true": true,
+   "label": "harmless",
+   "why": "True: csconfig now imports acquisition/configuration for CFG_METRICS_FULL in the default config; it is a leaf constants subpackage with no Go import cycle, a reasonable fix for a magic string."
+  }
+ ]
+}

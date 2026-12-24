@@ -109,3 +109,26 @@ not seen step 1. Up to 60 notes are judged, chosen by hash order; if there are f
 The tool for step 1b is frozen at `9df0832`. The eight repositories were picked before that by
 script, and nothing had been run on them. Test-only imports do not count towards "first";
 the note says "outside tests" when they exist. That was decided before the freeze.
+
+## Outcome of step 1b: failed. Guardrails stops here.
+
+13 notes in 8,867 source-touching changes, under the minimum of 20. That was defined in
+advance as inconclusive and treated as a fail. The 13 were judged anyway, for information:
+
+| | Mark | Needed | Reviewer A | Reviewer B | Combined |
+| --- | --- | --- | --- | --- | --- |
+| S1 | True | 95% | 100% | 100% | 100% (13 of 13) |
+| S2 | Useful | 50% | 38% | 23% | **23% (3 of 13)** |
+| S3 | Annoying | at most 20% | 0% | 8% | 8% (1 of 13) |
+| S4 | Notes per 100 changes, worst repository | at most 5 | | | 0.5 |
+
+So the quality does not argue against the volume: S2 fails under either reviewer alone.
+Four of the eight repositories produced no note, and seven notes came from one.
+
+The two screens pull against each other. Speaking often was annoying (53%); speaking only
+when it is most likely to matter was accurate and polite, but gave about one useful note
+in 3,000 changes. No real team was asked, because step 2 required passing this screen.
+
+**What is proven and worth keeping:** the import engine. It reads four language families
+from git alone, resolves 98% or more of non-test imports in seven of the eight fresh
+repositories (Iceberg: 79%), and all 13 notes it produced here were judged true.
