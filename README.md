@@ -100,8 +100,8 @@ This diagram represents the streamed request lifecycle; the backend does not per
 
 1. **Validate the repository.** `POST /api/ingest-repo` accepts only an HTTPS `github.com` repository URL. The UI also accepts `owner/repository` shorthand and converts it to that URL form.
 2. **Download the default branch.** The backend requests GitHub's repository zipball without a ref, follows redirects, checks every archive member against path traversal, and extracts into a managed temporary directory.
-3. **Discover source.** Files with an extension registered in [`backend/app/parsing/languages.py`](backend/app/parsing/languages.py) (`.py`, `.js`, `.jsx`, `.ts`, `.tsx`, `.go`, and `.java`) are included; supporting another language means adding one `LanguageSpec` there plus its grammar package in `backend/requirements.txt`. `.git`, virtual environments, caches, `build`, `dist`, and `node_modules` directories are skipped, both here and for webhook pushes ([`backend/app/ingestion/source_discovery.py`](backend/app/ingestion/source_discovery.py)).
-4. **Parse concurrently.** File work is scheduled asynchronously with at most 32 file-read slots. CPU-bound Tree-sitter parsing runs in worker threads; a per-language lock prevents concurrent use of a shared parser instance. Failed files advance progress but are not persisted.
+3. **Discover source.** Files with an extension registered in [`backend/app/parsing/languages.py`](backend/app/parsing/languages.py) (`.py`, `.js`, `.jsx`, `.ts`, `.tsx`, `.go`, and `.java`) are included; supporting another language means adding one `LanguageSpec` there plus its grammar package in `backend/requirements.txt` and a sample in `backend/tests/test_parser_service.py`. `.git`, virtual environments, caches, `build`, `dist`, and `node_modules` directories are skipped, both here and for webhook pushes ([`backend/app/ingestion/source_discovery.py`](backend/app/ingestion/source_discovery.py)).
+4. **Parse concurrently.** File work is scheduled asynchronously with at most 32 file-read slots. CPU-bound Tree-sitter parsing runs in worker threads; a per-language lock prevents concurrent use of a shared parser instance. If any discovered file cannot be read or parsed, the ingestion stops before writing to the graph.
 5. **Create a token baseline.** Every readable discovered source file is counted with tiktoken's `gpt-4o` encoding, including files whose parse later fails. The total is stored on the repository node for context-efficiency reporting.
 6. **Normalize and flatten.** Temporary paths become stable repository-relative paths. Parsed files are flattened into file, function, and call records.
 7. **Replace the repository scope.** Existing nodes for the selected repository are deleted, then records are written in bounded batches of 100 through separate Neo4j write transactions.
@@ -175,9 +175,9 @@ The graph API deliberately removes `raw_code` and `embedding` from its bulk node
 
 ### Prerequisites
 
-- Python 3.10 or newer (the backend was verified with Python 3.13)
+- Python 3.13 (the version CI tests)
 - Node.js `^20.19.0` or `>=22.12.0` (required by the locked Vite toolchain)
-- pnpm
+- pnpm 11
 - Docker with Docker Compose
 - an OpenAI API key for ingestion embeddings and community labels
 - an Anthropic API key for chat
@@ -220,10 +220,10 @@ The backend reads `backend/.env`.
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r backend/requirements.txt
+python -m pip install -r backend/requirements-dev.txt
 ```
 
-`backend/requirements.txt` is the backend's dependency list. Use the virtual environment's `python -m pip` and `python -m pytest` so installation and test collection use the same interpreter. `backend/.env` (created in step 2) also holds the webhook secret, the optional GitHub token, and the model-provider keys for ingestion and chat:
+`backend/requirements.txt` pins the runtime dependencies; `backend/requirements-dev.txt` adds the test and lint tools. Use the virtual environment's `python -m pip` and `python -m pytest` so installation and test collection use the same interpreter. `backend/.env` (created in step 2) also holds the webhook secret, the optional GitHub token, and the model-provider keys for ingestion and chat:
 
 ```dotenv
 GITHUB_WEBHOOK_SECRET=<long random secret, also set on the GitHub webhook>
@@ -365,9 +365,10 @@ Webhook updates are incremental merges. They do not remove deleted paths, recalc
 | --- | --- | --- |
 | Repository isolation | Scope predicates are present in graph writes, reads, tools, source lookup, and deletion; tests exercise cross-repository separation. | There is no user/tenant authentication authorizing access to a scope. |
 | Archive handling | Every zip member is resolved beneath the temporary extraction root before extraction. | Archive size and repository size are not limited by application configuration. |
-| Database initialization | Required property and 1,536-dimension cosine vector indexes are created with `IF NOT EXISTS` and awaited once per process. | The API fails startup if Neo4j remains unreachable. |
+| Database initialization | Required property and 1,536-dimension cosine vector indexes are created with `IF NOT EXISTS`; the vector index is filterable by repository, so search only ranks the requested one, and awaited once per process. | The API fails startup if Neo4j remains unreachable. |
 | Bounded writes | Files, functions, and calls are committed in batches of 100. | A full replacement spans multiple transactions and can be partially applied. |
-| Parser failures | Individual failed files are omitted while progress and token counting continue. | A completed ingestion can therefore represent fewer files than GitHub contained. |
+| Parser failures | A full ingestion stops before writing anything if a supported file cannot be read or parsed. | Files with syntax errors still parse, with whatever Tree-sitter could recover. |
+| Overlapping updates | Rebuilds, webhook updates and deletions of one repository run one at a time; different repositories run in parallel. | The lock covers one API process, and orders graph writes rather than downloads, so close-together pushes can still be applied out of order. |
 | GDS cleanup | Temporary projections are dropped in a `finally` block, including algorithm/projection-consumption failures. | GDS or labeling failure fails the overall ingestion after graph records may already exist. |
 | Source minimization | Bulk graph serialization strips `raw_code` and `embedding`; source requires a separate scoped lookup. | The unauthenticated source endpoint still exposes stored code to any caller that can reach it. |
 | Webhook authenticity | HMAC SHA-256 signatures use `hmac.compare_digest`. | There is no replay cache, delivery-ID deduplication, queue, retry store, or webhook audit table. |
@@ -380,9 +381,10 @@ Webhook updates are incremental merges. They do not remove deleted paths, recalc
 cd backend
 python -m pytest --collect-only -q
 python -m pytest -q
+ruff check .
 ```
 
-Run these with the virtual environment activated. The backend suite combines mocked unit/API tests with live-Neo4j integration cases. If Neo4j is unavailable, four database integration tests explicitly skip themselves; start the Compose service and use matching credentials to exercise them. A missing Python import during collection means the active interpreter has not installed all of `backend/requirements.txt`—it is not an expected test skip.
+Run these with the virtual environment activated. The backend suite combines mocked unit/API tests with live-Neo4j integration cases. If Neo4j is unavailable, the live database tests skip themselves. Set `REQUIRE_LIVE_NEO4J=1` to make every skip a failure, as CI (`.github/workflows/ci.yml`) does. Prefer a disposable database: starting the API against one deletes every repository graph in it. A missing Python import during collection means the active interpreter has not installed all of `backend/requirements-dev.txt`—it is not an expected test skip.
 
 Key validated behaviors include:
 
@@ -439,9 +441,12 @@ Codegraph/
 │   │   ├── webhooks/       # GitHub webhook route, signature check, push events, and pipeline
 │   │   ├── config.py       # Backend settings
 │   │   ├── tokens.py       # Token counting shared by ingestion and agent metrics
-│   │   └── main.py         # FastAPI routes and NDJSON ingestion stream
+│   │   ├── http_errors.py  # Neo4j failures as HTTP errors, shared by routes
+│   │   └── main.py         # ASGI entrypoint: lifespan, CORS, and feature routers
 │   ├── tests/              # Backend unit/API/integration tests
-│   └── requirements.txt
+│   ├── ingest_local_repo.py # Ingest a local checkout without the API
+│   ├── requirements.txt    # Pinned runtime dependencies
+│   └── requirements-dev.txt # Adds test and lint tools
 ├── frontend/
 │   ├── src/
 │   │   ├── features/

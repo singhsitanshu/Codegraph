@@ -40,7 +40,7 @@ IdentifiedFile(
 
 Lines are one-based and inclusive; columns are zero-based Tree-sitter byte columns. `signature` is the whitespace-normalized parameter syntax when exposed by the grammar. Only executable definitions get an `entity_id` and reach Neo4j; declarations are still counted when assigning occurrence discriminators. `unattributed_calls` holds call sites outside a captured function body, or inside an anonymous boundary that cannot be assigned confidently. `outgoing_calls` is a file-wide list of simple call names.
 
-Full GitHub ingest identifies files after converting their temporary paths to repository-relative ones. The webhook pipeline identifies them by their repository-relative event path. The local helpers (`ingest_local_repo.py`, `seeding.py`) identify them after relativizing their absolute paths.
+Full GitHub ingest identifies files after converting their temporary paths to repository-relative ones. The webhook pipeline identifies them by their repository-relative event path. `ingest_local_repo.py` identifies them after relativizing their absolute paths.
 
 ## Canonical key
 
@@ -85,8 +85,8 @@ Calls are attributed to the innermost captured definition **only when the call e
   3. a unique repository-wide name (`repository_unique`).
 
   A name that matches several definitions at the first step that finds any matches gets no edge; it is listed in the caller's `ambiguous_calls`. A name with no match becomes an `ExternalFunction` call. This resolution is name-based inference, not binding analysis.
-- **Full ingest** (`replace_existing=True`) deletes the repository's nodes and rebuilds them. This is also the migration path for graphs written by the old name-keyed writer. Do not backfill `entity_id` onto legacy nodes. The GitHub ingest endpoint aborts before writing if any supported file fails to parse, so a partial parse never replaces a graph.
-- **Incremental ingest** (the webhook) treats parsed files and `deleted_file_paths` as a change set. The webhook accepts only complete, non-forced push events, fetches changed files at the push's `after` commit, and writes nothing if any fetch or parse fails. The writer then:
+- **Full ingest** (`rebuild_repository_graph`) deletes the repository's nodes and rebuilds them. This is also the migration path for graphs written by the old name-keyed writer. Do not backfill `entity_id` onto legacy nodes. The GitHub ingest endpoint aborts before writing if any supported file fails to parse, so a partial parse never replaces a graph.
+- **Incremental ingest** (`apply_repository_changes`, used by the webhook) treats parsed files and `deleted_file_paths` as a change set. The webhook accepts only complete, non-forced push events, fetches changed files at the push's `after` commit, and writes nothing if any fetch or parse fails. The writer then:
   - leaves the repository's full-source token baseline unchanged, since a changed-file subset isn't a repository total;
   - reads the other files' definitions so call resolution sees the whole repository.
   - It deletes Functions in the affected files whose IDs disappeared, including legacy nodes without an `entity_id`, and deletes removed File nodes.
