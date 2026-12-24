@@ -1,0 +1,88 @@
+{
+  "repo": "JabRef/jabref",
+  "documented": [
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "rule": "model-isolated",
+      "source_files": 136,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 0.991,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "rule": "logic-only-model",
+      "source_files": 439,
+      "violating_files": 10,
+      "mostly_followed": true,
+      "share_proposed": 0.954,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "rule": "cli-not-gui",
+      "source_files": 6,
+      "violating_files": 2,
+      "mostly_followed": false,
+      "share_proposed": 0.0,
+      "proposed": false,
+      "share_of_opposite_direction_proposed": 0.0
+    }
+  ],
+  "proposals": [
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "id": "logic-below-gui-and-others",
+      "explanation": "322 files in gui and cli import logic; nothing in logic imports any of them. Held in all 2 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/jabref/logic/**"
+        ],
+        "to": [
+          "src/main/java/org/jabref/gui/**",
+          "src/main/java/org/jabref/cli/**"
+        ]
+      }
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "id": "model-below-logic-and-others",
+      "explanation": "572 files in logic, gui, migrations and 2 others import model; nothing in model imports any of them. Held in all 2 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/jabref/model/**"
+        ],
+        "to": [
+          "src/main/java/org/jabref/logic/**",
+          "src/main/java/org/jabref/gui/**",
+          "src/main/java/org/jabref/migrations/**",
+          "src/main/java/org/jabref/cli/**",
+          "src/main/java/org/jabref/preferences/**"
+        ]
+      }
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "id": "gui-util-below-gui-preferences-and-others",
+      "explanation": "86 files in gui/preferences, entryeditor, fieldeditors and 5 others import gui/util; nothing in gui/util imports any of them. Limited to 8 of the 29 modules above it. Held in all 2 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/jabref/gui/util/**"
+        ],
+        "to": [
+          "src/main/java/org/jabref/gui/preferences/**",
+          "src/main/java/org/jabref/gui/entryeditor/**",
+          "src/main/java/org/jabref/gui/fieldeditors/**",
+          "src/main/java/org/jabref/gui/importer/**",
+          "src/main/java/org/jabref/gui/openoffice/**",
+          "src/main/java/org/jabref/gui/exporter/**",
+          "src/main/java/org/jabref/gui/edit/**",
+          "src/main/java/org/jabref/gui/externalfiles/**"
+        ]
+      }
+    }
+  ]
+}

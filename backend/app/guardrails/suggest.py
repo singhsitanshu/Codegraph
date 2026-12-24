@@ -33,31 +33,22 @@ MIN_MODULE_FILES = 3
 MIN_SUPPORT = 8
 # Each upper module listed in a merged rule must itself show the direction more than once.
 MIN_SUPPORT_PER_TARGET = 2
-# With this many violating files or fewer, and under these shares of the supporting files
-# and of the lower module, imports the wrong way look like debt. Above, like no boundary.
+# With this many violating files or fewer, a person can still work through the debt.
 MAX_DEBT_FILES = 5
+# And under these shares of the supporting files and of the lower module, imports the
+# wrong way look like debt. Above, like no boundary.
 MAX_DEBT_TO_SUPPORT = 0.1
 MAX_DEBT_TO_MODULE = 0.2
 # Longer lists stop being something a person can review at a glance.
-MAX_TARGETS = 12
+MAX_TARGETS = 8
 # Levels of nested siblings examined. Deeper ones are a team's internals.
 MAX_LEVELS = 4
-# Independent siblings rest on absence, so the bar is higher: enough siblings of real
-# size that keep apart while leaning on the same shared module. The model needs one rule
-# per sibling, so large families would crowd out everything else.
-MIN_SIBLINGS = 4
-MAX_SIBLINGS = 6
-MIN_SIBLING_FILES = 5
-SIBLING_WEIGHT = 0.4
+# Proposals scoring below this share of the best one are left out. A repository's layers
+# score close together; what trails far behind is helpers, which bury them in the list.
+MIN_SCORE_TO_BEST = 0.1
 # Only this many times the requested number are tested against history.
 SHORTLIST_FACTOR = 4
 
-# Directories that hold modules without being one. Their children are also compared
-# across them, e.g. packages/ui with apps/web.
-_CONTAINERS = frozenset(
-    "src lib libs app apps packages internal pkg modules main java crates "
-    "plugins features extensions addons".split()
-)
 # Nothing imports these by nature, so "do not import examples" says nothing.
 _AUXILIARY = frozenset(
     "example examples sample samples demo demos doc docs script scripts benchmark benchmarks "
@@ -68,34 +59,17 @@ _NOT_A_LITERAL_GLOB = re.compile("[*?{}\\\\\ud800-\udfff]")
 
 
 @dataclass(frozen=True, slots=True)
-class _Module:
-    path: str
-    files: int
-
-
-@dataclass(frozen=True, slots=True)
-class _Level:
-    modules: tuple[_Module, ...]
-    parents: tuple[str, ...]  # directories whose direct children these are
-
-
-@dataclass(frozen=True, slots=True)
 class _Candidate:
-    """``lower`` modules must not import ``higher`` ones."""
+    """``lower`` must not import any of ``higher``. All are children of one directory."""
 
-    lower: tuple[str, ...]
+    lower: str
     higher: tuple[str, ...]
-    lower_files: int
     support: frozenset[str]  # files in higher importing lower
-    share: float  # how much of the repository this level covers
+    coverage: float  # share of the repository's file pairs the rule speaks about
     violating_files: int = 0
     type_only_files: int = 0  # files in lower that import higher for types only
-    omitted: int = 0  # further supporting modules left out for length
-    siblings: str = ""  # shared dependency, for the independent-siblings pattern
-
-    @property
-    def pairs(self) -> set[tuple[str, str]]:
-        return {(low, high) for low in self.lower for high in self.higher}
+    omitted: int = 0  # further modules left out for length
+    implied: tuple[tuple[str, str], ...] = ()  # (higher module, module it sits above)
 
 
 # -- directory structure --------------------------------------------------
@@ -124,38 +98,24 @@ class _Tree:
             and not _NOT_A_LITERAL_GLOB.search(directory)
         )
 
-    def siblings(self, parent: str) -> list[str]:
-        return sorted(c for c in self.children.get(parent, ()) if self._usable(c))
+    def levels(self) -> list[tuple[str, list[str]]]:
+        """Directories with several modules inside, outermost first.
 
-    def _unwrapped(self, parent: str) -> tuple[list[str], list[str]]:
-        """Siblings with containers replaced by their contents, and the parents involved."""
-        modules: list[str] = []
-        parents = [parent]
-        for child in self.siblings(parent):
-            is_container = posixpath.basename(child) in _CONTAINERS
-            inner, inner_parents = self._unwrapped(child) if is_container else ([], [])
-            modules.extend(inner or [child])
-            parents.extend(inner_parents if inner else [])
-        return modules, parents
-
-    def levels(self) -> list[_Level]:
-        """Groups of modules worth comparing with each other, outermost first."""
-        groups: dict[tuple[str, ...], list[str]] = {}
+        Only siblings are compared. Setting models/ against one package of modules/ would
+        forbid part of what the two parents may well be allowed to do.
+        """
+        result = []
         queue = deque([("", 0)])
         while queue:
             parent, depth = queue.popleft()
-            plain = self.siblings(parent)
-            for group, parents in ((plain, [parent]), self._unwrapped(parent)):
-                if len(group) > 1:
-                    groups.setdefault(tuple(group), parents)
+            siblings = sorted(c for c in self.children.get(parent, ()) if self._usable(c))
+            if len(siblings) > 1:
+                result.append((parent, siblings))
+                depth += 1
             # A lone child is a wrapper (src/, src/main/java/com/x) and costs no depth.
-            below = depth + (len(plain) > 1)
-            if below < MAX_LEVELS:
-                queue.extend((child, below) for child in plain)
-        return [
-            _Level(tuple(_Module(p, self.counts[p]) for p in group), tuple(parents))
-            for group, parents in groups.items()
-        ]
+            if depth < MAX_LEVELS:
+                queue.extend((child, depth) for child in siblings)
+        return result
 
 
 # -- traffic between modules ----------------------------------------------
@@ -165,193 +125,129 @@ class _Tree:
 class _Traffic:
     """Distinct importing files for each (importer module, imported module)."""
 
-    any_kind: dict[tuple[str, str], set[str]]
-    runtime: dict[tuple[str, str], set[str]]
+    any_kind: defaultdict[tuple[str, str], set[str]]
+    runtime: defaultdict[tuple[str, str], set[str]]
 
 
-def _by_common_directory(
-    edges: Iterable[ImportEdge], files: frozenset[str]
-) -> dict[str, list[ImportEdge]]:
-    """Edges by the deepest directory holding both ends: the one whose children they link.
+def _traffic(edges: Iterable[ImportEdge], files: frozenset[str]) -> dict[str, _Traffic]:
+    """Traffic between the children of each directory.
 
-    Lets each level look at its own edges only, which keeps large monorepos linear.
+    An import links two siblings in exactly one place, below the deepest directory that
+    holds both ends, so one pass serves every level.
     """
-    found: defaultdict[str, list[ImportEdge]] = defaultdict(list)
+    found: defaultdict[str, _Traffic] = defaultdict(
+        lambda: _Traffic(defaultdict(set), defaultdict(set))
+    )
     for edge in edges:
         source = posixpath.dirname(edge.source).split("/")
-        target = posixpath.dirname(edge.target) if edge.target in files else edge.target
-        shared = []
-        for a, b in zip(source, target.split("/")):
-            if a != b:
-                break
-            shared.append(a)
-        found["/".join(shared)].append(edge)
+        target = (posixpath.dirname(edge.target) if edge.target in files else edge.target).split("/")
+        depth = next((i for i, (a, b) in enumerate(zip(source, target)) if a != b), None)
+        if depth is None:
+            continue  # one end sits directly in a directory above the other
+        pair = "/".join(source[: depth + 1]), "/".join(target[: depth + 1])
+        traffic = found["/".join(source[:depth])]
+        traffic.any_kind[pair].add(edge.source)
+        if edge.kind is ImportKind.RUNTIME:
+            traffic.runtime[pair].add(edge.source)
     return found
 
 
-def _traffic(level: _Level, buckets: dict[str, list[ImportEdge]]) -> _Traffic:
-    members = {m.path for m in level.modules}
-    owner_of: dict[str, str | None] = {}
-
-    def owner(path: str) -> str | None:
-        if path not in owner_of:
-            current = path
-            while current and current not in members:
-                current = posixpath.dirname(current)
-            owner_of[path] = current or None
-        return owner_of[path]
-
-    any_kind: defaultdict[tuple[str, str], set[str]] = defaultdict(set)
-    runtime: defaultdict[tuple[str, str], set[str]] = defaultdict(set)
-    for edge in (e for parent in level.parents for e in buckets.get(parent, ())):
-        source, target = owner(edge.source), owner(edge.target)
-        if source and target and source != target:
-            any_kind[source, target].add(edge.source)
-            if edge.kind is ImportKind.RUNTIME:
-                runtime[source, target].add(edge.source)
-    return _Traffic(dict(any_kind), dict(runtime))
-
-
-def _is_debt(wrong_way: int, support: int, module_files: int) -> bool:
+def _small_share(wrong_way: int, support: int, module_files: int) -> bool:
     return (
-        wrong_way <= MAX_DEBT_FILES
-        and wrong_way <= support * MAX_DEBT_TO_SUPPORT
+        wrong_way <= support * MAX_DEBT_TO_SUPPORT
         and wrong_way <= module_files * MAX_DEBT_TO_MODULE
     )
 
 
-def _directional(level: Sequence[_Module], traffic: _Traffic, share: float) -> list[_Candidate]:
-    """One rule per lower module, naming every module seen to sit above it."""
-    result = []
-    for low in level:
-        clean: list[tuple[int, str]] = []
-        indebted: list[tuple[int, str]] = []
-        for high in level:
-            support = len(traffic.any_kind.get((high.path, low.path), ()))
-            if high == low or support < MIN_SUPPORT_PER_TARGET:
-                continue
-            # Type-only imports are allowed by the rule, but many of them would still
-            # mean the two modules know each other.
-            wrong_way = len(traffic.any_kind.get((low.path, high.path), ()))
-            if not wrong_way:
-                clean.append((support, high.path))
-            elif _is_debt(wrong_way, support, low.files):
-                breaks = (low.path, high.path) in traffic.runtime
-                (indebted if breaks else clean).append((support, high.path))
-        # Kept apart so a team can accept the clean part without taking on the debt.
-        for found in (clean, indebted):
-            candidate = _merge_targets(low, found, traffic, share)
-            if candidate:
-                result.append(candidate)
-    return _merge_sources(result)
+class _Order:
+    """Which modules of one level sit above which, and on what evidence."""
 
+    def __init__(self, modules: list[str], traffic: _Traffic, counts: Counter[str]) -> None:
+        self.modules = modules
+        self.counts = counts
+        self.users = traffic.any_kind
+        self.runtime = traffic.runtime
+        self.direct = {
+            (low, high): len(self.users[high, low])
+            for low in modules
+            for high in modules
+            if low != high and self._is_above(high, low)
+        }
+        self._above = {
+            low: [h for h in modules if self.direct.get((low, h), 0) >= MIN_SUPPORT]
+            for low in modules
+        }
 
-def _merge_targets(
-    low: _Module, found: list[tuple[int, str]], traffic: _Traffic, share: float
-) -> _Candidate | None:
-    found.sort(key=lambda item: (-item[0], item[1]))
-    higher = tuple(path for _, path in found[:MAX_TARGETS])
-    support = frozenset(f for h in higher for f in traffic.any_kind[h, low.path])
-    if len(support) < MIN_SUPPORT:
-        return None
-    wrong = {f for h in higher for f in traffic.runtime.get((low.path, h), ())}
-    any_wrong = {f for h in higher for f in traffic.any_kind.get((low.path, h), ())}
-    # Small amounts of debt towards each module can add up to no boundary at all.
-    if not _is_debt(len(any_wrong), len(support), low.files):
-        return None
-    return _Candidate(
-        lower=(low.path,),
-        higher=higher,
-        lower_files=low.files,
-        support=support,
-        share=share,
-        violating_files=len(wrong),
-        type_only_files=len(any_wrong - wrong),
-        omitted=len(found) - len(higher),
-    )
-
-
-def _merge_sources(candidates: list[_Candidate]) -> list[_Candidate]:
-    """Join clean rules that forbid exactly the same modules."""
-    merged: dict[object, _Candidate] = {}
-    for candidate in candidates:
-        key: object = frozenset(candidate.higher)
-        if candidate.violating_files or candidate.type_only_files or candidate.omitted:
-            key = (candidate.lower, candidate.higher)
-        other = merged.get(key)
-        merged[key] = candidate if other is None else replace(
-            other,
-            lower=other.lower + candidate.lower,
-            lower_files=other.lower_files + candidate.lower_files,
-            support=other.support | candidate.support,
+    def _is_above(self, high: str, low: str) -> bool:
+        support = len(self.users[high, low])
+        # Type-only imports are allowed by the rule and add no debt, but many of them
+        # would still mean the two modules know each other.
+        return (
+            support >= MIN_SUPPORT_PER_TARGET
+            and len(self.runtime[low, high]) <= MAX_DEBT_FILES
+            and _small_share(len(self.users[low, high]), support, self.counts[low])
         )
-    return list(merged.values())
 
+    def implied(self, low: str) -> dict[str, str]:
+        """Modules above ``low`` only by way of others, each with the one it sits above."""
+        via: dict[str, str] = {}
+        queue = deque(self._above[low])
+        seen = {low, *queue}
+        while queue:
+            middle = queue.popleft()
+            for high in self._above[middle]:
+                if high in seen:
+                    continue
+                seen.add(high)
+                # Nothing but the order speaks for these, so one import disproves it.
+                if not self.users[low, high]:
+                    queue.append(high)
+                    if (low, high) not in self.direct:
+                        via[high] = middle
+        return via
 
-def _independent(level: Sequence[_Module], traffic: _Traffic, share: float) -> list[_Candidate]:
-    """Siblings that all use one shared module and never each other."""
-    best: tuple[int, str, list[_Module]] | None = None
-    parents = {posixpath.dirname(m.path) for m in level}
-    for parent in sorted(parents):
-        family = [m for m in level if posixpath.dirname(m.path) == parent]
-        for shared in level:
-            users = [
-                m for m in family
-                if m != shared and m.files >= MIN_SIBLING_FILES
-                and len(traffic.any_kind.get((m.path, shared.path), ())) >= MIN_SUPPORT_PER_TARGET
-            ]
-            rest = [m for m in family if m != shared]
-            # Every sibling must take part, or we would be picking the ones that fit.
-            if users != rest or not MIN_SIBLINGS <= len(users) <= MAX_SIBLINGS:
-                continue
-            names = [m.path for m in users]
-            if any((a, b) in traffic.any_kind for a in names for b in names):
-                continue
-            support = sum(len(traffic.any_kind[n, shared.path]) for n in names)
-            if best is None or support > best[0]:
-                best = (support, shared.path, users)
-    if best is None:
-        return []
-    _, shared_path, users = best
-    return [
-        _Candidate(
-            lower=(m.path,),
-            higher=tuple(o.path for o in users if o != m),
-            lower_files=m.files,
-            support=frozenset(traffic.any_kind[m.path, shared_path]),
-            share=share,
-            siblings=shared_path,
+    def candidate(self, low: str, total_files: int) -> _Candidate | None:
+        """One rule per lower module, naming the modules that sit above it."""
+        direct = sorted((-n, high) for (lower, high), n in self.direct.items() if lower == low)
+        implied = self.implied(low)
+        higher: list[str] = []
+        support: set[str] = set()
+        wrong: set[str] = set()
+        for _, high in direct:
+            # Small debts towards several modules can add up to no boundary at all.
+            more_support = support | self.users[high, low]
+            more_wrong = wrong | self.users[low, high]
+            if _small_share(len(more_wrong), len(more_support), self.counts[low]):
+                higher.append(high)
+                support, wrong = more_support, more_wrong
+        if len(support) < MIN_SUPPORT:
+            return None
+        higher += sorted(implied, key=lambda m: (-self.counts[m], m))
+        shown = higher[:MAX_TARGETS]
+        support = {f for high in shown for f in self.users[high, low]}
+        wrong = {f for high in shown for f in self.users[low, high]}
+        runtime = {f for high in shown for f in self.runtime[low, high]}
+        return _Candidate(
+            lower=low,
+            higher=tuple(shown),
+            support=frozenset(support),
+            coverage=self.counts[low] * sum(self.counts[h] for h in shown) / total_files**2,
+            violating_files=len(runtime),
+            type_only_files=len(wrong - runtime),
+            omitted=len(higher) - len(shown),
+            implied=tuple((h, implied[h]) for h in shown if h in implied),
         )
-        for m in users
-    ]
-
-
-# -- choosing between candidates ------------------------------------------
 
 
 def _within(path: str, directory: str) -> bool:
     return path == directory or path.startswith(directory + "/")
 
 
-def _implies(broad: _Candidate, narrow: _Candidate) -> bool:
-    if broad is narrow or (broad.violating_files and not narrow.violating_files):
-        return False
-    return all(
-        any(_within(low, a) and _within(high, b) for a, b in broad.pairs)
-        for low, high in narrow.pairs
-    )
-
-
-def _without_implied(candidates: list[_Candidate]) -> list[_Candidate]:
-    distinct = list({frozenset(c.pairs): c for c in reversed(candidates)}.values())[::-1]
-    return [c for c in distinct if not any(_implies(other, c) for other in distinct)]
-
-
 def _compiler_enforced(candidate: _Candidate, files: Sequence[str]) -> bool:
     """Go already rejects an import cycle between two single packages."""
-    if len(candidate.lower) > 1 or len(candidate.higher) > 1 or candidate.siblings:
+    if len(candidate.higher) > 1:
         return False
-    inside = [f for f in files if any(_within(f, d) for d in candidate.lower + candidate.higher)]
+    inside = [f for f in files if any(_within(f, d) for d in (candidate.lower, *candidate.higher))]
     return all(f.endswith(".go") for f in inside) and len({posixpath.dirname(f) for f in inside}) == 2
 
 
@@ -382,13 +278,8 @@ def _unique(name: str, taken: set[str]) -> str:
 
 
 def _rule_id(candidate: _Candidate, names: dict[str, str], taken: set[str]) -> str:
-    lower = "-and-".join(names[p] for p in candidate.lower[:2])
-    if len(candidate.lower) > 2:
-        lower += "-and-others"
-    if candidate.siblings:
-        return _unique(f"{lower}-independent".replace("/", "-"), taken)
     higher = names[candidate.higher[0]] + ("-and-others" if len(candidate.higher) > 1 else "")
-    return _unique(f"{lower}-below-{higher}".replace("/", "-"), taken)
+    return _unique(f"{names[candidate.lower]}-below-{higher}".replace("/", "-"), taken)
 
 
 # -- evidence -------------------------------------------------------------
@@ -398,10 +289,10 @@ def _count(n: int, noun: str) -> str:
     return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
 
 
-def _list(names: Sequence[str], last: str = "and", limit: int = 4) -> str:
+def _list(names: Sequence[str], limit: int = 4) -> str:
     if len(names) > limit:
         names = [*names[: limit - 1], f"{len(names) - limit + 1} others"]
-    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} {last} {names[-1]}"
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def _verb(files: int, verb: str) -> str:
@@ -411,40 +302,42 @@ def _verb(files: int, verb: str) -> str:
 def _explain(
     candidate: _Candidate, names: dict[str, str], violations: int, held: int, tested: int
 ) -> str:
-    lower, higher = [names[p] for p in candidate.lower], [names[p] for p in candidate.higher]
-    support = len(candidate.support)
-    if candidate.siblings:
-        text = (
-            f"{lower[0]}, {_list(higher)} all use {names[candidate.siblings]}, "
-            f"but none of them imports another."
+    lower = names[candidate.lower]
+    implied = dict(candidate.implied)
+    direct = [names[p] for p in candidate.higher if p not in implied]
+    support, wrong = len(candidate.support), candidate.violating_files
+    back = "any of them" if len(direct) > 1 else direct[0]
+    text = f"{_count(support, 'file')} in {_list(direct)} {_verb(support, 'import')} {lower}; "
+    if violations:
+        text += (
+            f"only {_count(wrong, 'file')} in {lower} {_verb(wrong, 'import')} {back} "
+            f"({_count(violations, 'import')}, listed as existing debt)."
         )
     else:
-        text = (
-            f"{_count(support, 'file')} in {_list(higher)} {_verb(support, 'import')} "
-            f"{_list(lower, 'or')}; "
+        text += f"nothing in {lower} imports {back}"
+        if candidate.type_only_files:
+            files = _count(candidate.type_only_files, "file")
+            text += f", apart from type-only imports in {files}, which are allowed"
+        text += "."
+    if implied:
+        high, middle = candidate.implied[0]
+        text += (
+            f" {_list([names[p] for p in implied])} hardly {'use' if len(implied) > 1 else 'uses'} "
+            f"{lower} directly and {'are' if len(implied) > 1 else 'is'} included because of the "
+            f"order: {names[high]} sits above {names[middle]}, which sits above {lower}, and "
+            f"nothing in {lower} imports {names[high]}."
         )
-        back = "any of them" if len(higher) > 1 else higher[0]
-        if violations:
-            text += (
-                f"only {_count(candidate.violating_files, 'file')} in {_list(lower, 'or')} "
-                f"{_verb(candidate.violating_files, 'import')} {back} "
-                f"({_count(violations, 'import')}, listed as existing debt)."
-            )
-        else:
-            text += f"nothing in {_list(lower, 'or')} imports {back}"
-            if candidate.type_only_files:
-                files = _count(candidate.type_only_files, "file")
-                text += f", apart from type-only imports in {files}, which are allowed"
-            text += "."
-        if candidate.omitted:
-            text += f" Limited to the {len(higher)} modules that use it most, of {len(higher) + candidate.omitted}."
+    if candidate.omitted:
+        shown = len(candidate.higher)
+        text += f" Limited to {shown} of the {shown + candidate.omitted} modules above it."
     if tested:
-        if held == tested == 1:
-            text += " Held in the 1 earlier snapshot checked."
-        elif held == tested:
-            text += f" Held in all {tested} earlier snapshots."
+        how = "Held at least this well" if violations else "Held"
+        if held < tested:
+            text += f" {how} in {held} of {tested} earlier snapshots."
+        elif tested == 1:
+            text += f" {how} in the 1 earlier snapshot checked."
         else:
-            text += f" Held in {held} of {tested} earlier snapshots."
+            text += f" {how} in all {tested} earlier snapshots."
     return text
 
 
@@ -452,12 +345,9 @@ def _score(candidate: _Candidate, held: int, tested: int) -> float:
     support = len(candidate.support)
     score = math.log2(1 + support)
     score *= 1 - candidate.violating_files / (support + candidate.violating_files)
-    # The more files that could have broken the rule and did not, the more it means.
-    score *= candidate.lower_files / (candidate.lower_files + MIN_MODULE_FILES)
-    # Mild preference for boundaries that shape the whole repository.
-    score *= candidate.share**0.25
-    if candidate.siblings:
-        score *= SIBLING_WEIGHT
+    # The two sides' shares of the repository, averaged geometrically. This puts its main
+    # layers ahead of small helpers that everything happens to use.
+    score *= math.sqrt(candidate.coverage)
     if tested:
         score *= 0.5 + held / tested  # untested sits in the middle
     return round(score, 4)
@@ -470,8 +360,12 @@ def _by_rule(violations: Iterable[Violation]) -> dict[str, list[ImportEdge]]:
     return found
 
 
+def _files(edges: Iterable[ImportEdge]) -> int:
+    return len({e.source for e in edges})
+
+
 def _was_testable(candidate: _Candidate, files_in: Counter[str]) -> bool:
-    return any(files_in[p] for p in candidate.lower) and any(files_in[p] for p in candidate.higher)
+    return files_in[candidate.lower] > 0 and any(files_in[p] for p in candidate.higher)
 
 
 def suggest(
@@ -485,32 +379,26 @@ def suggest(
         and not exclude.matches(e.source)
         and not exclude.matches(e.target)
     ]
-    buckets = _by_common_directory(edges, graph.files)
-
+    tree = _Tree(files)
+    traffic = _traffic(edges, graph.files)
     candidates: list[_Candidate] = []
-    siblings: list[_Candidate] = []
-    for level in _Tree(files).levels():
-        traffic = _traffic(level, buckets)
-        share = sum(m.files for m in level.modules) / len(files)
-        candidates.extend(_directional(level.modules, traffic, share))
-        siblings = siblings or _independent(level.modules, traffic, share)
-    candidates = [
-        c for c in _without_implied(candidates + siblings) if not _compiler_enforced(c, files)
-    ]
+    for parent, modules in tree.levels():
+        if parent in traffic:
+            order = _Order(modules, traffic[parent], tree.counts)
+            found = (order.candidate(low, len(files)) for low in modules)
+            candidates.extend(c for c in found if c and not _compiler_enforced(c, files))
     if not candidates:
         return ()
     # History moves a score by at most half, so the far tail cannot reach the result.
     candidates.sort(key=lambda c: (-_score(c, 0, 0), c.lower, c.higher))
     candidates = candidates[: limit * SHORTLIST_FACTOR]
 
-    names = _names(
-        p for c in candidates for p in (*c.lower, *c.higher, *([c.siblings] if c.siblings else []))
-    )
+    names = _names(p for c in candidates for p in (c.lower, *c.higher))
     taken: set[str] = set()
     rules = [
         Rule(
             id=_rule_id(c, names, taken),
-            sources=tuple(names[p] for p in c.lower),
+            sources=(names[c.lower],),
             targets=tuple(names[p] for p in c.higher),
         )
         for c in candidates
@@ -528,9 +416,9 @@ def suggest(
             if not _was_testable(candidate, present):
                 continue
             tested[rule.id] += 1
-            # Debt we still have is not a sign that the boundary was ignored back then.
-            debt = {(e.source, e.target) for e in today.get(rule.id, ())}
-            held[rule.id] += all((e.source, e.target) in debt for e in broken.get(rule.id, ()))
+            # Not the same imports, but no more of them: steady debt is a boundary being
+            # kept about as well as today, not one that was ignored back then.
+            held[rule.id] += _files(broken.get(rule.id, ())) <= _files(today.get(rule.id, ()))
 
     suggestions = []
     for rule, candidate in zip(rules, candidates, strict=True):
@@ -539,7 +427,7 @@ def suggest(
         explanation = _explain(candidate, names, len(violations), kept, checked)
         suggestions.append(
             Suggestion(
-                rule=replace(rule, reason=_reason(rule, candidate)),
+                rule=replace(rule, reason=_reason(rule)),
                 modules={n: ruleset.modules[n] for n in (*rule.sources, *rule.targets)},
                 explanation=explanation,
                 supporting_imports=len(candidate.support),
@@ -549,12 +437,10 @@ def suggest(
             )
         )
     suggestions.sort(key=lambda s: (-s.score, s.rule.id))
-    return tuple(suggestions[:limit])
+    worthwhile = suggestions[0].score * MIN_SCORE_TO_BEST
+    return tuple(s for s in suggestions[:limit] if s.score >= worthwhile)
 
 
-def _reason(rule: Rule, candidate: _Candidate) -> str:
+def _reason(rule: Rule) -> str:
     """Goes into the rule file, so it states intent and no counts that would go stale."""
-    lower, higher = _list(rule.sources), _list(rule.targets)
-    if candidate.siblings:
-        return f"{lower} stays independent of {higher}."
-    return f"{higher} may use {lower}, not the other way round."
+    return f"{_list(rule.targets)} may use {rule.sources[0]}, not the other way round."

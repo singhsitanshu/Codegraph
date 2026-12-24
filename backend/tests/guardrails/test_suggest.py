@@ -1,5 +1,7 @@
 """What is proposed, and, as important, what is not."""
 
+import pytest
+
 from app.guardrails.model import ImportEdge, ImportGraph, ImportKind
 from app.guardrails.suggest import suggest
 
@@ -56,7 +58,7 @@ def test_debt_is_judged_against_the_size_of_the_lower_module() -> None:
     assert suggest(now) == ()
 
 
-def test_foundation_becomes_one_rule_without_the_indebted_module() -> None:
+def test_each_lower_module_gets_one_rule_with_its_debt_listed() -> None:
     names = ["alpha", "beta", "gamma"]
     now = graph(
         {**dict.fromkeys(names, 20), "core": 20, "delta": 40},
@@ -64,15 +66,60 @@ def test_foundation_becomes_one_rule_without_the_indebted_module() -> None:
         uses("delta", "core", 30),
         uses("core", "delta", 1),
     )
-    found = {s.rule.sources: s for s in suggest(now) if not s.violations}
-    assert found[("core",)].rule.targets == ("alpha", "beta", "gamma")
-    assert found[("core",)].supporting_imports == 18
-    assert (("core",), ("delta",)) in shape(s for s in suggest(now) if s.violations)
+    (found,) = suggest(now)
+    assert shape([found]) == {(("core",), ("delta", "alpha", "beta", "gamma"))}
+    assert found.supporting_imports == 48
+    assert [e.target for e in found.violations] == ["delta/f0.py"]
 
 
-def test_modules_with_the_same_users_share_a_rule() -> None:
-    now = graph({"api": 30, "models": 5, "utils": 5}, uses("api", "models", 10), uses("api", "utils", 12))
-    assert shape(suggest(now)) == {(("models", "utils"), ("api",))}
+def test_small_debts_may_not_add_up() -> None:
+    # Each direction is fine alone, but together they are over a fifth of core.
+    now = graph(
+        {"core": 10, "a": 40, "b": 40},
+        uses("a", "core", 30),
+        uses("b", "core", 29),
+        uses("core", "a", 2),
+        [ImportEdge(f"core/f{i}.py", "b/f0.py", 1, "import b") for i in (5, 6)],
+    )
+    assert shape(suggest(now)) == {(("core",), ("a",))}
+
+
+# -- layers implied by the order ------------------------------------------
+
+LAYERS = {"api": 30, "services": 30, "models": 30}
+CHAIN = uses("api", "services", 20), uses("services", "models", 20)
+
+
+def test_a_layer_above_the_one_above_is_included_and_said_to_be_implied() -> None:
+    found = {s.rule.sources: s for s in suggest(graph(LAYERS, *CHAIN))}
+    models = found[("models",)]
+    assert models.rule.targets == ("services", "api")
+    assert models.supporting_imports == 20  # the implied module adds no evidence
+    assert models.explanation == (
+        "20 files in services import models; nothing in models imports services. "
+        "api hardly uses models directly and is included because of the order: api sits above "
+        "services, which sits above models, and nothing in models imports api."
+    )
+    assert found[("services",)].rule.targets == ("api",)
+
+
+@pytest.mark.parametrize("kind", list(ImportKind))
+def test_one_wrong_way_import_rules_out_an_implied_target(kind: ImportKind) -> None:
+    now = graph(LAYERS, *CHAIN, uses("models", "api", 1, kind=kind))
+    assert shape(suggest(now)) == {(("models",), ("services",)), (("services",), ("api",))}
+
+
+def test_weak_links_imply_nothing() -> None:
+    now = graph(LAYERS, uses("api", "services", 7), uses("services", "models", 20))
+    assert shape(suggest(now)) == {(("models",), ("services",))}
+
+
+def test_implication_runs_through_several_layers_but_not_past_a_broken_one() -> None:
+    sizes = {**LAYERS, "cmd": 30}
+    chain = *CHAIN, uses("cmd", "api", 20)
+    assert (("models",), ("services", "api", "cmd")) in shape(suggest(graph(sizes, *chain)))
+    broken = graph(sizes, *chain, uses("models", "api", 1))
+    assert (("models",), ("services",)) in shape(suggest(broken))
 
 
 def test_many_type_only_imports_backwards_mean_no_boundary() -> None:
@@ -90,16 +137,19 @@ def test_wrappers_are_descended_and_names_stay_short() -> None:
     assert found.modules["domain"] == (f"{root}/domain/**",)
 
 
-def test_containers_are_compared_across_and_nested_levels_are_seen() -> None:
+def test_only_siblings_are_compared() -> None:
     now = graph(
-        {"packages/ui": 10, "packages/core": 5, "apps/web": 30, "apps/web/pages": 20, "apps/web/data": 10},
-        uses("apps/web", "packages/ui", 12),
-        uses("apps/web/pages", "apps/web/data", 12),
+        {"modules/log": 10, "modules/convert": 10, "models": 30},
+        uses("models", "modules/log", 20),
+        uses("modules/convert", "models", 10),
     )
-    assert (("data",), ("pages",)) in shape(suggest(now))
-    assert (("packages",), ("apps",)) in shape(suggest(now))
-    # ui below web follows from packages below apps, so it is not repeated.
-    assert (("ui",), ("web",)) not in shape(suggest(now))
+    # models uses modules, so forbidding it modules/convert would go beyond the evidence.
+    assert suggest(now) == ()
+
+
+def test_nested_levels_are_seen() -> None:
+    now = graph({"web/pages": 20, "web/data": 10, "docs": 5}, uses("web/pages", "web/data", 12))
+    assert shape(suggest(now)) == {(("data",), ("pages",))}
 
 
 def test_same_basename_gets_a_longer_name() -> None:
@@ -139,23 +189,22 @@ def test_history_changes_rank_and_ignores_absent_modules() -> None:
     assert checked == {"one/db": 0, "two/db": 1}
 
 
-def test_old_debt_still_present_does_not_count_as_broken() -> None:
-    now = graph({"services": 50, "models": 20}, uses("services", "models", 40), uses("models", "services", 1))
-    assert "Held in the 1 earlier snapshot" in suggest(now, [now])[0].explanation
+def test_steady_debt_in_history_does_not_count_as_broken() -> None:
+    sizes, link = {"services": 50, "models": 20}, uses("services", "models", 40)
+    now = graph(sizes, link, uses("models", "services", 1))
+    other = graph(sizes, link, [ImportEdge("models/f9.py", "services/f3.py", 1, "import services")])
+    worse = graph(sizes, link, uses("models", "services", 2))
+    (found,) = suggest(now, [other, worse])
+    assert found.explanation.endswith("Held at least this well in 1 of 2 earlier snapshots.")
 
 
-def test_independent_siblings_need_a_shared_dependency() -> None:
-    plugins = [f"plugins/{n}" for n in "abcd"]
-    sizes = {**dict.fromkeys(plugins, 6), "core": 5}
-    shared = [uses(p, "core", 3) for p in plugins]
-    assert suggest(graph(sizes)) == ()
-    found = suggest(graph(sizes, *shared))
-    assert found[0].rule.sources == ("core",)
-    siblings = next(s for s in found if s.rule.sources == ("a",))
-    assert siblings.rule.targets == ("b", "c", "d")
-    assert siblings.explanation == "a, b, c and d all use core, but none of them imports another."
-    crossed = suggest(graph(sizes, *shared, uses("plugins/a", "plugins/b", 1)))
-    assert ("a",) not in {s.rule.sources for s in crossed}
+def test_main_layers_come_first_and_minor_helpers_are_left_out() -> None:
+    now = graph(
+        {"api": 300, "models": 200, "models/log": 5, "models/orm": 20},
+        uses("api", "models", 100),
+        uses("models/orm", "models/log", 20),
+    )
+    assert shape(suggest(now)) == {(("models",), ("api",))}
 
 
 def test_limit_and_determinism() -> None:

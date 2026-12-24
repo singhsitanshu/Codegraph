@@ -90,4 +90,8 @@ engine was run on any held-out repository.
   developer had read access to all clones. No engine change was based on held-out code.
 - **Freeze.** The engine is frozen at `c2ba3e4`, before any held-out run. A second round
   of dev tuning for proposals (transitive layers, shorter lists) was unfinished and is
-  left out, so G4 is measured on the untuned proposals: 11 of 20 pairs on dev.
+  left out, so G4 is measured on the untuned proposals: 12 of 20 pairs on dev.
+- **After the freeze.** That second round was finished once the held-out run was over,
+  by a developer who was not shown held-out results. It reaches 17 of 20 pairs on dev.
+  It does not count towards G4, because these repositories can no longer test it fairly.
+  (An earlier version of this file gave the frozen dev figure as 11; that was a miscount.)

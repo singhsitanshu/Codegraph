@@ -1,0 +1,260 @@
+{
+  "repo": "lablup/backend.ai",
+  "documented": [
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "rule": "manager-layers:services->api",
+      "source_files": 517,
+      "violating_files": 4,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "rule": "manager-layers:repositories->api",
+      "source_files": 342,
+      "violating_files": 5,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "rule": "manager-layers:repositories->services",
+      "source_files": 342,
+      "violating_files": 3,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "rule": "manager-layers:models->api",
+      "source_files": 388,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "rule": "manager-layers:models->services",
+      "source_files": 388,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "rule": "manager-layers:models->repositories",
+      "source_files": 388,
+      "violating_files": 1,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "rule": "data-is-pure",
+      "source_files": 88,
+      "violating_files": 4,
+      "mostly_followed": true,
+      "share_proposed": 0.689,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "rule": "common-inward-only",
+      "source_files": 428,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "rule": "storage-no-manager-models",
+      "source_files": 152,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 0.0,
+      "proposed": false,
+      "share_of_opposite_direction_proposed": 0.0
+    }
+  ],
+  "proposals": [
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "id": "backend-common-below-manager-and-others",
+      "explanation": "1171 files in manager, agent, storage and 5 others import backend/common; nothing in backend/common imports any of them. Limited to 8 of the 9 modules above it. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/ai/backend/common/**"
+        ],
+        "to": [
+          "src/ai/backend/manager/**",
+          "src/ai/backend/agent/**",
+          "src/ai/backend/storage/**",
+          "src/ai/backend/client/**",
+          "src/ai/backend/appproxy/**",
+          "src/ai/backend/accelerator/**",
+          "src/ai/backend/web/**",
+          "src/ai/backend/account_manager/**"
+        ]
+      }
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "id": "manager-models-below-repositories-and-others",
+      "explanation": "423 files in repositories, manager/api, manager/services and 5 others import manager/models; only 1 file in manager/models imports any of them (3 imports, listed as existing debt). Limited to 8 of the 9 modules above it. Held at least this well in 1 of 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/ai/backend/manager/models/**"
+        ],
+        "to": [
+          "src/ai/backend/manager/repositories/**",
+          "src/ai/backend/manager/api/**",
+          "src/ai/backend/manager/services/**",
+          "src/ai/backend/manager/dependencies/**",
+          "src/ai/backend/manager/sokovan/**",
+          "src/ai/backend/manager/event_dispatcher/**",
+          "src/ai/backend/manager/scheduler/**",
+          "src/ai/backend/manager/cli/**"
+        ]
+      }
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "id": "manager-services-below-manager-api-and-others",
+      "explanation": "133 files in manager/api, event_dispatcher and manager/dependencies import manager/services; only 4 files in manager/services import any of them (4 imports, listed as existing debt). Held at least this well in all 3 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/ai/backend/manager/services/**"
+        ],
+        "to": [
+          "src/ai/backend/manager/api/**",
+          "src/ai/backend/manager/event_dispatcher/**",
+          "src/ai/backend/manager/dependencies/**"
+        ]
+      }
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "id": "manager-data-below-manager-services-and-others",
+      "explanation": "519 files in manager/services, manager/api, repositories and 5 others import manager/data; nothing in manager/data imports any of them, apart from type-only imports in 1 file, which are allowed. Limited to 8 of the 9 modules above it. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/ai/backend/manager/data/**"
+        ],
+        "to": [
+          "src/ai/backend/manager/services/**",
+          "src/ai/backend/manager/api/**",
+          "src/ai/backend/manager/repositories/**",
+          "src/ai/backend/manager/sokovan/**",
+          "src/ai/backend/manager/event_dispatcher/**",
+          "src/ai/backend/manager/container_registry/**",
+          "src/ai/backend/manager/dto/**",
+          "src/ai/backend/manager/notification/**"
+        ]
+      }
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "id": "repositories-below-manager-services-and-others",
+      "explanation": "323 files in manager/services, manager/api, manager/dependencies and 3 others import repositories; only 8 files in repositories import any of them (14 imports, listed as existing debt). Held at least this well in 1 of 2 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/ai/backend/manager/repositories/**"
+        ],
+        "to": [
+          "src/ai/backend/manager/services/**",
+          "src/ai/backend/manager/api/**",
+          "src/ai/backend/manager/dependencies/**",
+          "src/ai/backend/manager/event_dispatcher/**",
+          "src/ai/backend/manager/bgtask/**",
+          "src/ai/backend/manager/dto/**"
+        ]
+      }
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "id": "logging-below-manager-and-others",
+      "explanation": "471 files in manager, storage, backend/common and 5 others import logging; only 2 files in logging import any of them (3 imports, listed as existing debt). Limited to 8 of the 9 modules above it. Held at least this well in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/ai/backend/logging/**"
+        ],
+        "to": [
+          "src/ai/backend/manager/**",
+          "src/ai/backend/storage/**",
+          "src/ai/backend/common/**",
+          "src/ai/backend/agent/**",
+          "src/ai/backend/appproxy/**",
+          "src/ai/backend/web/**",
+          "src/ai/backend/account_manager/**",
+          "src/ai/backend/accelerator/**"
+        ]
+      }
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "id": "manager-errors-below-manager-api-and-others",
+      "explanation": "169 files in manager/api, repositories, manager/services and 5 others import manager/errors; nothing in manager/errors imports any of them. Limited to 8 of the 13 modules above it. Held in all 3 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/ai/backend/manager/errors/**"
+        ],
+        "to": [
+          "src/ai/backend/manager/api/**",
+          "src/ai/backend/manager/repositories/**",
+          "src/ai/backend/manager/services/**",
+          "src/ai/backend/manager/models/**",
+          "src/ai/backend/manager/sokovan/**",
+          "src/ai/backend/manager/clients/**",
+          "src/ai/backend/manager/event_dispatcher/**",
+          "src/ai/backend/manager/actions/**"
+        ]
+      }
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "id": "actions-below-manager-services-and-others",
+      "explanation": "381 files in manager/services and manager/dependencies import actions; nothing in actions imports any of them. manager/api hardly uses actions directly and is included because of the order: manager/api sits above manager/services, which sits above actions, and nothing in actions imports manager/api. Held in all 3 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/ai/backend/manager/actions/**"
+        ],
+        "to": [
+          "src/ai/backend/manager/services/**",
+          "src/ai/backend/manager/dependencies/**",
+          "src/ai/backend/manager/api/**"
+        ]
+      }
+    },
+    {
+      "phase": "6267a872b8f62282901a09b2a25d37a27af542d2",
+      "id": "sokovan-below-manager-dependencies-and-others",
+      "explanation": "18 files in manager/dependencies, event_dispatcher and manager/services import sokovan; nothing in sokovan imports any of them. Held in all 2 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/ai/backend/manager/sokovan/**"
+        ],
+        "to": [
+          "src/ai/backend/manager/dependencies/**",
+          "src/ai/backend/manager/event_dispatcher/**",
+          "src/ai/backend/manager/services/**"
+        ]
+      }
+    }
+  ]
+}
