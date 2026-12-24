@@ -1,0 +1,194 @@
+{
+  "repo": "bytebase/bytebase",
+  "documented": [
+    {
+      "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+      "rule": "shared-not-routes",
+      "source_files": 845,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 0.903,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    }
+  ],
+  "proposals": [
+    {
+      "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+      "id": "src-types-below-routes-and-others",
+      "explanation": "484 files in routes, modules, src/components and 3 others import src/types; nothing in src/types imports any of them, apart from type-only imports in 2 files, which are allowed. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "frontend/src/types/**"
+        ],
+        "to": [
+          "frontend/src/routes/**",
+          "frontend/src/modules/**",
+          "frontend/src/components/**",
+          "frontend/src/hooks/**",
+          "frontend/src/app/**",
+          "frontend/src/api/**"
+        ]
+      }
+    },
+    {
+      "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+      "id": "src-types-below-routes-and-others-2",
+      "explanation": "486 files in routes, src/components, sql-editor and 9 others import src/types; nothing in src/types imports any of them, apart from type-only imports in 1 file, which are allowed. Limited to the 12 modules that use it most, of 14. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "frontend/src/types/**"
+        ],
+        "to": [
+          "frontend/src/routes/**",
+          "frontend/src/components/**",
+          "frontend/src/modules/sql-editor/**",
+          "frontend/src/modules/schema-editor/**",
+          "frontend/src/modules/schema-diagram/**",
+          "frontend/src/hooks/**",
+          "frontend/src/app/router/**",
+          "frontend/src/lib/plan/**",
+          "frontend/src/modules/ai/**",
+          "frontend/src/lib/sensitive-data/**",
+          "frontend/src/api/**",
+          "frontend/src/lib/sql-review/**"
+        ]
+      }
+    },
+    {
+      "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+      "id": "backend-common-below-plugin-and-others",
+      "explanation": "409 files in plugin, backend/api, backend/store and 6 others import backend/common; nothing in backend/common imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "backend/common/**"
+        ],
+        "to": [
+          "backend/plugin/**",
+          "backend/api/**",
+          "backend/store/**",
+          "backend/runner/**",
+          "backend/component/**",
+          "backend/server/**",
+          "backend/bin/**",
+          "backend/resources/**",
+          "backend/utils/**"
+        ]
+      }
+    },
+    {
+      "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+      "id": "backend-store-below-plugin-and-others",
+      "explanation": "180 files in plugin, backend/api, runner and 3 others import backend/store; nothing in backend/store imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "backend/store/**"
+        ],
+        "to": [
+          "backend/plugin/**",
+          "backend/api/**",
+          "backend/runner/**",
+          "backend/component/**",
+          "backend/server/**",
+          "backend/utils/**"
+        ]
+      }
+    },
+    {
+      "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+      "id": "parser-below-advisor-and-others",
+      "explanation": "102 files in advisor, db and schema import parser; nothing in parser imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "backend/plugin/parser/**"
+        ],
+        "to": [
+          "backend/plugin/advisor/**",
+          "backend/plugin/db/**",
+          "backend/plugin/schema/**"
+        ]
+      }
+    },
+    {
+      "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+      "id": "src-components-below-routes-and-others",
+      "explanation": "306 files in routes, sql-editor, schema-editor and 3 others import src/components; nothing in src/components imports any of them.",
+      "must_not_import": {
+        "from": [
+          "frontend/src/components/**"
+        ],
+        "to": [
+          "frontend/src/routes/**",
+          "frontend/src/modules/sql-editor/**",
+          "frontend/src/modules/schema-editor/**",
+          "frontend/src/modules/ai/**",
+          "frontend/src/modules/schema-diagram/**",
+          "frontend/src/app/layouts/**"
+        ]
+      }
+    },
+    {
+      "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+      "id": "stores-below-routes-and-others",
+      "explanation": "268 files in routes, src/components, sql-editor and 2 others import stores; nothing in stores imports any of them.",
+      "must_not_import": {
+        "from": [
+          "frontend/src/stores/**"
+        ],
+        "to": [
+          "frontend/src/routes/**",
+          "frontend/src/components/**",
+          "frontend/src/modules/sql-editor/**",
+          "frontend/src/hooks/**",
+          "frontend/src/lib/sensitive-data/**"
+        ]
+      }
+    },
+    {
+      "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+      "id": "src-components-and-hooks-and-others-below-routes",
+      "explanation": "171 files in routes import src/components, hooks or modules; nothing in src/components, hooks or modules imports routes.",
+      "must_not_import": {
+        "from": [
+          "frontend/src/components/**",
+          "frontend/src/hooks/**",
+          "frontend/src/modules/**"
+        ],
+        "to": [
+          "frontend/src/routes/**"
+        ]
+      }
+    },
+    {
+      "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+      "id": "component-below-backend-api-and-others",
+      "explanation": "45 files in backend/api, server and bin import component; nothing in component imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "backend/component/**"
+        ],
+        "to": [
+          "backend/api/**",
+          "backend/server/**",
+          "backend/bin/**"
+        ]
+      }
+    },
+    {
+      "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+      "id": "lib-below-src-components-and-others",
+      "explanation": "190 files in src/components, routes, src/api and hooks import lib; nothing in lib imports any of them.",
+      "must_not_import": {
+        "from": [
+          "frontend/src/lib/**"
+        ],
+        "to": [
+          "frontend/src/components/**",
+          "frontend/src/routes/**",
+          "frontend/src/api/**",
+          "frontend/src/hooks/**"
+        ]
+      }
+    }
+  ]
+}

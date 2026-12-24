@@ -1,0 +1,19 @@
+{
+  "changes_in_range": 4000,
+  "changes_replayed": 4000,
+  "elapsed_seconds": 365.77,
+  "events": 25,
+  "files_reused_incrementally": 6158964,
+  "internal_imports": 6234,
+  "language": "go",
+  "name": "go-gitea/gitea",
+  "replayed_until": "e97e883ad50774f249c8c694598c25a17227299b",
+  "since": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+  "source_touching_changes": 2330,
+  "split": "dev",
+  "unresolved_imports": 0,
+  "unresolved_share": 0.0,
+  "until": "e97e883ad50774f249c8c694598c25a17227299b",
+  "violations": 64,
+  "violations_existing_at_start": 115
+}

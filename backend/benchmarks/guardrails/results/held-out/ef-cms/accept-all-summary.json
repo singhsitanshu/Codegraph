@@ -1,0 +1,19 @@
+{
+  "changes_in_range": 1846,
+  "changes_replayed": 1846,
+  "elapsed_seconds": 445.72,
+  "events": 45,
+  "files_reused_incrementally": 5376439,
+  "internal_imports": 18505,
+  "language": "typescript",
+  "name": "ustaxcourt/ef-cms",
+  "replayed_until": "ecc6d77a64a48326512064697b3ce804d0ebb459",
+  "since": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+  "source_touching_changes": 1367,
+  "split": "held-out",
+  "unresolved_imports": 71,
+  "unresolved_share": 0.003822,
+  "until": "ecc6d77a64a48326512064697b3ce804d0ebb459",
+  "violations": 87,
+  "violations_existing_at_start": 3
+}

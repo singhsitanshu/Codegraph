@@ -1,0 +1,173 @@
+{
+  "repo": "gramps-project/gramps",
+  "documented": [
+    {
+      "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+      "rule": "gen-self-contained",
+      "source_files": 545,
+      "violating_files": 2,
+      "mostly_followed": true,
+      "share_proposed": 0.987,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    }
+  ],
+  "proposals": [
+    {
+      "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+      "id": "gen-below-plugins",
+      "explanation": "267 files in plugins import gen; nothing in gen imports plugins. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "gramps/gen/**"
+        ],
+        "to": [
+          "gramps/plugins/**"
+        ]
+      }
+    },
+    {
+      "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+      "id": "gen-below-gui",
+      "explanation": "188 files in gui import gen; only 2 files in gen import gui (2 imports, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "gramps/gen/**"
+        ],
+        "to": [
+          "gramps/gui/**"
+        ]
+      }
+    },
+    {
+      "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+      "id": "gui-below-plugins",
+      "explanation": "119 files in plugins import gui; only 1 file in gui imports plugins (3 imports, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "gramps/gui/**"
+        ],
+        "to": [
+          "gramps/plugins/**"
+        ]
+      }
+    },
+    {
+      "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+      "id": "gui-below-gramplet-and-others",
+      "explanation": "79 files in gramplet, view, quickview and 5 others import gui; nothing in gui imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "gramps/gui/**"
+        ],
+        "to": [
+          "gramps/plugins/gramplet/**",
+          "gramps/plugins/view/**",
+          "gramps/plugins/quickview/**",
+          "gramps/plugins/lib/maps/**",
+          "gramps/plugins/sidebar/**",
+          "gramps/plugins/webreport/**",
+          "gramps/plugins/docgen/**",
+          "gramps/plugins/importer/**"
+        ]
+      }
+    },
+    {
+      "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+      "id": "gen-lib-below-gen-filters-and-others",
+      "explanation": "196 files in gen/filters, datehandler, merge and 6 others import gen/lib; nothing in gen/lib imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "gramps/gen/lib/**"
+        ],
+        "to": [
+          "gramps/gen/filters/**",
+          "gramps/gen/datehandler/**",
+          "gramps/gen/merge/**",
+          "gramps/gen/utils/**",
+          "gramps/gen/db/**",
+          "gramps/gen/proxy/**",
+          "gramps/gen/plug/**",
+          "gramps/gen/display/**",
+          "gramps/gen/simple/**"
+        ]
+      }
+    },
+    {
+      "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+      "id": "db-below-gen-filters-and-others",
+      "explanation": "156 files in gen/filters and merge import db; nothing in db imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "gramps/gen/db/**"
+        ],
+        "to": [
+          "gramps/gen/filters/**",
+          "gramps/gen/merge/**"
+        ]
+      }
+    },
+    {
+      "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+      "id": "plugins-lib-below-webreport-and-others",
+      "explanation": "57 files in webreport, view, textreport and 5 others import plugins/lib; nothing in plugins/lib imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "gramps/plugins/lib/**"
+        ],
+        "to": [
+          "gramps/plugins/webreport/**",
+          "gramps/plugins/view/**",
+          "gramps/plugins/textreport/**",
+          "gramps/plugins/docgen/**",
+          "gramps/plugins/drawreport/**",
+          "gramps/plugins/mapservices/**",
+          "gramps/plugins/export/**",
+          "gramps/plugins/gramplet/**"
+        ]
+      }
+    },
+    {
+      "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+      "id": "datehandler-below-gen-filters-and-others",
+      "explanation": "14 files in gen/filters, plug and simple import datehandler; nothing in datehandler imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "gramps/gen/datehandler/**"
+        ],
+        "to": [
+          "gramps/gen/filters/**",
+          "gramps/gen/plug/**",
+          "gramps/gen/simple/**"
+        ]
+      }
+    },
+    {
+      "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+      "id": "utils-below-gen-filters-and-others",
+      "explanation": "13 files in gen/filters and db import utils; nothing in utils imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "gramps/gen/utils/**"
+        ],
+        "to": [
+          "gramps/gen/filters/**",
+          "gramps/gen/db/**"
+        ]
+      }
+    },
+    {
+      "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+      "id": "utils-below-plug",
+      "explanation": "11 files in plug import utils; only 1 file in utils imports plug (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "gramps/gen/utils/**"
+        ],
+        "to": [
+          "gramps/gen/plug/**"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "changes_in_range": 3560,
+  "changes_replayed": 3560,
+  "elapsed_seconds": 351.51,
+  "events": 7,
+  "files_reused_incrementally": 5877338,
+  "internal_imports": 3570,
+  "language": "go",
+  "name": "photoprism/photoprism",
+  "replayed_until": "e5c37a4aee9f40b52eda20592a385664d78032ef",
+  "since": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+  "source_touching_changes": 2169,
+  "split": "held-out",
+  "unresolved_imports": 273,
+  "unresolved_share": 0.071038,
+  "until": "e5c37a4aee9f40b52eda20592a385664d78032ef",
+  "violations": 10,
+  "violations_existing_at_start": 3
+}

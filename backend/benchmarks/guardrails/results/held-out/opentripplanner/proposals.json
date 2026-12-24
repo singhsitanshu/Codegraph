@@ -1,0 +1,331 @@
+{
+  "repo": "opentripplanner/OpenTripPlanner",
+  "documented": [
+    {
+      "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+      "rule": "raptor-isolated",
+      "source_files": 124,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 0.341,
+      "proposed": false,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+      "rule": "config-not-used-by-modules",
+      "source_files": 1760,
+      "violating_files": 19,
+      "mostly_followed": true,
+      "share_proposed": 0.213,
+      "proposed": false,
+      "share_of_opposite_direction_proposed": 0.0
+    }
+  ],
+  "proposals": [
+    {
+      "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+      "id": "util-below-updater-and-others",
+      "explanation": "76 files in updater, graph_builder, gtfs and 3 others import util; nothing in util imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/util/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/updater/**",
+          "src/main/java/org/opentripplanner/graph_builder/**",
+          "src/main/java/org/opentripplanner/gtfs/**",
+          "src/main/java/org/opentripplanner/api/**",
+          "src/main/java/org/opentripplanner/standalone/**",
+          "src/main/java/org/opentripplanner/model/**"
+        ]
+      }
+    },
+    {
+      "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+      "id": "model-below-graph_builder-and-others",
+      "explanation": "56 files in graph_builder and gtfs import model; only 1 file in model imports any of them (3 imports, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/model/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/graph_builder/**",
+          "src/main/java/org/opentripplanner/gtfs/**"
+        ]
+      }
+    },
+    {
+      "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+      "id": "model-below-api-and-others",
+      "explanation": "71 files in api, netex, index and 2 others import model; nothing in model imports any of them. Held in 3 of 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/model/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/api/**",
+          "src/main/java/org/opentripplanner/netex/**",
+          "src/main/java/org/opentripplanner/index/**",
+          "src/main/java/org/opentripplanner/updater/**",
+          "src/main/java/org/opentripplanner/standalone/**"
+        ]
+      }
+    },
+    {
+      "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+      "id": "transit-below-routing-and-others",
+      "explanation": "24 files in routing, standalone and model import transit; nothing in transit imports any of them. Held in the 1 earlier snapshot checked.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/transit/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/routing/**",
+          "src/main/java/org/opentripplanner/standalone/**",
+          "src/main/java/org/opentripplanner/model/**"
+        ]
+      }
+    },
+    {
+      "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+      "id": "util-below-routing",
+      "explanation": "25 files in routing import util; only 1 file in util imports routing (2 imports, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/util/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/routing/**"
+        ]
+      }
+    },
+    {
+      "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+      "id": "routing-below-inspector-and-others",
+      "explanation": "14 files in inspector, netex and visualizer import routing; nothing in routing imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/routing/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/inspector/**",
+          "src/main/java/org/opentripplanner/netex/**",
+          "src/main/java/org/opentripplanner/visualizer/**"
+        ]
+      }
+    },
+    {
+      "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+      "id": "common-below-routing-and-others",
+      "explanation": "74 files in routing and graph_builder import common; only 4 files in common import any of them (21 imports, listed as existing debt). Held in 2 of 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/common/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/routing/**",
+          "src/main/java/org/opentripplanner/graph_builder/**"
+        ]
+      }
+    },
+    {
+      "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+      "id": "routing-below-graph_builder-and-others",
+      "explanation": "110 files in graph_builder and updater import routing; only 3 files in routing import any of them (6 imports, listed as existing debt). Held in 1 of 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/routing/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/graph_builder/**",
+          "src/main/java/org/opentripplanner/updater/**"
+        ]
+      }
+    },
+    {
+      "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+      "id": "datastore-below-graph_builder-and-others",
+      "explanation": "11 files in graph_builder, netex and routing import datastore; nothing in datastore imports any of them. Held in the 1 earlier snapshot checked.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/datastore/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/graph_builder/**",
+          "src/main/java/org/opentripplanner/netex/**",
+          "src/main/java/org/opentripplanner/routing/**"
+        ]
+      }
+    },
+    {
+      "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+      "id": "com-below-org",
+      "explanation": "12 files in org import com; nothing in com imports org. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/com/**"
+        ],
+        "to": [
+          "src/main/java/org/**"
+        ]
+      }
+    },
+    {
+      "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+      "id": "transit-below-netex-and-others",
+      "explanation": "95 files in netex, gtfs, opentripplanner/api and inspector import transit; nothing in transit imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/transit/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/netex/**",
+          "src/main/java/org/opentripplanner/gtfs/**",
+          "src/main/java/org/opentripplanner/api/**",
+          "src/main/java/org/opentripplanner/inspector/**"
+        ]
+      }
+    },
+    {
+      "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+      "id": "transit-below-graph_builder-and-others",
+      "explanation": "55 files in graph_builder and standalone import transit; only 2 files in transit import any of them (3 imports, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/transit/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/graph_builder/**",
+          "src/main/java/org/opentripplanner/standalone/**"
+        ]
+      }
+    },
+    {
+      "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+      "id": "opentripplanner-model-below-opentripplanner-api-and-others",
+      "explanation": "40 files in opentripplanner/api and netex import opentripplanner/model; nothing in opentripplanner/model imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/model/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/api/**",
+          "src/main/java/org/opentripplanner/netex/**"
+        ]
+      }
+    },
+    {
+      "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+      "id": "common-below-graph_builder-and-others",
+      "explanation": "43 files in graph_builder, opentripplanner/model, netex and 3 others import common; nothing in common imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/common/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/graph_builder/**",
+          "src/main/java/org/opentripplanner/model/**",
+          "src/main/java/org/opentripplanner/netex/**",
+          "src/main/java/org/opentripplanner/inspector/**",
+          "src/main/java/org/opentripplanner/updater/**",
+          "src/main/java/org/opentripplanner/api/**"
+        ]
+      }
+    },
+    {
+      "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+      "id": "routing-below-inspector-and-others",
+      "explanation": "18 files in inspector, visualizer, gtfs and netex import routing; nothing in routing imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/routing/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/inspector/**",
+          "src/main/java/org/opentripplanner/visualizer/**",
+          "src/main/java/org/opentripplanner/gtfs/**",
+          "src/main/java/org/opentripplanner/netex/**"
+        ]
+      }
+    },
+    {
+      "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+      "id": "updater-below-standalone",
+      "explanation": "13 files in standalone import updater; nothing in updater imports standalone. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/updater/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/standalone/**"
+        ]
+      }
+    },
+    {
+      "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+      "id": "datastore-below-graph_builder-and-others",
+      "explanation": "10 files in graph_builder and netex import datastore; nothing in datastore imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/datastore/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/graph_builder/**",
+          "src/main/java/org/opentripplanner/netex/**"
+        ]
+      }
+    },
+    {
+      "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+      "id": "opentripplanner-util-below-routing-and-others",
+      "explanation": "144 files in routing, transit and opentripplanner/api import opentripplanner/util; only 1 file in opentripplanner/util imports any of them (4 imports, listed as existing debt). Held in 0 of 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/util/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/routing/**",
+          "src/main/java/org/opentripplanner/transit/**",
+          "src/main/java/org/opentripplanner/api/**"
+        ]
+      }
+    },
+    {
+      "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+      "id": "opentripplanner-util-below-opentripplanner-model-and-others",
+      "explanation": "126 files in opentripplanner/model, graph_builder, gtfs and 6 others import opentripplanner/util; nothing in opentripplanner/util imports any of them. Held in 0 of 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/util/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/model/**",
+          "src/main/java/org/opentripplanner/graph_builder/**",
+          "src/main/java/org/opentripplanner/gtfs/**",
+          "src/main/java/org/opentripplanner/standalone/**",
+          "src/main/java/org/opentripplanner/updater/**",
+          "src/main/java/org/opentripplanner/netex/**",
+          "src/main/java/org/opentripplanner/datastore/**",
+          "src/main/java/org/opentripplanner/framework/**",
+          "src/main/java/org/opentripplanner/openstreetmap/**"
+        ]
+      }
+    },
+    {
+      "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+      "id": "index-below-netex-mapping-and-others",
+      "explanation": "24 files in netex/mapping, loader and validation import index; nothing in index imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/opentripplanner/netex/index/**"
+        ],
+        "to": [
+          "src/main/java/org/opentripplanner/netex/mapping/**",
+          "src/main/java/org/opentripplanner/netex/loader/**",
+          "src/main/java/org/opentripplanner/netex/validation/**"
+        ]
+      }
+    }
+  ]
+}

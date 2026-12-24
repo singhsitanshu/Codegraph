@@ -1,0 +1,19 @@
+{
+  "changes_in_range": 1735,
+  "changes_replayed": 1735,
+  "elapsed_seconds": 304.76,
+  "events": 0,
+  "files_reused_incrementally": 2543219,
+  "internal_imports": 12538,
+  "language": "typescript",
+  "name": "bytebase/bytebase",
+  "replayed_until": "4613859dbf23d77dd2db0eba2c7ca0526fb5e920",
+  "since": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+  "source_touching_changes": 1289,
+  "split": "held-out",
+  "unresolved_imports": 7,
+  "unresolved_share": 0.000558,
+  "until": "4613859dbf23d77dd2db0eba2c7ca0526fb5e920",
+  "violations": 0,
+  "violations_existing_at_start": 0
+}

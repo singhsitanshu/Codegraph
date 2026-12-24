@@ -1,0 +1,302 @@
+{
+  "repo": "go-gitea/gitea",
+  "documented": [
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "rule": "layers:routers->cmd",
+      "source_files": 190,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 0.0,
+      "proposed": false,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "rule": "layers:services->cmd",
+      "source_files": 130,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 0.0,
+      "proposed": false,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "rule": "layers:services->routers",
+      "source_files": 130,
+      "violating_files": 1,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "rule": "layers:models->cmd",
+      "source_files": 256,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "rule": "layers:models->routers",
+      "source_files": 256,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "rule": "layers:models->services",
+      "source_files": 256,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "rule": "layers:modules->cmd",
+      "source_files": 454,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "rule": "layers:modules->routers",
+      "source_files": 454,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "rule": "layers:modules->services",
+      "source_files": 454,
+      "violating_files": 9,
+      "mostly_followed": true,
+      "share_proposed": 0.419,
+      "proposed": false,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "rule": "layers:modules->models",
+      "source_files": 454,
+      "violating_files": 75,
+      "mostly_followed": false,
+      "share_proposed": 0.403,
+      "proposed": false,
+      "share_of_opposite_direction_proposed": 0.183
+    }
+  ],
+  "proposals": [
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "id": "models-below-routers-and-others",
+      "explanation": "318 files in routers, services, convert and 7 others import models; nothing in models imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "models/**"
+        ],
+        "to": [
+          "routers/**",
+          "services/**",
+          "modules/convert/**",
+          "modules/repofiles/**",
+          "cmd/**",
+          "modules/doctor/**",
+          "modules/indexer/**",
+          "modules/notification/**",
+          "modules/repository/**",
+          "modules/context/**"
+        ]
+      }
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "id": "log-below-routers-and-others",
+      "explanation": "316 files in routers, services, models and 9 others import log; nothing in log imports any of them. Limited to the 12 modules that use it most, of 21. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "modules/log/**"
+        ],
+        "to": [
+          "routers/**",
+          "services/**",
+          "models/**",
+          "modules/git/**",
+          "modules/setting/**",
+          "cmd/**",
+          "modules/doctor/**",
+          "modules/indexer/**",
+          "modules/queue/**",
+          "modules/context/**",
+          "modules/graceful/**",
+          "modules/repository/**"
+        ]
+      }
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "id": "structs-below-routers-and-others",
+      "explanation": "147 files in routers, services, models and 3 others import structs; nothing in structs imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "modules/structs/**"
+        ],
+        "to": [
+          "routers/**",
+          "services/**",
+          "models/**",
+          "modules/convert/**",
+          "modules/repofiles/**",
+          "modules/migration/**"
+        ]
+      }
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "id": "git-below-routers-and-others",
+      "explanation": "127 files in routers, services, models and 9 others import git; nothing in git imports any of them. Limited to the 12 modules that use it most, of 14. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "modules/git/**"
+        ],
+        "to": [
+          "routers/**",
+          "services/**",
+          "models/**",
+          "modules/repofiles/**",
+          "modules/repository/**",
+          "modules/convert/**",
+          "modules/indexer/**",
+          "cmd/**",
+          "modules/context/**",
+          "modules/doctor/**",
+          "modules/gitgraph/**",
+          "modules/lfs/**"
+        ]
+      }
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "id": "services-below-routers",
+      "explanation": "78 files in routers import services; only 1 file in services imports routers (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "services/**"
+        ],
+        "to": [
+          "routers/**"
+        ]
+      }
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "id": "util-below-routers-and-others",
+      "explanation": "132 files in routers, models, services and 9 others import util; nothing in util imports any of them. Limited to the 12 modules that use it most, of 15. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "modules/util/**"
+        ],
+        "to": [
+          "routers/**",
+          "models/**",
+          "services/**",
+          "modules/repository/**",
+          "modules/git/**",
+          "modules/markup/**",
+          "cmd/**",
+          "modules/indexer/**",
+          "modules/templates/**",
+          "modules/convert/**",
+          "build/**",
+          "modules/context/**"
+        ]
+      }
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "id": "base-and-markup-below-routers-and-others",
+      "explanation": "79 files in routers, models and services import base or markup; nothing in base or markup imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "modules/base/**",
+          "modules/markup/**"
+        ],
+        "to": [
+          "routers/**",
+          "models/**",
+          "services/**"
+        ]
+      }
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "id": "modules-below-routers-and-others",
+      "explanation": "215 files in routers, cmd, build and integrations import modules; nothing in modules imports any of them. Held in 2 of 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "modules/**"
+        ],
+        "to": [
+          "routers/**",
+          "cmd/**",
+          "build/**",
+          "integrations/**"
+        ]
+      }
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "id": "web-below-routers-and-others",
+      "explanation": "101 files in routers and services import web; nothing in web imports any of them. Held in all 3 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "modules/web/**"
+        ],
+        "to": [
+          "routers/**",
+          "services/**"
+        ]
+      }
+    },
+    {
+      "phase": "b2daa7e2032fdb015bc2990e22082c46f4e08d63",
+      "id": "log-below-git-and-others",
+      "explanation": "114 files in git, setting, doctor and 9 others import log; nothing in log imports any of them. Limited to the 12 modules that use it most, of 17. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "modules/log/**"
+        ],
+        "to": [
+          "modules/git/**",
+          "modules/setting/**",
+          "modules/doctor/**",
+          "modules/indexer/**",
+          "modules/queue/**",
+          "modules/context/**",
+          "modules/graceful/**",
+          "modules/repository/**",
+          "modules/markup/**",
+          "modules/notification/**",
+          "modules/convert/**",
+          "modules/lfs/**"
+        ]
+      }
+    }
+  ]
+}

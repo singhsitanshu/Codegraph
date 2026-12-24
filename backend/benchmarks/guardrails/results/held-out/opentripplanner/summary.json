@@ -1,0 +1,19 @@
+{
+  "changes_in_range": 4000,
+  "changes_replayed": 4000,
+  "elapsed_seconds": 390.2,
+  "events": 40,
+  "files_reused_incrementally": 6064048,
+  "internal_imports": 11844,
+  "language": "java",
+  "name": "opentripplanner/OpenTripPlanner",
+  "replayed_until": "4ec023e0821a7f1abbdb2ae50ca5e3dcf0e67ba8",
+  "since": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+  "source_touching_changes": 1830,
+  "split": "held-out",
+  "unresolved_imports": 95,
+  "unresolved_share": 0.007957,
+  "until": "4ec023e0821a7f1abbdb2ae50ca5e3dcf0e67ba8",
+  "violations": 108,
+  "violations_existing_at_start": 0
+}

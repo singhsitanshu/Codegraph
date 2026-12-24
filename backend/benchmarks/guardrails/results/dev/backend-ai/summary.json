@@ -1,0 +1,19 @@
+{
+  "changes_in_range": 1259,
+  "changes_replayed": 1259,
+  "elapsed_seconds": 531.47,
+  "events": 26,
+  "files_reused_incrementally": 157826,
+  "internal_imports": 42723,
+  "language": "python",
+  "name": "lablup/backend.ai",
+  "replayed_until": "ace842134778eaf98638822bf66a32458b970fb6",
+  "since": "6267a872b8f62282901a09b2a25d37a27af542d2",
+  "source_touching_changes": 1147,
+  "split": "dev",
+  "unresolved_imports": 1,
+  "unresolved_share": 2.3e-05,
+  "until": "ace842134778eaf98638822bf66a32458b970fb6",
+  "violations": 99,
+  "violations_existing_at_start": 27
+}

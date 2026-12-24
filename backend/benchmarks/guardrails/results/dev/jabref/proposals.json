@@ -1,0 +1,226 @@
+{
+  "repo": "JabRef/jabref",
+  "documented": [
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "rule": "model-isolated",
+      "source_files": 136,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 0.991,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "rule": "logic-only-model",
+      "source_files": 439,
+      "violating_files": 10,
+      "mostly_followed": true,
+      "share_proposed": 0.954,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "rule": "cli-not-gui",
+      "source_files": 6,
+      "violating_files": 2,
+      "mostly_followed": false,
+      "share_proposed": 0.0,
+      "proposed": false,
+      "share_of_opposite_direction_proposed": 0.0
+    }
+  ],
+  "proposals": [
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "id": "model-below-logic-and-others",
+      "explanation": "572 files in logic, gui, migrations and 2 others import model; nothing in model imports any of them. Held in all 2 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/jabref/model/**"
+        ],
+        "to": [
+          "src/main/java/org/jabref/logic/**",
+          "src/main/java/org/jabref/gui/**",
+          "src/main/java/org/jabref/migrations/**",
+          "src/main/java/org/jabref/cli/**",
+          "src/main/java/org/jabref/preferences/**"
+        ]
+      }
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "id": "logic-below-gui-and-others",
+      "explanation": "322 files in gui and cli import logic; nothing in logic imports any of them. Held in all 2 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/jabref/logic/**"
+        ],
+        "to": [
+          "src/main/java/org/jabref/gui/**",
+          "src/main/java/org/jabref/cli/**"
+        ]
+      }
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "id": "gui-util-below-gui-preferences-and-others",
+      "explanation": "104 files in gui/preferences, entryeditor, fieldeditors and 9 others import gui/util; nothing in gui/util imports any of them. Limited to the 12 modules that use it most, of 29. Held in all 2 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/jabref/gui/util/**"
+        ],
+        "to": [
+          "src/main/java/org/jabref/gui/preferences/**",
+          "src/main/java/org/jabref/gui/entryeditor/**",
+          "src/main/java/org/jabref/gui/fieldeditors/**",
+          "src/main/java/org/jabref/gui/importer/**",
+          "src/main/java/org/jabref/gui/openoffice/**",
+          "src/main/java/org/jabref/gui/exporter/**",
+          "src/main/java/org/jabref/gui/edit/**",
+          "src/main/java/org/jabref/gui/externalfiles/**",
+          "src/main/java/org/jabref/gui/maintable/**",
+          "src/main/java/org/jabref/gui/texparser/**",
+          "src/main/java/org/jabref/gui/groups/**",
+          "src/main/java/org/jabref/gui/help/**"
+        ]
+      }
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "id": "autocompleter-below-fieldeditors-and-others",
+      "explanation": "39 files in fieldeditors and entryeditor import autocompleter; nothing in autocompleter imports any of them. Held in all 2 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/jabref/gui/autocompleter/**"
+        ],
+        "to": [
+          "src/main/java/org/jabref/gui/fieldeditors/**",
+          "src/main/java/org/jabref/gui/entryeditor/**"
+        ]
+      }
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "id": "undo-below-collab-and-others",
+      "explanation": "38 files in collab, gui/groups, externalfiles and 7 others import undo; nothing in undo imports any of them. Held in all 2 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/jabref/gui/undo/**"
+        ],
+        "to": [
+          "src/main/java/org/jabref/gui/collab/**",
+          "src/main/java/org/jabref/gui/groups/**",
+          "src/main/java/org/jabref/gui/externalfiles/**",
+          "src/main/java/org/jabref/gui/journals/**",
+          "src/main/java/org/jabref/gui/edit/**",
+          "src/main/java/org/jabref/gui/bibtexkeypattern/**",
+          "src/main/java/org/jabref/gui/entryeditor/**",
+          "src/main/java/org/jabref/gui/importer/**",
+          "src/main/java/org/jabref/gui/mergeentries/**",
+          "src/main/java/org/jabref/gui/specialfields/**"
+        ]
+      }
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "id": "l10n-below-formatter-and-others",
+      "explanation": "81 files in formatter, integrity, logic/importer and 4 others import l10n; nothing in l10n imports any of them. Held in all 2 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/jabref/logic/l10n/**"
+        ],
+        "to": [
+          "src/main/java/org/jabref/logic/formatter/**",
+          "src/main/java/org/jabref/logic/integrity/**",
+          "src/main/java/org/jabref/logic/importer/**",
+          "src/main/java/org/jabref/logic/exporter/**",
+          "src/main/java/org/jabref/logic/layout/**",
+          "src/main/java/org/jabref/logic/citationstyle/**",
+          "src/main/java/org/jabref/logic/protectedterms/**"
+        ]
+      }
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "id": "externalfiletype-below-entryeditor-and-others",
+      "explanation": "29 files in entryeditor, externalfiles, filelist and 4 others import externalfiletype; nothing in externalfiletype imports any of them. Held in all 2 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/jabref/gui/externalfiletype/**"
+        ],
+        "to": [
+          "src/main/java/org/jabref/gui/entryeditor/**",
+          "src/main/java/org/jabref/gui/externalfiles/**",
+          "src/main/java/org/jabref/gui/filelist/**",
+          "src/main/java/org/jabref/gui/fieldeditors/**",
+          "src/main/java/org/jabref/gui/maintable/**",
+          "src/main/java/org/jabref/gui/importer/**",
+          "src/main/java/org/jabref/gui/preferences/**"
+        ]
+      }
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "id": "icon-below-entryeditor-and-others",
+      "explanation": "49 files in entryeditor, push, externalfiletype and 9 others import icon; nothing in icon imports any of them. Limited to the 12 modules that use it most, of 15. Held in the 1 earlier snapshot checked.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/jabref/gui/icon/**"
+        ],
+        "to": [
+          "src/main/java/org/jabref/gui/entryeditor/**",
+          "src/main/java/org/jabref/gui/push/**",
+          "src/main/java/org/jabref/gui/externalfiletype/**",
+          "src/main/java/org/jabref/gui/preferences/**",
+          "src/main/java/org/jabref/gui/groups/**",
+          "src/main/java/org/jabref/gui/openoffice/**",
+          "src/main/java/org/jabref/gui/importer/**",
+          "src/main/java/org/jabref/gui/actions/**",
+          "src/main/java/org/jabref/gui/copyfiles/**",
+          "src/main/java/org/jabref/gui/errorconsole/**",
+          "src/main/java/org/jabref/gui/fieldeditors/**",
+          "src/main/java/org/jabref/gui/keyboard/**"
+        ]
+      }
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "id": "logic-util-below-logic-importer-and-others",
+      "explanation": "64 files in logic/importer, logic/exporter, layout and 4 others import logic/util; nothing in logic/util imports any of them. Held in 1 of 2 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/jabref/logic/util/**"
+        ],
+        "to": [
+          "src/main/java/org/jabref/logic/importer/**",
+          "src/main/java/org/jabref/logic/exporter/**",
+          "src/main/java/org/jabref/logic/layout/**",
+          "src/main/java/org/jabref/logic/bibtex/**",
+          "src/main/java/org/jabref/logic/formatter/**",
+          "src/main/java/org/jabref/logic/citationstyle/**",
+          "src/main/java/org/jabref/logic/openoffice/**"
+        ]
+      }
+    },
+    {
+      "phase": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+      "id": "entry-below-model-groups-and-others",
+      "explanation": "30 files in model/groups, search, model/bibtexkeypattern and 2 others import entry; nothing in entry imports any of them. Held in all 2 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "src/main/java/org/jabref/model/entry/**"
+        ],
+        "to": [
+          "src/main/java/org/jabref/model/groups/**",
+          "src/main/java/org/jabref/model/search/**",
+          "src/main/java/org/jabref/model/bibtexkeypattern/**",
+          "src/main/java/org/jabref/model/cleanup/**",
+          "src/main/java/org/jabref/model/texparser/**"
+        ]
+      }
+    }
+  ]
+}

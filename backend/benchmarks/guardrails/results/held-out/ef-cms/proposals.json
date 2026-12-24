@@ -1,0 +1,304 @@
+{
+  "repo": "ustaxcourt/ef-cms",
+  "documented": [
+    {
+      "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+      "rule": "interactors-not-persistence",
+      "source_files": 248,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+      "rule": "entities-depend-on-nothing",
+      "source_files": 97,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 0.908,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+      "rule": "business-not-outer",
+      "source_files": 238,
+      "violating_files": 49,
+      "mostly_followed": false,
+      "share_proposed": 0.0,
+      "proposed": false,
+      "share_of_opposite_direction_proposed": 0.0
+    }
+  ],
+  "proposals": [
+    {
+      "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+      "id": "actions-below-sequences",
+      "explanation": "492 files in sequences import actions; nothing in actions imports sequences. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "web-client/src/presenter/actions/**"
+        ],
+        "to": [
+          "web-client/src/presenter/sequences/**"
+        ]
+      }
+    },
+    {
+      "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+      "id": "shared-below-web-client",
+      "explanation": "120 files in web-client import shared; only 1 file in shared imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "shared/**"
+        ],
+        "to": [
+          "web-client/**"
+        ]
+      }
+    },
+    {
+      "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+      "id": "web-client-src-below-integration-tests-and-others",
+      "explanation": "129 files in integration-tests and integration-tests-public import web-client/src; nothing in web-client/src imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "web-client/src/**"
+        ],
+        "to": [
+          "web-client/integration-tests/**",
+          "web-client/integration-tests-public/**"
+        ]
+      }
+    },
+    {
+      "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+      "id": "entities-below-useCases-and-others",
+      "explanation": "207 files in useCases and useCaseHelper import entities; nothing in entities imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "shared/src/business/entities/**"
+        ],
+        "to": [
+          "shared/src/business/useCases/**",
+          "shared/src/business/useCaseHelper/**"
+        ]
+      }
+    },
+    {
+      "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+      "id": "presenter-utilities-below-sequences",
+      "explanation": "195 files in sequences import presenter/utilities; only 1 file in presenter/utilities imports sequences (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "web-client/src/presenter/utilities/**"
+        ],
+        "to": [
+          "web-client/src/presenter/sequences/**"
+        ]
+      }
+    },
+    {
+      "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+      "id": "business-below-persistence-and-others",
+      "explanation": "30 files in persistence and admin-tools import business; nothing in business imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "shared/src/business/**"
+        ],
+        "to": [
+          "shared/src/persistence/**",
+          "shared/admin-tools/**"
+        ]
+      }
+    },
+    {
+      "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+      "id": "ustc-ui-below-views",
+      "explanation": "300 files in views import ustc-ui; nothing in ustc-ui imports views. Held in 1 of 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "web-client/src/ustc-ui/**"
+        ],
+        "to": [
+          "web-client/src/views/**"
+        ]
+      }
+    },
+    {
+      "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+      "id": "integration-tests-below-integration-tests-public",
+      "explanation": "12 files in integration-tests-public import integration-tests; nothing in integration-tests imports integration-tests-public. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "web-client/integration-tests/**"
+        ],
+        "to": [
+          "web-client/integration-tests-public/**"
+        ]
+      }
+    },
+    {
+      "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+      "id": "business-utilities-below-useCases",
+      "explanation": "44 files in useCases import business/utilities; only 1 file in business/utilities imports useCases (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "shared/src/business/utilities/**"
+        ],
+        "to": [
+          "shared/src/business/useCases/**"
+        ]
+      }
+    },
+    {
+      "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+      "id": "web-api-src-below-terraform-and-others",
+      "explanation": "15 files in terraform, storage and migration-terraform import web-api/src; nothing in web-api/src imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "web-api/src/**"
+        ],
+        "to": [
+          "web-api/terraform/**",
+          "web-api/storage/**",
+          "web-api/migration-terraform/**"
+        ]
+      }
+    },
+    {
+      "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+      "id": "presenter-below-views",
+      "explanation": "455 files in views import presenter; only 5 files in presenter import views (5 imports, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "web-client/src/presenter/**"
+        ],
+        "to": [
+          "web-client/src/views/**"
+        ]
+      }
+    },
+    {
+      "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+      "id": "actions-below-sequences",
+      "explanation": "656 files in sequences import actions; only 1 file in actions imports sequences (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "web-client/src/presenter/actions/**"
+        ],
+        "to": [
+          "web-client/src/presenter/sequences/**"
+        ]
+      }
+    },
+    {
+      "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+      "id": "ustc-ui-below-views-and-others",
+      "explanation": "395 files in views and dawson-ui import ustc-ui; nothing in ustc-ui imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "web-client/src/ustc-ui/**"
+        ],
+        "to": [
+          "web-client/src/views/**",
+          "web-client/src/dawson-ui/**"
+        ]
+      }
+    },
+    {
+      "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+      "id": "src-below-integration-tests-and-others",
+      "explanation": "141 files in integration-tests and integration-tests-public import src; nothing in src imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "web-client/src/**"
+        ],
+        "to": [
+          "web-client/integration-tests/**",
+          "web-client/integration-tests-public/**"
+        ]
+      }
+    },
+    {
+      "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+      "id": "presenter-utilities-below-sequences",
+      "explanation": "228 files in sequences import presenter/utilities; only 1 file in presenter/utilities imports sequences (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "web-client/src/presenter/utilities/**"
+        ],
+        "to": [
+          "web-client/src/presenter/sequences/**"
+        ]
+      }
+    },
+    {
+      "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+      "id": "web-api-below-web-client",
+      "explanation": "32 files in web-client import web-api; only 1 file in web-api imports web-client (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "web-api/**"
+        ],
+        "to": [
+          "web-client/**"
+        ]
+      }
+    },
+    {
+      "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+      "id": "web-api-src-business-below-lambdas",
+      "explanation": "182 files in lambdas import web-api/src/business; only 1 file in web-api/src/business imports lambdas (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "web-api/src/business/**"
+        ],
+        "to": [
+          "web-api/src/lambdas/**"
+        ]
+      }
+    },
+    {
+      "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+      "id": "shared-below-cypress",
+      "explanation": "14 files in cypress import shared; nothing in shared imports cypress. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "shared/**"
+        ],
+        "to": [
+          "cypress/**"
+        ]
+      }
+    },
+    {
+      "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+      "id": "entities-below-useCases",
+      "explanation": "78 files in useCases import entities; only 1 file in entities imports useCases (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "shared/src/business/entities/**"
+        ],
+        "to": [
+          "shared/src/business/useCases/**"
+        ]
+      }
+    },
+    {
+      "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+      "id": "integration-tests-below-integration-tests-public",
+      "explanation": "13 files in integration-tests-public import integration-tests; only 1 file in integration-tests imports integration-tests-public (1 import, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "web-client/integration-tests/**"
+        ],
+        "to": [
+          "web-client/integration-tests-public/**"
+        ]
+      }
+    }
+  ]
+}

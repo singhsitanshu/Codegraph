@@ -1,0 +1,19 @@
+{
+  "changes_in_range": 4000,
+  "changes_replayed": 4000,
+  "elapsed_seconds": 322.22,
+  "events": 30,
+  "files_reused_incrementally": 2983624,
+  "internal_imports": 8153,
+  "language": "java",
+  "name": "JabRef/jabref",
+  "replayed_until": "058699c127d50b9d55fa043ec55dc6ad38c02164",
+  "since": "508a29cd6dfe36a80939cd9bfdafd5696feb0307",
+  "source_touching_changes": 1528,
+  "split": "dev",
+  "unresolved_imports": 9,
+  "unresolved_share": 0.001103,
+  "until": "058699c127d50b9d55fa043ec55dc6ad38c02164",
+  "violations": 72,
+  "violations_existing_at_start": 16
+}

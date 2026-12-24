@@ -1,0 +1,19 @@
+{
+  "changes_in_range": 432,
+  "changes_replayed": 432,
+  "elapsed_seconds": 27.67,
+  "events": 0,
+  "files_reused_incrementally": 158798,
+  "internal_imports": 7693,
+  "language": "python",
+  "name": "gramps-project/gramps",
+  "replayed_until": "467db8a8d5ddb0c860871db6dd67eb86d1e3ad8b",
+  "since": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+  "source_touching_changes": 135,
+  "split": "held-out",
+  "unresolved_imports": 0,
+  "unresolved_share": 0.0,
+  "until": "467db8a8d5ddb0c860871db6dd67eb86d1e3ad8b",
+  "violations": 0,
+  "violations_existing_at_start": 3
+}

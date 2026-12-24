@@ -1,0 +1,399 @@
+{
+  "repo": "photoprism/photoprism",
+  "documented": [
+    {
+      "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+      "rule": "pkg-not-internal",
+      "source_files": 317,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 1.0,
+      "proposed": true,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+      "rule": "cluster-bootstrap-decoupled",
+      "source_files": 84,
+      "violating_files": 0,
+      "mostly_followed": true,
+      "share_proposed": 0.0,
+      "proposed": false,
+      "share_of_opposite_direction_proposed": 0.0
+    },
+    {
+      "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+      "rule": "bootstrap-not-portal",
+      "source_files": 0,
+      "violating_files": 0,
+      "mostly_followed": false,
+      "share_proposed": 0.0,
+      "proposed": false,
+      "share_of_opposite_direction_proposed": 0.0
+    }
+  ],
+  "proposals": [
+    {
+      "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+      "id": "pkg-below-internal",
+      "explanation": "420 files in internal import pkg; nothing in pkg imports internal. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "pkg/**"
+        ],
+        "to": [
+          "internal/**"
+        ]
+      }
+    },
+    {
+      "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+      "id": "clean-below-api-and-others",
+      "explanation": "247 files in api, entity, photoprism and 9 others import clean; nothing in clean imports any of them. Limited to the 12 modules that use it most, of 16. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "pkg/clean/**"
+        ],
+        "to": [
+          "internal/api/**",
+          "internal/entity/**",
+          "internal/photoprism/**",
+          "internal/commands/**",
+          "internal/config/**",
+          "internal/ai/**",
+          "internal/thumb/**",
+          "internal/form/**",
+          "internal/meta/**",
+          "internal/service/**",
+          "pkg/authn/**",
+          "internal/server/**"
+        ]
+      }
+    },
+    {
+      "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+      "id": "entity-below-api-and-others",
+      "explanation": "132 files in api, photoprism, commands and workers import entity; nothing in entity imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "internal/entity/**"
+        ],
+        "to": [
+          "internal/api/**",
+          "internal/photoprism/**",
+          "internal/commands/**",
+          "internal/workers/**"
+        ]
+      }
+    },
+    {
+      "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+      "id": "txt-below-entity-and-others",
+      "explanation": "129 files in entity, commands, api and 9 others import txt; nothing in txt imports any of them. Limited to the 12 modules that use it most, of 13. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "pkg/txt/**"
+        ],
+        "to": [
+          "internal/entity/**",
+          "internal/commands/**",
+          "internal/api/**",
+          "internal/config/**",
+          "internal/form/**",
+          "internal/meta/**",
+          "pkg/authn/**",
+          "internal/service/**",
+          "internal/photoprism/**",
+          "internal/ai/**",
+          "internal/server/**",
+          "internal/thumb/**"
+        ]
+      }
+    },
+    {
+      "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+      "id": "form-and-photoprism-below-api-and-others",
+      "explanation": "109 files in api, commands and workers import form or photoprism; nothing in form or photoprism imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "internal/form/**",
+          "internal/photoprism/**"
+        ],
+        "to": [
+          "internal/api/**",
+          "internal/commands/**",
+          "internal/workers/**"
+        ]
+      }
+    },
+    {
+      "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+      "id": "event-below-api-and-others",
+      "explanation": "108 files in api, entity, photoprism and 7 others import event; nothing in event imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "internal/event/**"
+        ],
+        "to": [
+          "internal/api/**",
+          "internal/entity/**",
+          "internal/photoprism/**",
+          "internal/workers/**",
+          "internal/ai/**",
+          "internal/auth/**",
+          "internal/service/**",
+          "internal/server/**",
+          "internal/thumb/**",
+          "internal/ffmpeg/**"
+        ]
+      }
+    },
+    {
+      "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+      "id": "internal-service-and-i18n-below-entity-and-others",
+      "explanation": "65 files in entity, workers, config and api import internal/service or i18n; nothing in internal/service or i18n imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "internal/service/**",
+          "pkg/i18n/**"
+        ],
+        "to": [
+          "internal/entity/**",
+          "internal/workers/**",
+          "internal/config/**",
+          "internal/api/**"
+        ]
+      }
+    },
+    {
+      "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+      "id": "auth-below-api-and-others",
+      "explanation": "68 files in api, commands, photoprism and server import auth; nothing in auth imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "internal/auth/**"
+        ],
+        "to": [
+          "internal/api/**",
+          "internal/commands/**",
+          "internal/photoprism/**",
+          "internal/server/**"
+        ]
+      }
+    },
+    {
+      "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+      "id": "config-below-commands-and-others",
+      "explanation": "48 files in commands and workers import config; nothing in config imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "internal/config/**"
+        ],
+        "to": [
+          "internal/commands/**",
+          "internal/workers/**"
+        ]
+      }
+    },
+    {
+      "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+      "id": "config-below-server-and-others",
+      "explanation": "39 files in server, photoprism and api import config; only 2 files in config import any of them (3 imports, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "internal/config/**"
+        ],
+        "to": [
+          "internal/server/**",
+          "internal/photoprism/**",
+          "internal/api/**"
+        ]
+      }
+    },
+    {
+      "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+      "id": "pkg-below-internal",
+      "explanation": "434 files in internal import pkg; nothing in pkg imports internal. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "pkg/**"
+        ],
+        "to": [
+          "internal/**"
+        ]
+      }
+    },
+    {
+      "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+      "id": "clean-below-api-and-others",
+      "explanation": "256 files in api, entity, photoprism and 9 others import clean; nothing in clean imports any of them. Limited to the 12 modules that use it most, of 16. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "pkg/clean/**"
+        ],
+        "to": [
+          "internal/api/**",
+          "internal/entity/**",
+          "internal/photoprism/**",
+          "internal/commands/**",
+          "internal/config/**",
+          "internal/ai/**",
+          "internal/thumb/**",
+          "internal/service/**",
+          "internal/form/**",
+          "internal/meta/**",
+          "pkg/authn/**",
+          "internal/server/**"
+        ]
+      }
+    },
+    {
+      "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+      "id": "entity-below-api-and-others",
+      "explanation": "132 files in api, photoprism, commands and workers import entity; nothing in entity imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "internal/entity/**"
+        ],
+        "to": [
+          "internal/api/**",
+          "internal/photoprism/**",
+          "internal/commands/**",
+          "internal/workers/**"
+        ]
+      }
+    },
+    {
+      "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+      "id": "form-and-photoprism-and-others-below-api-and-others",
+      "explanation": "120 files in api, commands and workers import form, photoprism or internal/service; nothing in form, photoprism or internal/service imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "internal/form/**",
+          "internal/photoprism/**",
+          "internal/service/**"
+        ],
+        "to": [
+          "internal/api/**",
+          "internal/commands/**",
+          "internal/workers/**"
+        ]
+      }
+    },
+    {
+      "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+      "id": "txt-below-entity-and-others",
+      "explanation": "136 files in entity, commands, api and 9 others import txt; nothing in txt imports any of them. Limited to the 12 modules that use it most, of 13. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "pkg/txt/**"
+        ],
+        "to": [
+          "internal/entity/**",
+          "internal/commands/**",
+          "internal/api/**",
+          "internal/config/**",
+          "internal/form/**",
+          "internal/meta/**",
+          "pkg/authn/**",
+          "internal/service/**",
+          "internal/photoprism/**",
+          "internal/ai/**",
+          "internal/server/**",
+          "internal/thumb/**"
+        ]
+      }
+    },
+    {
+      "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+      "id": "config-below-commands-and-others",
+      "explanation": "57 files in commands and workers import config; nothing in config imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "internal/config/**"
+        ],
+        "to": [
+          "internal/commands/**",
+          "internal/workers/**"
+        ]
+      }
+    },
+    {
+      "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+      "id": "event-below-api-and-others",
+      "explanation": "110 files in api, entity, photoprism and 7 others import event; nothing in event imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "internal/event/**"
+        ],
+        "to": [
+          "internal/api/**",
+          "internal/entity/**",
+          "internal/photoprism/**",
+          "internal/workers/**",
+          "internal/ai/**",
+          "internal/auth/**",
+          "internal/service/**",
+          "internal/server/**",
+          "internal/thumb/**",
+          "internal/ffmpeg/**"
+        ]
+      }
+    },
+    {
+      "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+      "id": "auth-below-api-and-others",
+      "explanation": "71 files in api, commands, photoprism and server import auth; nothing in auth imports any of them. Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "internal/auth/**"
+        ],
+        "to": [
+          "internal/api/**",
+          "internal/commands/**",
+          "internal/photoprism/**",
+          "internal/server/**"
+        ]
+      }
+    },
+    {
+      "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+      "id": "config-below-server-and-others",
+      "explanation": "39 files in server, photoprism and api import config; only 2 files in config import any of them (3 imports, listed as existing debt). Held in all 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "internal/config/**"
+        ],
+        "to": [
+          "internal/server/**",
+          "internal/photoprism/**",
+          "internal/api/**"
+        ]
+      }
+    },
+    {
+      "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+      "id": "fs-below-config-and-others",
+      "explanation": "138 files in config, photoprism, api and 9 others import fs; nothing in fs imports any of them. Limited to the 12 modules that use it most, of 14. Held in 2 of 4 earlier snapshots.",
+      "must_not_import": {
+        "from": [
+          "pkg/fs/**"
+        ],
+        "to": [
+          "internal/config/**",
+          "internal/photoprism/**",
+          "internal/api/**",
+          "internal/entity/**",
+          "internal/thumb/**",
+          "internal/commands/**",
+          "pkg/media/**",
+          "internal/ai/**",
+          "internal/ffmpeg/**",
+          "internal/meta/**",
+          "internal/server/**",
+          "internal/service/**"
+        ]
+      }
+    }
+  ]
+}
