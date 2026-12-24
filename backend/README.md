@@ -38,7 +38,7 @@ The included development `docker-compose.yml` installs and allows the GDS
 procedures. Recreate the Neo4j service once after pulling this change:
 
 ```bash
-docker compose up -d --force-recreate neo4j
+docker compose --env-file backend/.env up -d --force-recreate neo4j
 ```
 
 ## Ingestion performance
@@ -95,6 +95,28 @@ to the LangGraph trace and return the comparison alongside the answer:
 
 Re-ingest repositories created before this feature to populate their token
 baseline. Until then, their full-repository metric is reported as zero.
+
+## Extending the backend
+
+Each feature is a package under `app/`. To add one, give it a `routes.py` with
+an `APIRouter` and include that router in `app/main.py`. A module that queries
+Neo4j must be listed in `PERSISTENCE_MODULES` in `tests/test_layering.py`,
+which rejects database access, FastAPI imports and import cycles elsewhere.
+
+To add a language, add one `LanguageSpec` in `app/parsing/languages.py`, its
+grammar package in `requirements.txt` and a sample in
+`tests/test_parser_service.py`. The grammar must expose `parameters` and `body`
+fields on its function definitions.
+
+## Ingest a local checkout
+
+```bash
+python ingest_local_repo.py /path/to/checkout owner/repository
+```
+
+This replaces the graph stored for `owner/repository`. Do not run it while the
+API is updating the same repository: they do not share a lock. Restarting the
+API clears it, like every other stored graph.
 
 ## Legacy unscoped Neo4j data
 
