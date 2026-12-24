@@ -1,0 +1,923 @@
+{
+ "events": [
+  {
+   "id": "1f2bc53e8ff6",
+   "label": "real",
+   "evidence": "none",
+   "why": "New entity GeneratePetitionPdf imports types from the generatePetitionPdfInteractor use case; entities may depend on nothing.",
+   "citation": "cb3a59dfea"
+  },
+  {
+   "id": "71ada65aab78",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "Deliberate replacement of applicationContext calls by a direct persistence import (postgres migration); maintainers abandoned the injection pattern. (at least 3 of the 16 imports are genuinely new direct calls; the rest replace gateway calls).",
+   "citation": "942408dbb9 (2025-01 'direct imports'); issue ustaxcourt/ef-cms#9697 ('moved away from the applicationContext injection pattern')"
+  },
+  {
+   "id": "fbeb965a20b1",
+   "label": "real",
+   "evidence": "none",
+   "why": "Type-only or direct import of a persistence module into an interactor, which the doc counts as a dependency; added in this commit. Type import from elasticsearch persistence.",
+   "citation": "3ae67f6c2b"
+  },
+  {
+   "id": "6963f1c3831b",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "Deliberate replacement of applicationContext calls by a direct persistence import (postgres migration); maintainers abandoned the injection pattern.",
+   "citation": "942408dbb9 (2025-01 'direct imports'); issue ustaxcourt/ef-cms#9697 ('moved away from the applicationContext injection pattern')"
+  },
+  {
+   "id": "7d250528320d",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "Deliberate replacement of applicationContext calls by a direct persistence import (postgres migration); maintainers abandoned the injection pattern.",
+   "citation": "942408dbb9 (2025-01 'direct imports'); issue ustaxcourt/ef-cms#9697 ('moved away from the applicationContext injection pattern')"
+  },
+  {
+   "id": "55fffd6dcfd1",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Targets (ExternalDocumentFactory, Stamp, DocumentSearch, petitions) were moved out of shared by this PR; importers were only retargeted, the dependency existed before. Debatable, as shared now imports web-api/web-client, left in place at HEAD.",
+   "citation": "9e4645ac3f / PR 9907"
+  },
+  {
+   "id": "e19a54da519f",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "Deliberate replacement of applicationContext calls by a direct persistence import (postgres migration); maintainers abandoned the injection pattern.",
+   "citation": "942408dbb9 (2025-01 'direct imports'); issue ustaxcourt/ef-cms#9697 ('moved away from the applicationContext injection pattern')"
+  },
+  {
+   "id": "9d028d6a85cc",
+   "label": "real",
+   "evidence": "none",
+   "why": "Interactor imports withLocking from the persistence/dynamo/locks folder; new import. Later moved to useCaseHelper, reason not stated.",
+   "citation": "22e73710fb; b474c9c7e3"
+  },
+  {
+   "id": "b1bbfb37c9d1",
+   "label": "real",
+   "evidence": "none",
+   "why": "Type-only or direct import of a persistence module into an interactor, which the doc counts as a dependency; added in this commit. New interactor imports a type from elasticsearch persistence.",
+   "citation": "8ab7f2629a"
+  },
+  {
+   "id": "190a55d6e6f7",
+   "label": "real",
+   "evidence": "none",
+   "why": "Entities import PETITION_TYPES / state type from web-client. Constant was moved to EntityConstants three days later, reason not stated; UploadPetitionStep3 type import survived.",
+   "citation": "683ddf1943; e1528af78c"
+  },
+  {
+   "id": "7057fe4e40e0",
+   "label": "real",
+   "evidence": "none",
+   "why": "Type-only or direct import of a persistence module into an interactor, which the doc counts as a dependency; added in this commit. Direct call of an elasticsearch persistence function from an interactor (2023, before the direct-import migration).",
+   "citation": "d5cf55a0ab"
+  },
+  {
+   "id": "7ad3576c4651",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "Deliberate replacement of applicationContext calls by a direct persistence import (postgres migration); maintainers abandoned the injection pattern.",
+   "citation": "942408dbb9 (2025-01 'direct imports'); issue ustaxcourt/ef-cms#9697 ('moved away from the applicationContext injection pattern')"
+  },
+  {
+   "id": "ba6d51ed8b6e",
+   "label": "real",
+   "evidence": "none",
+   "why": "Type-only or direct import of a persistence module into an interactor, which the doc counts as a dependency; added in this commit.",
+   "citation": "8d87dea0e6"
+  },
+  {
+   "id": "5476554524f2",
+   "label": "real",
+   "evidence": "none",
+   "why": "Type-only or direct import of a persistence module into an interactor, which the doc counts as a dependency; added in this commit. Type import UserRecord.",
+   "citation": "e797b1a1b4"
+  },
+  {
+   "id": "b8f295ceb274",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "Deliberate replacement of applicationContext calls by a direct persistence import (postgres migration); maintainers abandoned the injection pattern.",
+   "citation": "942408dbb9 (2025-01 'direct imports'); issue ustaxcourt/ef-cms#9697 ('moved away from the applicationContext injection pattern')"
+  },
+  {
+   "id": "1f2428f35649",
+   "label": "real",
+   "evidence": "none",
+   "why": "Type-only or direct import of a persistence module into an interactor, which the doc counts as a dependency; added in this commit. Type import DocketEntryDynamoRecord from persistence.",
+   "citation": "0612458cac"
+  },
+  {
+   "id": "fb41745ab6ee",
+   "label": "real",
+   "evidence": "none",
+   "why": "Type-only or direct import of a persistence module into an interactor, which the doc counts as a dependency; added in this commit.",
+   "citation": "8445fcd1ff"
+  },
+  {
+   "id": "3d7692d3f657",
+   "label": "real",
+   "evidence": "none",
+   "why": "New file in entities imports InvalidEntityError from web-api; entities depend on nothing. The same import exists elsewhere in entities at HEAD without objection; this file was removed in an unrelated consolidation.",
+   "citation": "5a06876557; a126c6b35b"
+  },
+  {
+   "id": "114d74f9c7c9",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "Deliberate replacement of applicationContext calls by a direct persistence import (postgres migration); maintainers abandoned the injection pattern. First wave of the kysely/postgres migration.",
+   "citation": "942408dbb9 (2025-01 'direct imports'); issue ustaxcourt/ef-cms#9697 ('moved away from the applicationContext injection pattern')"
+  },
+  {
+   "id": "48cbb80106d7",
+   "label": "noise",
+   "evidence": "none",
+   "why": "The errors module was moved from shared/src/errors to web-api/src/errors; the entity imports were only retargeted (same dependency, relocated target).",
+   "citation": "4fef19f63d"
+  },
+  {
+   "id": "9954cdf05d33",
+   "label": "real",
+   "evidence": "none",
+   "why": "Entity imports GENERATION_TYPES from web-client getConstants; new import, survived.",
+   "citation": "2da19a46b7"
+  },
+  {
+   "id": "a79d73215fde",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Persistence folder moved from shared to web-api; imports only retargeted, dependency already existed.",
+   "citation": "4140d23251"
+  },
+  {
+   "id": "922c47586dc7",
+   "label": "real",
+   "evidence": "none",
+   "why": "Entity imports GENERATION_TYPES from web-client getConstants; new import, survived.",
+   "citation": "647e47dbef"
+  },
+  {
+   "id": "bdc219327777",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "Deliberate replacement of applicationContext calls by a direct persistence import (postgres migration); maintainers abandoned the injection pattern.",
+   "citation": "942408dbb9 (2025-01 'direct imports'); issue ustaxcourt/ef-cms#9697 ('moved away from the applicationContext injection pattern')"
+  },
+  {
+   "id": "81ba67e9cda6",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "Deliberate replacement of applicationContext calls by a direct persistence import (postgres migration); maintainers abandoned the injection pattern.",
+   "citation": "942408dbb9 (2025-01 'direct imports'); issue ustaxcourt/ef-cms#9697 ('moved away from the applicationContext injection pattern')"
+  },
+  {
+   "id": "afadeb3b63cd",
+   "label": "real",
+   "evidence": "agrees",
+   "why": "pkg/vector/alg/dbscan.go newly imports internal/event; AGENTS.md forbids pkg to internal. Maintainer removed it two minutes later in a commit titled \"Decouple DBSCAN progress logging\".",
+   "citation": "dad865a009c1f5fb88f3faa95a2dfe48fcd985bf"
+  },
+  {
+   "id": "303cb23b41de",
+   "label": "real",
+   "evidence": "agrees",
+   "why": "Mixed: wiring modules and ext config classes (noise) plus OpenStreetMapModule taking BuildConfig and CustomNamer using NodeAdapter (real). package.md names BuildConfig/OtpConfig/RouterConfig as bad examples causing cyclic dependencies, i.e. listed debt.",
+   "citation": "4014788aae package.md; 8657af95da"
+  },
+  {
+   "id": "f605a9e4ad26",
+   "label": "real",
+   "evidence": "agrees",
+   "why": "Raptor debug logger imports RaptorCostConverter from routing; not a utility.",
+   "citation": "1a709caad5 \"Remove illegal dependencies from Raptor\""
+  },
+  {
+   "id": "74710d56053c",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Raptor imports ToStringBuilder, a utility class; the README/ARCHITECTURE text excepts utility classes. It was later moved to util.lang (utility zone) rather than removed.",
+   "citation": "d484f45f4d; 5924dca844"
+  },
+  {
+   "id": "7b6988f99a80",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Raptor imports ToStringBuilder, a utility class; the README/ARCHITECTURE text excepts utility classes. It was later moved to util.lang (utility zone) rather than removed.",
+   "citation": "d484f45f4d; 5924dca844"
+  },
+  {
+   "id": "e7fbd8c3d3d8",
+   "label": "real",
+   "evidence": "agrees",
+   "why": "PathStringBuilder imports routing.core.TraverseMode, a domain enum, not a utility.",
+   "citation": "1a709caad5 \"Remove illegal dependencies from Raptor\""
+  },
+  {
+   "id": "e3317b071738",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Dagger wiring module that provides parameters from the config model; the text does not mean wiring, which is how config is meant to be injected.",
+   "citation": ""
+  },
+  {
+   "id": "066cf40cd327",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Raptor imports ToStringBuilder, a utility class; the README/ARCHITECTURE text excepts utility classes. It was later moved to util.lang (utility zone) rather than removed.",
+   "citation": "d484f45f4d"
+  },
+  {
+   "id": "fec5843b5b20",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Dagger wiring module that provides parameters from the config model; the text does not mean wiring, which is how config is meant to be injected.",
+   "citation": ""
+  },
+  {
+   "id": "71f4aa3c9bf2",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Config-mapping class that parses its own section with NodeAdapter; this is config code, not a module depending on config.",
+   "citation": ""
+  },
+  {
+   "id": "a8d6135398b3",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Config-mapping class that parses its own section with NodeAdapter; this is config code, not a module depending on config. Also a wiring module.",
+   "citation": ""
+  },
+  {
+   "id": "963a2ae95124",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Config-mapping class that parses its own section with NodeAdapter; this is config code, not a module depending on config.",
+   "citation": ""
+  },
+  {
+   "id": "c93ef65cfe80",
+   "label": "real",
+   "evidence": "none",
+   "why": "TransmodelAPI constructor takes the concrete TransitRoutingConfig instead of an interface; removed in an unrelated refactor.",
+   "citation": "e4d92ebdec; eff71e064f"
+  },
+  {
+   "id": "1444e3748f0e",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Dagger wiring module that provides parameters from the config model; the text does not mean wiring, which is how config is meant to be injected.",
+   "citation": ""
+  },
+  {
+   "id": "d8755ac06bc6",
+   "label": "real",
+   "evidence": "none",
+   "why": "FlexRouter and the access/egress router take FlexConfig (standalone.config.sandbox class) directly; module depends on config. Removal in booking-time PR 5606 is unrelated.",
+   "citation": "e3d545ca3a; e21060577c"
+  },
+  {
+   "id": "de99979f9676",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Dagger wiring module that provides parameters from the config model; the text does not mean wiring, which is how config is meant to be injected.",
+   "citation": ""
+  },
+  {
+   "id": "eace2ce1f399",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Raptor imports ToStringBuilder, a utility class; the README/ARCHITECTURE text excepts utility classes. It was later moved to util.lang (utility zone) rather than removed.",
+   "citation": "d484f45f4d"
+  },
+  {
+   "id": "4b2bca3d18dd",
+   "label": "real",
+   "evidence": "none",
+   "why": "Flex templates and trips take FlexConfig directly; removal unrelated.",
+   "citation": "c99b7374ea; e21060577c"
+  },
+  {
+   "id": "2ac295eeb3d7",
+   "label": "real",
+   "evidence": "none",
+   "why": "REST RoutingResource calls RouteRequestConfig/ConfigFileLoader/NodeAdapter; API module depends on config. Removed with the REST API removal.",
+   "citation": "f4a1b5dcdd; e969743a24"
+  },
+  {
+   "id": "b91485521aac",
+   "label": "noise",
+   "evidence": "none",
+   "why": "TransitModule is a Dagger configure module; wiring.",
+   "citation": "1ebb8248f3"
+  },
+  {
+   "id": "bf4c5458141c",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Dagger wiring module that provides parameters from the config model; the text does not mean wiring, which is how config is meant to be injected.",
+   "citation": ""
+  },
+  {
+   "id": "3c35f988fe19",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Config-mapping class that parses its own section with NodeAdapter; this is config code, not a module depending on config. Plus a wiring module.",
+   "citation": ""
+  },
+  {
+   "id": "59caf804b061",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Dagger wiring module that provides parameters from the config model; the text does not mean wiring, which is how config is meant to be injected.",
+   "citation": ""
+  },
+  {
+   "id": "4406bb08b6f7",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Raptor imports ToStringBuilder, a utility class; the README/ARCHITECTURE text excepts utility classes. It was later moved to util.lang (utility zone) rather than removed.",
+   "citation": "d484f45f4d"
+  },
+  {
+   "id": "a67538461ba3",
+   "label": "real",
+   "evidence": "none",
+   "why": "DebugStyleSpec in apis takes BackgroundTileLayer from standalone.config.debuguiconfig; module depends on config class, survived at HEAD.",
+   "citation": "1438c985a9"
+  },
+  {
+   "id": "1ce3d31952a0",
+   "label": "real",
+   "evidence": "none",
+   "why": "Updater classes import VehiclePositionsUpdaterConfig (enum nested in config class); survived at HEAD.",
+   "citation": "80647f7aec"
+  }
+ ],
+ "proposals": [
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "gen-below-plugins",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "gen-below-gui",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "gui-below-plugins",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "gui-below-gramplet-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "gen-lib-below-gen-filters-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "db-below-gen-filters-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "plugins-lib-below-webreport-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "datehandler-below-gen-filters-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "utils-below-gen-filters-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "utils-below-plug",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "actions-below-sequences",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "shared-below-web-client",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "web-client-src-below-integration-tests-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "entities-below-useCases-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "presenter-utilities-below-sequences",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "business-below-persistence-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "ustc-ui-below-views",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "integration-tests-below-integration-tests-public",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "business-utilities-below-useCases",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "web-api-src-below-terraform-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "presenter-below-views",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "actions-below-sequences",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "ustc-ui-below-views-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "src-below-integration-tests-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "presenter-utilities-below-sequences",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "web-api-below-web-client",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "web-api-src-business-below-lambdas",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "shared-below-cypress",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "entities-below-useCases",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "integration-tests-below-integration-tests-public",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "src-types-below-routes-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "src-types-below-routes-and-others-2",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "backend-common-below-plugin-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "backend-store-below-plugin-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "parser-below-advisor-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "src-components-below-routes-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "stores-below-routes-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "src-components-and-hooks-and-others-below-routes",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "component-below-backend-api-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "lib-below-src-components-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "pkg-below-internal",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "clean-below-api-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "entity-below-api-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "txt-below-entity-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "form-and-photoprism-below-api-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "event-below-api-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "internal-service-and-i18n-below-entity-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "auth-below-api-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "config-below-commands-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "config-below-server-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "pkg-below-internal",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "clean-below-api-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "entity-below-api-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "form-and-photoprism-and-others-below-api-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "txt-below-entity-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "config-below-commands-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "event-below-api-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "auth-below-api-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "config-below-server-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "fs-below-config-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "util-below-updater-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "model-below-graph_builder-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "model-below-api-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "transit-below-routing-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "util-below-routing",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "routing-below-inspector-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "common-below-routing-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "routing-below-graph_builder-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "datastore-below-graph_builder-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "com-below-org",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "transit-below-netex-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "transit-below-graph_builder-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "opentripplanner-model-below-opentripplanner-api-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "common-below-graph_builder-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "routing-below-inspector-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "updater-below-standalone",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "datastore-below-graph_builder-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "opentripplanner-util-below-routing-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "opentripplanner-util-below-opentripplanner-model-and-others",
+   "contradicts": false,
+   "why": ""
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "index-below-netex-mapping-and-others",
+   "contradicts": false,
+   "why": ""
+  }
+ ]
+}

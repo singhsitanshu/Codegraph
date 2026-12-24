@@ -95,3 +95,9 @@ engine was run on any held-out repository.
   by a developer who was not shown held-out results. It reaches 17 of 20 pairs on dev.
   It does not count towards G4, because these repositories can no longer test it fairly.
   (An earlier version of this file gave the frozen dev figure as 11; that was a miscount.)
+- **Reviewer B.** The first attempt, with an OpenAI model, failed on a usage limit before
+  producing anything. At the project owner's request it was replaced by Claude Sonnet;
+  reviewer A was Claude Opus. The two worked blind to each other, but models from one
+  vendor may share blind spots.
+- **Scaling.** Only 25 of OpenTripPlanner's 40 events were judged, so its G3 rate is the
+  sampled noise share applied to all 40.

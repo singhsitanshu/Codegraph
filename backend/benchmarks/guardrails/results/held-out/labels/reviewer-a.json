@@ -1,0 +1,923 @@
+{
+ "events": [
+  {
+   "id": "1f2bc53e8ff6",
+   "label": "real",
+   "evidence": "none",
+   "why": "New entity GeneratePetitionPdf imports types from the generatePetitionPdf interactor, pointing outward from the yellow layer. The document counts any import of another module as a dependency, so a type-only import is covered.",
+   "citation": "cb3a59dfea"
+  },
+  {
+   "id": "71ada65aab78",
+   "label": "real",
+   "evidence": "disagrees",
+   "why": "Sixteen new direct imports of postgres case functions in interactors, mostly replacing getPersistenceGateway() calls. Maintainer issue 9697 says the team 'moved away from the applicationContext injection pattern', so direct persistence calls were by then accepted practice, although the written rule stayed and was restated in 2026.",
+   "citation": "34a2c50d3a; 9fd3551060; issue #9697; docs/clean-architecture.md#L82"
+  },
+  {
+   "id": "fbeb965a20b1",
+   "label": "real",
+   "evidence": "none",
+   "why": "casePublicSearchInteractor newly imports a result type from an elasticsearch persistence file. The document counts any import of another module as a dependency, so a type-only import is covered. Vanished with a move of the interactor to web-api.",
+   "citation": "3ae67f6c2b; 373c7d3091"
+  },
+  {
+   "id": "6963f1c3831b",
+   "label": "real",
+   "evidence": "disagrees",
+   "why": "Two interactors newly call upsertWorkItems by direct import from postgres persistence. Maintainer issue 9697 says the team 'moved away from the applicationContext injection pattern', so direct persistence calls were by then accepted practice, although the written rule stayed and was restated in 2026.",
+   "citation": "25f8798300; issue #9697; docs/clean-architecture.md#L82"
+  },
+  {
+   "id": "7d250528320d",
+   "label": "real",
+   "evidence": "disagrees",
+   "why": "New interactor calls getEligibleCasesForTrialCity by direct import from persistence. Maintainer issue 9697 says the team 'moved away from the applicationContext injection pattern', so direct persistence calls were by then accepted practice, although the written rule stayed and was restated in 2026.",
+   "citation": "4a41e6cee6; issue #9697; docs/clean-architecture.md#L82"
+  },
+  {
+   "id": "55fffd6dcfd1",
+   "label": "real",
+   "evidence": "none",
+   "why": "Entity classes moved out of shared while entities and interactors left behind now import them from web-client/web-api. A new outward crossing two weeks after the text banned it, not just a path change. PR 9907 aimed at cleaner boundaries but does not discuss these imports.",
+   "citation": "9e4645ac3f; AGENTS.md#L79"
+  },
+  {
+   "id": "e19a54da519f",
+   "label": "real",
+   "evidence": "disagrees",
+   "why": "New automation interactors and three existing ones import cognito/postgres persistence functions directly. Maintainer issue 9697 says the team 'moved away from the applicationContext injection pattern', so direct persistence calls were by then accepted practice, although the written rule stayed and was restated in 2026.",
+   "citation": "3919f7a7a7; issue #9697; docs/clean-architecture.md#L82"
+  },
+  {
+   "id": "9d028d6a85cc",
+   "label": "real",
+   "evidence": "none",
+   "why": "completeDocketEntryQCInteractor newly imports withLocking from persistence/dynamo/locks. Runtime dependency on persistence, no exception stated. Later wrapper was moved in the lock-and-wait rework, no boundary reason found.",
+   "citation": "22e73710fb; b474c9c7e3"
+  },
+  {
+   "id": "b1bbfb37c9d1",
+   "label": "real",
+   "evidence": "none",
+   "why": "New interactor imports the AggregatedEventCodesType type from an elasticsearch persistence file. The document counts any import of another module as a dependency, so a type-only import is covered.",
+   "citation": "8ab7f2629a"
+  },
+  {
+   "id": "190a55d6e6f7",
+   "label": "real",
+   "evidence": "none",
+   "why": "Entities newly import PETITION_TYPES from a web-client action and a form type from web-client state. PETITION_TYPES soon moved to entity constants, but the commit gives no reason.",
+   "citation": "683ddf1943; e1528af78c"
+  },
+  {
+   "id": "7057fe4e40e0",
+   "label": "real",
+   "evidence": "agrees",
+   "why": "Interactor newly calls getCountOfConsolidedCases by direct import. The same day a follow-up commit replaced it with getPersistenceGateway(), titled 'using appcontext for persistence calls'.",
+   "citation": "0be92d46a5"
+  },
+  {
+   "id": "7ad3576c4651",
+   "label": "real",
+   "evidence": "disagrees",
+   "why": "New interactor imports two postgres query functions directly. Maintainer issue 9697 says the team 'moved away from the applicationContext injection pattern', so direct persistence calls were by then accepted practice, although the written rule stayed and was restated in 2026.",
+   "citation": "881c24918a; issue #9697; docs/clean-architecture.md#L82"
+  },
+  {
+   "id": "ba6d51ed8b6e",
+   "label": "real",
+   "evidence": "none",
+   "why": "New interactor imports the StoredApplicationHealth type from a dynamo persistence file. The document counts any import of another module as a dependency, so a type-only import is covered. Gone with a move to web-api.",
+   "citation": "8d87dea0e6; cdb7306635"
+  },
+  {
+   "id": "5476554524f2",
+   "label": "real",
+   "evidence": "none",
+   "why": "createCaseInteractor newly imports the UserRecord type from dynamoTypes, a storage-record shape. The document counts any import of another module as a dependency, so a type-only import is covered.",
+   "citation": "e797b1a1b4"
+  },
+  {
+   "id": "b8f295ceb274",
+   "label": "real",
+   "evidence": "disagrees",
+   "why": "getCaseDeadlinesInteractor swaps a persistence-gateway call for a direct postgres import. Maintainer issue 9697 says the team 'moved away from the applicationContext injection pattern', so direct persistence calls were by then accepted practice, although the written rule stayed and was restated in 2026.",
+   "citation": "136a11f12a; issue #9697; docs/clean-architecture.md#L82"
+  },
+  {
+   "id": "1f2428f35649",
+   "label": "real",
+   "evidence": "none",
+   "why": "getReconciliationReportInteractor newly imports DocketEntryDynamoRecord from persistence/dynamo. The document counts any import of another module as a dependency, so a type-only import is covered.",
+   "citation": "0612458cac"
+  },
+  {
+   "id": "fb41745ab6ee",
+   "label": "real",
+   "evidence": "none",
+   "why": "Interactor newly imports the SubmittedCAVTableFields type from an elasticsearch persistence file. The document counts any import of another module as a dependency, so a type-only import is covered.",
+   "citation": "8445fcd1ff; 2d26882624"
+  },
+  {
+   "id": "3d7692d3f657",
+   "label": "real",
+   "evidence": "none",
+   "why": "New JoiValidationEntity_New entity base imports InvalidEntityError from web-api. It copies an existing pattern, but it is a new file with a new outward import.",
+   "citation": "5a06876557"
+  },
+  {
+   "id": "114d74f9c7c9",
+   "label": "real",
+   "evidence": "disagrees",
+   "why": "Two interactors replace persistence-gateway calls for messages with direct postgres imports. Maintainer issue 9697 says the team 'moved away from the applicationContext injection pattern', so direct persistence calls were by then accepted practice, although the written rule stayed and was restated in 2026.",
+   "citation": "4f187019e3; d11fe32821; issue #9697; docs/clean-architecture.md#L82"
+  },
+  {
+   "id": "48cbb80106d7",
+   "label": "real",
+   "evidence": "none",
+   "why": "errors.ts was moved from shared to web-api, so JoiValidationEntity and Case, which imported it inside shared, now reach into web-api. The path edit creates a genuine new entity-to-web-api dependency. The PR calls the move deliberate but does not address the rule.",
+   "citation": "4fef19f63d; PR 3908"
+  },
+  {
+   "id": "9954cdf05d33",
+   "label": "real",
+   "evidence": "none",
+   "why": "Entity newly imports GENERATION_TYPES from web-client/getConstants, a runtime dependency on the UI. No comment found.",
+   "citation": "2da19a46b7"
+  },
+  {
+   "id": "a79d73215fde",
+   "label": "noise",
+   "evidence": "none",
+   "why": "Pure relocation: the persistence folder moved from shared to web-api with 100% renames, and both interactors already imported the same two persistence files in the first parent.",
+   "citation": "4140d23251; PR 3788"
+  },
+  {
+   "id": "922c47586dc7",
+   "label": "real",
+   "evidence": "none",
+   "why": "Entity newly imports GENERATION_TYPES from web-client/getConstants, a runtime dependency on the UI. No comment found.",
+   "citation": "647e47dbef"
+  },
+  {
+   "id": "bdc219327777",
+   "label": "real",
+   "evidence": "disagrees",
+   "why": "unprioritizeCaseInteractor replaces three gateway calls with direct dynamo persistence imports. Maintainer issue 9697 says the team 'moved away from the applicationContext injection pattern', so direct persistence calls were by then accepted practice, although the written rule stayed and was restated in 2026.",
+   "citation": "5b5c6ed9bb; issue #9697; docs/clean-architecture.md#L82"
+  },
+  {
+   "id": "81ba67e9cda6",
+   "label": "real",
+   "evidence": "disagrees",
+   "why": "updateCaseContextInteractor newly imports two case-deadline persistence functions directly. Maintainer issue 9697 says the team 'moved away from the applicationContext injection pattern', so direct persistence calls were by then accepted practice, although the written rule stayed and was restated in 2026.",
+   "citation": "4118fd4467; issue #9697; docs/clean-architecture.md#L82"
+  },
+  {
+   "id": "afadeb3b63cd",
+   "label": "real",
+   "evidence": "agrees",
+   "why": "dbscan.go in pkg newly imports internal/event for progress logging. The project lead removed it two minutes later in 'Decouple DBSCAN progress logging', replacing it with a decoupled hook.",
+   "citation": "dad865a009"
+  },
+  {
+   "id": "303cb23b41de",
+   "label": "real",
+   "evidence": "none",
+   "why": "Mixed. OpenStreetMapModule newly takes BuildConfig and fare factories/CustomNamer/OpeningHoursCalendarService newly use config classes in module code, none of them in the first parent. DataStoreModule, GraphBuilderModules and NetexConfigure are wiring only and would be noise. Later removals were general OSM refactors.",
+   "citation": "4014788aae; b9f401627e"
+  },
+  {
+   "id": "f605a9e4ad26",
+   "label": "real",
+   "evidence": "agrees",
+   "why": "New Raptor class imports RaptorCostConverter from routing.algorithm, OTP-side cost conversion rather than a general utility. Maintainer later removed it as an illegal dependency.",
+   "citation": "1a709caad5"
+  },
+  {
+   "id": "74710d56053c",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "ToStringBuilder/ValueObjectToStringBuilder are pure text helpers that happened to sit in model.base; the README excepts 'a few utility functions'. Three toString helpers, no domain coupling.",
+   "citation": "5924dca844 (moved to util.lang); 30a2c396bf (RaptorArchitectureTest allows the UTILS module, incl. util.lang)"
+  },
+  {
+   "id": "7b6988f99a80",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "ToStringBuilder/ValueObjectToStringBuilder are pure text helpers that happened to sit in model.base; the README excepts 'a few utility functions'. Used only for SearchParams.toString.",
+   "citation": "5924dca844 (moved to util.lang); 30a2c396bf (RaptorArchitectureTest allows the UTILS module, incl. util.lang)"
+  },
+  {
+   "id": "e7fbd8c3d3d8",
+   "label": "real",
+   "evidence": "agrees",
+   "why": "PathStringBuilder in Raptor newly takes OTP's domain enum TraverseMode, which is not a utility. Later replaced by a String in a commit removing illegal dependencies.",
+   "citation": "1a709caad5"
+  },
+  {
+   "id": "e3317b071738",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "DataOverlayParameterBindingsModule is a Dagger/configure wiring class whose job is to take the config and hand plain values to the module. The document itself wants config injected by Dagger; it is not aimed at the injection point.",
+   "citation": "4014788aae src/main/java/org/opentripplanner/netex/configure/NetexConfigure.java (Javadoc: this class injects the build configuration so no other netex class depends on BuildConfig); DEVELOPMENT_DECISION_RECORDS.md Use-Dependency-Injection"
+  },
+  {
+   "id": "066cf40cd327",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "ToStringBuilder/ValueObjectToStringBuilder are pure text helpers that happened to sit in model.base; the README excepts 'a few utility functions'. Four stop-arrival toString methods.",
+   "citation": "5924dca844 (moved to util.lang); 30a2c396bf (RaptorArchitectureTest allows the UTILS module, incl. util.lang)"
+  },
+  {
+   "id": "fec5843b5b20",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "EdgeNamerModule is a Dagger/configure wiring class whose job is to take the config and hand plain values to the module. The document itself wants config injected by Dagger; it is not aimed at the injection point.",
+   "citation": "4014788aae src/main/java/org/opentripplanner/netex/configure/NetexConfigure.java (Javadoc: this class injects the build configuration so no other netex class depends on BuildConfig); DEVELOPMENT_DECISION_RECORDS.md Use-Dependency-Injection"
+  },
+  {
+   "id": "71f4aa3c9bf2",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "OjpApiConfig maps sandbox JSON config through NodeAdapter inside its own ext module. The text asks for this in standalone.config.sandbox, but the maintainer who wrote that design asked in PR 6648 for such classes to live with the module, months before this change.",
+   "citation": "PR 6648 review comment by t2gran on GsConfig.java"
+  },
+  {
+   "id": "a8d6135398b3",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "EmpiricalDelayConfig maps sandbox JSON config through NodeAdapter inside its own ext module. The text asks for this in standalone.config.sandbox, but the maintainer who wrote that design asked in PR 6648 for such classes to live with the module; EmpiricalDelayGraphBuilderModule is Dagger wiring.",
+   "citation": "PR 6648 review comment by t2gran on GsConfig.java"
+  },
+  {
+   "id": "963a2ae95124",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "GsConfig maps sandbox JSON config through NodeAdapter inside its own ext module. The text asks for this in standalone.config.sandbox, but the maintainer who wrote that design asked in PR 6648 for such classes to live with the module; this very import results from that review.",
+   "citation": "PR 6648 review comment by t2gran on GsConfig.java"
+  },
+  {
+   "id": "c93ef65cfe80",
+   "label": "real",
+   "evidence": "none",
+   "why": "TransmodelAPI (a REST resource) newly takes the concrete TransitRoutingConfig although the TransitTuningParameters interface exists and is what it passes on to. Exactly what the text rules out. Later gone in a feed-id refactor.",
+   "citation": "e4d92ebdec; eff71e064f"
+  },
+  {
+   "id": "1444e3748f0e",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "EmissionRepositoryModule is a Dagger/configure wiring class whose job is to take the config and hand plain values to the module. The document itself wants config injected by Dagger; it is not aimed at the injection point.",
+   "citation": "4014788aae src/main/java/org/opentripplanner/netex/configure/NetexConfigure.java (Javadoc: this class injects the build configuration so no other netex class depends on BuildConfig); DEVELOPMENT_DECISION_RECORDS.md Use-Dependency-Injection"
+  },
+  {
+   "id": "d8755ac06bc6",
+   "label": "real",
+   "evidence": "agrees",
+   "why": "FlexRouter and FlexAccessEgressRouter newly take the concrete FlexConfig in domain code, replacing the module's own parameters. Later removed as a 'forbidden dependency from flex domain to OTP configuration'.",
+   "citation": "b818a82ffc"
+  },
+  {
+   "id": "de99979f9676",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "FareModule is a Dagger/configure wiring class whose job is to take the config and hand plain values to the module. The document itself wants config injected by Dagger; it is not aimed at the injection point.",
+   "citation": "4014788aae src/main/java/org/opentripplanner/netex/configure/NetexConfigure.java (Javadoc: this class injects the build configuration so no other netex class depends on BuildConfig); DEVELOPMENT_DECISION_RECORDS.md Use-Dependency-Injection"
+  },
+  {
+   "id": "eace2ce1f399",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "ToStringBuilder/ValueObjectToStringBuilder are pure text helpers that happened to sit in model.base; the README excepts 'a few utility functions'. Debug output in BestTimes and HeuristicsAdapter.",
+   "citation": "5924dca844 (moved to util.lang); 30a2c396bf (RaptorArchitectureTest allows the UTILS module, incl. util.lang)"
+  },
+  {
+   "id": "4b2bca3d18dd",
+   "label": "real",
+   "evidence": "agrees",
+   "why": "Flex trips and templates swap FlexParameters for the concrete FlexConfig. Later removed as a 'forbidden dependency from flex domain to OTP configuration'.",
+   "citation": "b818a82ffc"
+  },
+  {
+   "id": "2ac295eeb3d7",
+   "label": "real",
+   "evidence": "none",
+   "why": "REST RoutingResource newly loads and maps config itself through ConfigFileLoader, NodeAdapter and RouteRequestConfig. Not wiring. Vanished only when the REST API was removed.",
+   "citation": "f4a1b5dcdd; e969743a24"
+  },
+  {
+   "id": "b91485521aac",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "TransitModule is a Dagger/configure wiring class whose job is to take the config and hand plain values to the module. The document itself wants config injected by Dagger; it is not aimed at the injection point.",
+   "citation": "4014788aae src/main/java/org/opentripplanner/netex/configure/NetexConfigure.java (Javadoc: this class injects the build configuration so no other netex class depends on BuildConfig); DEVELOPMENT_DECISION_RECORDS.md Use-Dependency-Injection"
+  },
+  {
+   "id": "bf4c5458141c",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "TransmodelSchemaModule is a Dagger/configure wiring class whose job is to take the config and hand plain values to the module. The document itself wants config injected by Dagger; it is not aimed at the injection point.",
+   "citation": "4014788aae src/main/java/org/opentripplanner/netex/configure/NetexConfigure.java (Javadoc: this class injects the build configuration so no other netex class depends on BuildConfig); DEVELOPMENT_DECISION_RECORDS.md Use-Dependency-Injection"
+  },
+  {
+   "id": "3c35f988fe19",
+   "label": "real",
+   "evidence": "none",
+   "why": "Mixed. EmissionsModule carries a @Module annotation but is the graph-builder step itself and reads BuildConfig in buildGraph, so the module depends on config. EmissionsConfig using NodeAdapter is a config-mapping class and would be noise under PR 6648. Later cleanup commits do not name the boundary.",
+   "citation": "08c76e1c0c; 43ac98cfb9; a0a3d49453"
+  },
+  {
+   "id": "59caf804b061",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "ViaModule is a Dagger/configure wiring class whose job is to take the config and hand plain values to the module. The document itself wants config injected by Dagger; it is not aimed at the injection point.",
+   "citation": "4014788aae src/main/java/org/opentripplanner/netex/configure/NetexConfigure.java (Javadoc: this class injects the build configuration so no other netex class depends on BuildConfig); DEVELOPMENT_DECISION_RECORDS.md Use-Dependency-Injection"
+  },
+  {
+   "id": "4406bb08b6f7",
+   "label": "noise",
+   "evidence": "disagrees",
+   "why": "ToStringBuilder/ValueObjectToStringBuilder are pure text helpers that happened to sit in model.base; the README excepts 'a few utility functions'. Added for SearchParamsBuilder.toString.",
+   "citation": "5924dca844 (moved to util.lang); 30a2c396bf (RaptorArchitectureTest allows the UTILS module, incl. util.lang)"
+  },
+  {
+   "id": "a67538461ba3",
+   "label": "real",
+   "evidence": "none",
+   "why": "DebugStyleSpec, API code, newly uses BackgroundTileLayer, a type declared in the config package instead of by the API module. Reviewer comments were about config package naming, not this dependency.",
+   "citation": "1438c985a9; PR 6295"
+  },
+  {
+   "id": "1ce3d31952a0",
+   "label": "real",
+   "evidence": "none",
+   "why": "Updater code newly depends on the VehiclePositionFeature enum nested in VehiclePositionsUpdaterConfig; the text wants the updater to declare its own parameters. Not wiring; no maintainer comment found.",
+   "citation": "80647f7aec"
+  }
+ ],
+ "proposals": [
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "gen-below-plugins",
+   "contradicts": false,
+   "why": "AGENTS.md states the same rule."
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "gen-below-gui",
+   "contradicts": false,
+   "why": "AGENTS.md states the same rule."
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "gui-below-plugins",
+   "contradicts": false,
+   "why": "AGENTS.md and docs/ at this commit permit no import this forbids."
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "gui-below-gramplet-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md and docs/ at this commit permit no import this forbids."
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "gen-lib-below-gen-filters-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md and docs/ at this commit permit no import this forbids."
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "db-below-gen-filters-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md and docs/ at this commit permit no import this forbids."
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "plugins-lib-below-webreport-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md and docs/ at this commit permit no import this forbids."
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "datehandler-below-gen-filters-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md and docs/ at this commit permit no import this forbids."
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "utils-below-gen-filters-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md and docs/ at this commit permit no import this forbids."
+  },
+  {
+   "repo": "gramps-project/gramps",
+   "phase": "3eda7b1e49b3fa13a573b9f7787cfd3222ea2b63",
+   "id": "utils-below-plug",
+   "contradicts": false,
+   "why": "AGENTS.md and docs/ at this commit permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "actions-below-sequences",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "shared-below-web-client",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "web-client-src-below-integration-tests-and-others",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "entities-below-useCases-and-others",
+   "contradicts": false,
+   "why": "clean-architecture.md states the same direction."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "presenter-utilities-below-sequences",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "business-below-persistence-and-others",
+   "contradicts": false,
+   "why": "clean-architecture.md supports the persistence part; it is silent on admin-tools."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "ustc-ui-below-views",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "integration-tests-below-integration-tests-public",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "business-utilities-below-useCases",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "b59d071e954315b1f74e8c9ef49c66c5db6559b0",
+   "id": "web-api-src-below-terraform-and-others",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "presenter-below-views",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "actions-below-sequences",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "ustc-ui-below-views-and-others",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "src-below-integration-tests-and-others",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "presenter-utilities-below-sequences",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "web-api-below-web-client",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "web-api-src-business-below-lambdas",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "shared-below-cypress",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "entities-below-useCases",
+   "contradicts": false,
+   "why": "clean-architecture.md states the same rule."
+  },
+  {
+   "repo": "ustaxcourt/ef-cms",
+   "phase": "a6888644ed57cc877970880f6c5a8f7040a41080",
+   "id": "integration-tests-below-integration-tests-public",
+   "contradicts": false,
+   "why": "clean-architecture.md, frontend/backend docs, developer guidelines (and AGENTS.md in the later phase) permit no import this forbids."
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "src-types-below-routes-and-others",
+   "contradicts": false,
+   "why": "Root and frontend AGENTS.md permit no import this forbids."
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "src-types-below-routes-and-others-2",
+   "contradicts": false,
+   "why": "Root and frontend AGENTS.md permit no import this forbids."
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "backend-common-below-plugin-and-others",
+   "contradicts": false,
+   "why": "Root and frontend AGENTS.md permit no import this forbids."
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "backend-store-below-plugin-and-others",
+   "contradicts": false,
+   "why": "Root and frontend AGENTS.md permit no import this forbids."
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "parser-below-advisor-and-others",
+   "contradicts": false,
+   "why": "Root and frontend AGENTS.md permit no import this forbids."
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "src-components-below-routes-and-others",
+   "contradicts": false,
+   "why": "Root and frontend AGENTS.md permit no import this forbids."
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "stores-below-routes-and-others",
+   "contradicts": false,
+   "why": "Root and frontend AGENTS.md permit no import this forbids."
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "src-components-and-hooks-and-others-below-routes",
+   "contradicts": false,
+   "why": "frontend/AGENTS.md states the same rule."
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "component-below-backend-api-and-others",
+   "contradicts": false,
+   "why": "Root and frontend AGENTS.md permit no import this forbids."
+  },
+  {
+   "repo": "bytebase/bytebase",
+   "phase": "9a122b4efd7aab821ae87a45ac58e30ce2c0a2bc",
+   "id": "lib-below-src-components-and-others",
+   "contradicts": false,
+   "why": "Root and frontend AGENTS.md permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "pkg-below-internal",
+   "contradicts": false,
+   "why": "AGENTS.md#L22 states the same rule."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "clean-below-api-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "entity-below-api-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "txt-below-entity-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "form-and-photoprism-below-api-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "event-below-api-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "internal-service-and-i18n-below-entity-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "auth-below-api-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "config-below-commands-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "efbcf34588fb28f92b71506ee32351d315e5cd42",
+   "id": "config-below-server-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "pkg-below-internal",
+   "contradicts": false,
+   "why": "AGENTS.md#L22 states the same rule."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "clean-below-api-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "entity-below-api-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "form-and-photoprism-and-others-below-api-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "txt-below-entity-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "config-below-commands-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "event-below-api-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "auth-below-api-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "config-below-server-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "photoprism/photoprism",
+   "phase": "0ce82056ca14486ce65302b8776385ea377fbc81",
+   "id": "fs-below-config-and-others",
+   "contradicts": false,
+   "why": "AGENTS.md, instructions files and package READMEs permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "util-below-updater-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "model-below-graph_builder-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "model-below-api-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "transit-below-routing-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "util-below-routing",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "routing-below-inspector-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "common-below-routing-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "routing-below-graph_builder-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "datastore-below-graph_builder-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "0555b91c4c93c4bd42c0ab29f77e8172ce28a6e0",
+   "id": "com-below-org",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "transit-below-netex-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "transit-below-graph_builder-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "opentripplanner-model-below-opentripplanner-api-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "common-below-graph_builder-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "routing-below-inspector-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "updater-below-standalone",
+   "contradicts": false,
+   "why": "standalone/config/package.md points the same way for config; silent on the rest."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "datastore-below-graph_builder-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "opentripplanner-util-below-routing-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "opentripplanner-util-below-opentripplanner-model-and-others",
+   "contradicts": false,
+   "why": "Architecture docs and package.md files permit no import this forbids."
+  },
+  {
+   "repo": "opentripplanner/OpenTripPlanner",
+   "phase": "4014788aaef4b019448dda15f0ae3bdf52dce129",
+   "id": "index-below-netex-mapping-and-others",
+   "contradicts": false,
+   "why": "The netex/package.md dependency diagram shows mapping and validation pointing to index, the same direction."
+  }
+ ]
+}
