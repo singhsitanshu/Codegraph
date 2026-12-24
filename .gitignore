@@ -1,7 +1,10 @@
+.DS_Store
+.pnpm-store/
 .env
 .venv/
 __pycache__/
 .pytest_cache/
+.ruff_cache/
 backend/.cache/
 backend/benchmarks/results/*.log
 *.py[cod]

@@ -1,11 +1,29 @@
-"""Shared fixtures for tests that need the configured live Neo4j."""
+"""Shared support for tests that need a live Neo4j.
 
-from collections.abc import Iterator
+Those tests skip when no database is reachable. Set ``REQUIRE_LIVE_NEO4J=1``,
+as CI does, to report every skipped test as a failure instead.
+"""
+
+import os
+from collections.abc import Generator, Iterator
 
 import pytest
 from neo4j import Driver, GraphDatabase
 
 from app.config import settings
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport() -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    report = yield
+    if (
+        os.getenv("REQUIRE_LIVE_NEO4J") == "1"
+        and report.skipped
+        and not hasattr(report, "wasxfail")
+    ):
+        report.outcome = "failed"
+        report.longrepr = f"Skipped although REQUIRE_LIVE_NEO4J=1: {report.longrepr}"
+    return report
 
 
 @pytest.fixture
