@@ -1,7 +1,30 @@
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 const isCount = (value) => Number.isFinite(value) && value >= 0;
+const isLineRange = (start, end) =>
+  Number.isInteger(start) && Number.isInteger(end) && start >= 1 && end >= start;
 
-// Reads which definitions the agent opened from a chat payload. Returns null
+// An excerpt's node is its file, so only its lines tell it apart from the
+// other excerpts of that file. A definition's node is enough to load its code.
+function readOpened({ node_id, name, kind, file_path, start_line, end_line }) {
+  const opened = { key: node_id, nodeId: node_id, name, kind, lines: null };
+  if (kind === "excerpt") {
+    const range = `${start_line}-${end_line}`;
+    return {
+      ...opened,
+      key: `${node_id}:${range}`,
+      lines: { start: start_line, end: end_line },
+      location: `${file_path}:${range}`,
+    };
+  }
+  return {
+    ...opened,
+    location: Number.isInteger(start_line)
+      ? `${file_path}:${start_line}`
+      : file_path,
+  };
+}
+
+// Reads which definitions and file excerpts the agent opened from a chat payload. Returns null
 // unless the whole record is usable: showing part of it, or an empty list,
 // would misstate what the agent read.
 export function readOpenedSource(source) {
@@ -16,20 +39,15 @@ export function readOpenedSource(source) {
         isText(opened?.node_id) &&
         isText(opened.name) &&
         isText(opened.kind) &&
-        isText(opened.file_path),
+        isText(opened.file_path) &&
+        (opened.kind !== "excerpt" ||
+          isLineRange(opened.start_line, opened.end_line)),
     )
   ) {
     return null;
   }
   return {
-    definitions: source.definitions.map((opened) => ({
-      nodeId: opened.node_id,
-      name: opened.name,
-      kind: opened.kind,
-      location: Number.isInteger(opened.start_line)
-        ? `${opened.file_path}:${opened.start_line}`
-        : opened.file_path,
-    })),
+    definitions: source.definitions.map(readOpened),
     tokensUsed: source.tokens_used,
     tokenLimit: source.token_limit,
     limitReached: source.limit_reached,
@@ -38,10 +56,10 @@ export function readOpenedSource(source) {
 }
 
 const formatCount = (count) => count.toLocaleString("en-US");
-const KINDS = ["function", "constant", "class attribute"];
+const KINDS = ["function", "constant", "class attribute", "excerpt"];
 const listFormat = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
-// "2 functions, 1 constant and 1 class attribute", always in that order.
+// "2 functions, 1 constant and 1 excerpt", always in that order.
 function countByKind(definitions) {
   const counts = new Map(KINDS.map((kind) => [kind, 0]));
   for (const { kind } of definitions) {
@@ -64,11 +82,11 @@ export function describeOpenedSource({
   const count = definitions.length;
   const notices = [];
   if (limitReached) {
-    // The limit grows as the agent opens more files, so a definition refused
+    // The limit grows as the agent opens more files, so code refused
     // early might fit the final limit shown here, or have been opened later.
     notices.push({
       title: "Code limit reached.",
-      text: `At least one definition did not fit when the agent asked for it, so its code may be missing from this answer. The limit for this question ended at ${formatCount(tokenLimit)} tokens.`,
+      text: `At least one definition or excerpt did not fit when the agent asked for it, so its code may be missing from this answer. The limit for this question ended at ${formatCount(tokenLimit)} tokens.`,
     });
   }
   if (turnLimitReached) {

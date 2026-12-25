@@ -35,6 +35,8 @@ const NO_SOURCE_REQUEST: SourceRequest = { status: "idle" };
 
 interface CodePanelProps {
   nodeId: string | null;
+  /** The inclusive lines to show when the node is a file. */
+  lines: { start: number; end: number } | null;
   repoName: string | null;
   onClose: () => void;
 }
@@ -56,9 +58,12 @@ function languageForFile(filePath: string): string {
 
 export default function CodePanel({
   nodeId,
+  lines,
   repoName,
   onClose,
 }: CodePanelProps) {
+  const startLine = lines?.start;
+  const endLine = lines?.end;
   const [request, setRequest] = useState<SourceRequest>(NO_SOURCE_REQUEST);
   const source = request.status === "loaded" ? request.source : null;
   const loading = request.status === "loading";
@@ -73,7 +78,13 @@ export default function CodePanel({
 
     const controller = new AbortController();
     setRequest({ status: "loading" });
-    fetchNodeCode(nodeId, repoName, { signal: controller.signal })
+    fetchNodeCode(nodeId, repoName, {
+      lines:
+        startLine !== undefined && endLine !== undefined
+          ? { start: startLine, end: endLine }
+          : undefined,
+      signal: controller.signal,
+    })
       .then((payload) => {
         if (!controller.signal.aborted) {
           setRequest({ status: "loaded", source: payload });
@@ -96,7 +107,7 @@ export default function CodePanel({
         });
       });
     return () => controller.abort();
-  }, [nodeId, repoName]);
+  }, [nodeId, startLine, endLine, repoName]);
 
   useEffect(() => {
     if (!nodeId) return undefined;
@@ -148,7 +159,9 @@ export default function CodePanel({
             {source?.name || (loading ? "Loading source…" : "Source code")}
           </p>
           <p className="mt-1 truncate font-mono text-[11px] text-slate-400">
-            {source?.file_path || repoName || ""}
+            {source?.file_path
+              ? `${source.file_path}${lines ? `:${lines.start}-${lines.end}` : ""}`
+              : repoName || ""}
           </p>
         </div>
         <button
@@ -196,6 +209,7 @@ export default function CodePanel({
             language={language}
             style={vscDarkPlus}
             showLineNumbers
+            startingLineNumber={startLine ?? 1}
             wrapLongLines={false}
             customStyle={{
               margin: 0,
@@ -216,7 +230,9 @@ export default function CodePanel({
         ) : (
           <div className="p-6">
             <p className="text-sm font-bold text-slate-300">
-              No source code was stored for this definition.
+              {lines
+                ? "These lines are empty."
+                : "No source code was stored for this definition."}
             </p>
           </div>
         )}

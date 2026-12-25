@@ -1,6 +1,6 @@
 import { describeOpenedSource } from "./openedSource.js";
 
-// Lists the definitions whose code the agent read for one answer. `disabled`
+// Lists the definitions and file excerpts the agent read for one answer. `disabled`
 // keeps the list readable when there is no repository to load their code from.
 export default function OpenedDefinitions({ source, disabled, onOpenDefinition }) {
   const { summary, usage, notices } = describeOpenedSource(source);
@@ -14,11 +14,11 @@ export default function OpenedDefinitions({ source, disabled, onOpenDefinition }
       {source.definitions.length > 0 && (
         <ul className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">
           {source.definitions.map((opened) => (
-            <li key={opened.nodeId}>
+            <li key={opened.key}>
               <button
                 type="button"
                 disabled={disabled}
-                onClick={() => onOpenDefinition(opened.nodeId)}
+                onClick={() => onOpenDefinition(opened)}
                 className="relative block w-full rounded-lg border border-[#d8e1da] bg-[#f8f9f5] px-2.5 py-1.5 text-left font-mono [overflow-wrap:anywhere] transition enabled:hover:border-[#92aa9f] enabled:hover:bg-[#edf2ee] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#276d54] disabled:cursor-not-allowed"
               >
                 <span className="sr-only">View source of </span>

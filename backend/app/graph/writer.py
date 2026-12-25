@@ -90,6 +90,7 @@ MERGE (repository:Repository {repo_name: $repo_name})
 ON CREATE SET repository.name = $repo_name
 MERGE (f:File {path: file.path, repo_name: $repo_name})
 SET f.updated_at = datetime(),
+    f.source_text = file.source_text,
     f.symbols = file.symbols
 MERGE (repository)-[:CONTAINS]->(f)
 """

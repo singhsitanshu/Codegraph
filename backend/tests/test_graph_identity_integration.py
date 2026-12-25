@@ -13,7 +13,7 @@ from neo4j import AsyncGraphDatabase, GraphDatabase
 
 from app.database.driver import close_neo4j_driver
 from app.graph import schema
-from app.graph.queries import fetch_node_code
+from app.graph.queries import fetch_file_excerpt, fetch_node_code
 from app.graph.view import fetch_graph_view
 from app.graph.writer import (
     DELETE_FILES_QUERY,
@@ -260,6 +260,63 @@ def use(session):
                 assert not any(row["internal"] for row in stored_calls())
         finally:
             await async_driver.close()
+
+    asyncio.run(run())
+
+
+def test_file_excerpts_follow_updates_and_stay_scoped(live_neo4j):
+    repo = f"integration/excerpts-{uuid4().hex}"
+    parser = CodeParser()
+
+    async def parse(path, code):
+        return identify_parsed_source(
+            await parser.parse_file(path, code), repository=repo, file_path=path
+        )
+
+    def file_ids():
+        with live_neo4j.session() as session:
+            rows = session.run(
+                "MATCH (f:File {repo_name: $repo}) RETURN f.path AS path, elementId(f) AS id",
+                repo=repo,
+            ).data()
+        return {row["path"]: row["id"] for row in rows}
+
+    async def run():
+        first = await parse("src/a.py", b"import os\n\nif os.name:\n    print('v1')\n")
+        deleted = await parse("src/b.py", b"B = 1\n")
+        try:
+            with (
+                patch("app.ingestion.graph_ingestion.run_leiden_clustering", new=AsyncMock()),
+                patch("app.ingestion.graph_ingestion.label_and_store_communities", new=AsyncMock()),
+            ):
+                await rebuild_repository_graph([first, deleted], repo, total_repo_tokens=1)
+                ids = file_ids()
+                node_id = ids["src/a.py"]
+                assert await fetch_file_excerpt(node_id, repo, 3, 4) == {
+                    "code": "if os.name:\n    print('v1')",
+                    "file_path": "src/a.py",
+                    "name": "a.py",
+                }
+                assert await fetch_file_excerpt(node_id, REPO, 3, 4) is None
+                assert await fetch_node_code(node_id, repo) is None
+
+                graph = await fetch_graph_view(repo)
+                assert {node["id"] for node in graph["nodes"]} == set(ids.values())
+                assert "source_text" not in json.dumps(graph)
+                assert "print(" not in json.dumps(graph)
+
+                changed = await parse("src/a.py", b"print('v2')\n")
+                await apply_repository_changes([changed], repo, deleted_file_paths=["src/b.py"])
+                assert file_ids() == {"src/a.py": node_id}
+                excerpt = await fetch_file_excerpt(node_id, repo, 1, 1)
+                assert excerpt["code"] == "print('v2')"
+                assert await fetch_file_excerpt(node_id, repo, 3, 4) is None
+                assert await fetch_file_excerpt(ids["src/b.py"], repo, 1, 1) is None
+        finally:
+            try:
+                await delete_repository_graph(repo)
+            finally:
+                await close_neo4j_driver()
 
     asyncio.run(run())
 

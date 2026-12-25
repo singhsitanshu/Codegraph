@@ -33,6 +33,7 @@ def _parsed_source(file_path: str) -> ParsedSource:
         declarations=(),
         unattributed_calls=(),
         outgoing_calls=(),
+        source_text="",
     )
 
 

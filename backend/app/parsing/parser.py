@@ -536,6 +536,7 @@ class CodeParser:
                     source_code,
                 )
             ),
+            source_text=source_code.decode("utf-8", errors="replace"),
             symbols=symbols.symbols,
             variables=self._capture_variables(
                 language.spec, queries, root_node, source_code, definitions

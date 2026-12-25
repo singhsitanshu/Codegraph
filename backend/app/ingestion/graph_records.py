@@ -45,7 +45,7 @@ def extract_graph_records(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, list[CallSite]]]:
     """Flatten identified files into File records, Function records, and calls.
 
-    A File record holds the file's path and its symbols. The third value maps
+    A File record holds the file's path, source and symbols. The third value maps
     each caller ``entity_id`` to the calls the parser attributed to that
     function's body, in source order.
     """
@@ -63,7 +63,13 @@ def extract_graph_records(
             )
         if parsed_file.file_path not in seen_files:
             seen_files.add(parsed_file.file_path)
-            files.append({"path": parsed_file.file_path, "symbols": parsed_file.symbols})
+            files.append(
+                {
+                    "path": parsed_file.file_path,
+                    "source_text": parsed_file.source_text,
+                    "symbols": parsed_file.symbols,
+                }
+            )
 
         for function in parsed_file.functions:
             if function.entity_id in function_calls:

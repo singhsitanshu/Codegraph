@@ -92,6 +92,7 @@ def test_ingest_repository_uses_relative_paths_and_always_cleans_up(
         declarations=(),
         unattributed_calls=(),
         outgoing_calls=(),
+        source_text="def example(): ...\n",
     )
     released: list[tuple[str, str]] = []
     save_calls = []
@@ -172,6 +173,7 @@ def test_ingest_repository_uses_relative_paths_and_always_cleans_up(
                         file_path="src/example.py",
                         language="python",
                         functions=(),
+                        source_text="def example(): ...\n",
                     )
                 ],
             ),
@@ -235,6 +237,7 @@ def test_neo4j_failure_ends_the_stream_with_a_failure_record(tmp_path: Path) -> 
         declarations=(),
         unattributed_calls=(),
         outgoing_calls=(),
+        source_text="def example(): ...\n",
     )
 
     async def parse(_paths: list[str]):

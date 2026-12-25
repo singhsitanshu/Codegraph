@@ -47,6 +47,7 @@ def identify_parsed_source(
             )
             for function in parsed_source.functions
         ),
+        source_text=parsed_source.source_text,
         symbols=parsed_source.symbols,
         variables=tuple(
             IdentifiedVariable(

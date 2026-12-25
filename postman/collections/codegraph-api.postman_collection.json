@@ -52,7 +52,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "['active_repo_name', 'function_node_id', 'function_name'].forEach(function (key) {",
+                  "['active_repo_name', 'function_node_id', 'function_name', 'file_node_id', 'file_path'].forEach(function (key) {",
                   "    pm.collectionVariables.unset(key);",
                   "});",
                   "pm.test('Health returns HTTP 200 and JSON status ok', function () {",
@@ -121,7 +121,7 @@
           "request": {
             "method": "GET",
             "url": "{{base_url}}/api/graph?repo_name={{active_repo_name}}",
-            "description": "Reads the selected repository's Neo4j graph without mutating state. Requires Neo4j and the scope captured from ingestion. Results are a visualization window capped at 200 query records, not a full graph export. Source and embedding vectors are omitted. The test script selects an internal Function for on-demand source lookup."
+            "description": "Reads the selected repository's Neo4j graph without mutating state. Requires Neo4j and the scope captured from ingestion. Results are a visualization window capped at 200 query records, not a full graph export. Source and embedding vectors are omitted. The test script selects an internal Function and a File for on-demand source lookup."
           },
           "event": [
             {
@@ -138,7 +138,7 @@
                   "    function checkForPrivateFields(value, path) {",
                   "        if (!value || typeof value !== 'object') { return; }",
                   "        Object.keys(value).forEach(function (key) {",
-                  "            pm.expect(key === 'raw_code' || key === 'embedding', 'private field at ' + path + '.' + key).to.be.false;",
+                  "            pm.expect(['source_text', 'raw_code', 'symbols', 'embedding'].includes(key), 'private field at ' + path + '.' + key).to.be.false;",
                   "            checkForPrivateFields(value[key], path + '.' + key);",
                   "        });",
                   "    }",
@@ -154,6 +154,10 @@
                   "    pm.expect(selected, 'configured demo repository has no usable internal Function node; choose a small supported-language repository with functions').to.exist;",
                   "    pm.collectionVariables.set('function_node_id', selected.id);",
                   "    pm.collectionVariables.set('function_name', selected.data.name);",
+                  "    const file = body.nodes.find(function (node) { return Array.isArray(node.labels) && node.labels.includes('File'); });",
+                  "    pm.expect(file, 'graph has a File node').to.exist;",
+                  "    pm.collectionVariables.set('file_node_id', file.id);",
+                  "    pm.collectionVariables.set('file_path', file.file_path);",
                   "});"
                 ]
               }
@@ -165,7 +169,7 @@
           "request": {
             "method": "GET",
             "url": "{{base_url}}/api/node/{{function_node_id}}/code?repo_name={{active_repo_name}}",
-            "description": "Reads one stored function's source by Neo4j element ID and repository scope captured from the preceding graph response. This is read-only but requires Neo4j. The bulk graph omits source and embeddings; this scoped endpoint returns source on demand. Unknown or cross-repository IDs return 404. No application-level authentication currently protects it."
+            "description": "Reads one stored function's source by Neo4j element ID and repository scope captured from the preceding graph response. This is read-only but requires Neo4j. The bulk graph omits source and embeddings; this scoped endpoint returns source on demand. Unknown or cross-repository IDs return 404. Without a line range, File IDs also return 404. No application-level authentication currently protects it."
           },
           "event": [
             {
@@ -190,6 +194,31 @@
           ]
         },
         {
+          "name": "Read file excerpt",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/node/{{file_node_id}}/code?repo_name={{active_repo_name}}&start_line=1&end_line=1",
+            "description": "Reads an exact line range of one stored file by its File element ID and repository scope. start_line and end_line are 1-based, inclusive and given together. Lines are separated by \\n and the last one is returned without its newline. Returns 404 if the file is unknown, belongs to another repository, was ingested before file source was stored, or lacks any requested line."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('File excerpt is available on demand', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.be.a('string').and.not.include('\\n');",
+                  "    pm.expect(body.file_path).to.eql(pm.collectionVariables.get('file_path'));",
+                  "    pm.expect(body.name).to.eql(body.file_path.split('/').pop());",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Ask Graph-RAG question",
           "request": {
             "method": "POST",
@@ -203,7 +232,7 @@
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{base_url}}/api/chat",
-            "description": "Asks a repository-scoped LangGraph/Claude agent and returns an answer plus the definitions whose source was opened. It does not change the graph, but depends on Neo4j and Anthropic; semantic search may also call OpenAI. The test checks that the source report is consistent, not model-generated wording, tool calls, community names, or latency. Chat is not streamed by the active backend."
+            "description": "Asks a repository-scoped LangGraph/Claude agent and returns an answer plus the definitions and file excerpts whose source was opened. An excerpt's node_id is its File node; pass its start_line and end_line to the code endpoint to read it. It does not change the graph, but depends on Neo4j and Anthropic; semantic search may also call OpenAI. The test checks that the source report is consistent, not model-generated wording, tool calls, community names, or latency. Chat is not streamed by the active backend."
           },
           "event": [
             {
@@ -222,10 +251,14 @@
                   "    pm.expect(source.limit_reached).to.be.a('boolean');",
                   "    pm.expect(source.turn_limit_reached).to.be.a('boolean');",
                   "    source.definitions.forEach(function (item) {",
-                  "        pm.expect(item.kind).to.be.oneOf(['function', 'constant', 'class attribute']);",
+                  "        pm.expect(item.kind).to.be.oneOf(['function', 'constant', 'class attribute', 'excerpt']);",
                   "        ['node_id', 'name', 'file_path'].forEach(function (key) { pm.expect(item[key], key).to.be.a('string').and.not.empty; });",
                   "        ['start_line', 'end_line', 'tokens'].forEach(function (key) { pm.expect(Number.isInteger(item[key]) && item[key] > 0, 'positive integer ' + key).to.be.true; });",
+                  "        pm.expect(item.end_line, 'end_line').to.be.at.least(item.start_line);",
                   "    });",
+                  "    const excerpts = source.definitions.filter(function (item) { return item.kind === 'excerpt'; });",
+                  "    const ranges = excerpts.map(function (item) { return [item.node_id, item.start_line, item.end_line].join('|'); });",
+                  "    pm.expect(new Set(ranges).size, 'each excerpt is a distinct range').to.eql(ranges.length);",
                   "    const total = source.definitions.reduce(function (sum, item) { return sum + item.tokens; }, 0);",
                   "    pm.expect(source.tokens_used).to.eql(total);",
                   "    pm.expect(source.tokens_used).to.be.at.most(source.token_limit);",
@@ -279,7 +312,7 @@
                   "    const body = pm.response.json();",
                   "    pm.expect(body.nodes).to.deep.eql([]);",
                   "    pm.expect(body.edges).to.deep.eql([]);",
-                  "    ['active_repo_name', 'function_node_id', 'function_name'].forEach(function (key) {",
+                  "    ['active_repo_name', 'function_node_id', 'function_name', 'file_node_id', 'file_path'].forEach(function (key) {",
                   "        pm.collectionVariables.unset(key);",
                   "    });",
                   "});"
@@ -463,6 +496,28 @@
                   "pm.test('Unknown scoped function source returns not found', function () {",
                   "    pm.response.to.have.status(404);",
                   "    pm.expect(pm.response.json().detail).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject incomplete source line range",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/node/not-a-real-file-node/code?repo_name=postman-validation/not-ingested&start_line=1",
+            "description": "Sends start_line without end_line. The API rejects it with 422 before querying Neo4j, as it does a range that ends before it starts."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Incomplete line range is rejected', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().detail).to.be.a('string').and.include('end_line');",
                   "});"
                 ]
               }
@@ -768,6 +823,8 @@
     { "key": "active_repo_name", "value": "" },
     { "key": "function_node_id", "value": "" },
     { "key": "function_name", "value": "" },
+    { "key": "file_node_id", "value": "" },
+    { "key": "file_path", "value": "" },
     { "key": "negative_delete_repo_name", "value": "" },
     { "key": "chat_question", "value": "What are the major components of this repository and how do they interact?" },
     { "key": "webhook_raw_body", "value": "{\"zen\":\"CodeGraph Postman HMAC check\"}" },

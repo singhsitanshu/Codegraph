@@ -6,13 +6,16 @@ out or serialized for a client is decided elsewhere.
 """
 
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import Any
 
-from neo4j.graph import Node, Relationship
+from neo4j.graph import Relationship
 
 from app.database.driver import get_neo4j_driver
 
 
+# A file repeats on the row of each function it defines, so stored source and
+# vectors are left out here instead of being sent once per row.
 GRAPH_QUERY = """
 MATCH (file:File {repo_name: $repo_name})
 OPTIONAL MATCH (file)-[:DEFINES]->(function:Function {repo_name: $repo_name})
@@ -25,9 +28,15 @@ OPTIONAL MATCH (n:Function)-[:IN_COMMUNITY]->(
 OPTIONAL MATCH (m:Function)-[:IN_COMMUNITY]->(
     m_community:Community {repo_name: $repo_name}
 )
-RETURN n,
+RETURN elementId(n) AS n_id,
+       labels(n) AS n_labels,
+       n {.*, source_text: null, raw_code: null, symbols: null, embedding: null}
+           AS n_properties,
        r,
-       m,
+       elementId(m) AS m_id,
+       labels(m) AS m_labels,
+       m {.*, source_text: null, raw_code: null, symbols: null, embedding: null}
+           AS m_properties,
        n_community.name AS n_community_name,
        n_community.description AS n_community_description,
        m_community.name AS m_community_name,
@@ -41,6 +50,14 @@ WHERE elementId(definition) = $node_id
 RETURN definition.raw_code AS code,
        definition.file_path AS file_path,
        definition.name AS name
+LIMIT 1
+"""
+
+FILE_SOURCE_QUERY = """
+MATCH (file:File {repo_name: $repo_name})
+WHERE elementId(file) = $node_id
+RETURN file.source_text AS source_text,
+       file.path AS file_path
 LIMIT 1
 """
 
@@ -75,20 +92,6 @@ class RepositoryGraph:
     relationships: list[GraphRelationship]
 
 
-def _graph_node(
-    node: Node,
-    community_name: str | None,
-    community_description: str | None,
-) -> GraphNode:
-    return GraphNode(
-        element_id=node.element_id,
-        labels=frozenset(node.labels),
-        properties=dict(node),
-        community_name=community_name,
-        community_description=community_description,
-    )
-
-
 def _graph_relationship(relationship: Relationship) -> GraphRelationship:
     return GraphRelationship(
         element_id=relationship.element_id,
@@ -107,24 +110,15 @@ async def fetch_repository_graph(repo_name: str) -> RepositoryGraph:
     async with get_neo4j_driver().session() as session:
         result = await session.run(GRAPH_QUERY, repo_name=repo_name)
         async for record in result:
-            node_contexts = (
-                (
-                    record["n"],
-                    record["n_community_name"],
-                    record["n_community_description"],
-                ),
-                (
-                    record["m"],
-                    record["m_community_name"],
-                    record["m_community_description"],
-                ),
-            )
-            for node, community_name, community_description in node_contexts:
-                if isinstance(node, Node) and node.element_id not in nodes:
-                    nodes[node.element_id] = _graph_node(
-                        node,
-                        community_name,
-                        community_description,
+            for node in ("n", "m"):
+                element_id = record[f"{node}_id"]
+                if element_id is not None and element_id not in nodes:
+                    nodes[element_id] = GraphNode(
+                        element_id=element_id,
+                        labels=frozenset(record[f"{node}_labels"]),
+                        properties=record[f"{node}_properties"],
+                        community_name=record[f"{node}_community_name"],
+                        community_description=record[f"{node}_community_description"],
                     )
 
             relationship = record["r"]
@@ -161,4 +155,37 @@ async def fetch_node_code(
         "code": record["code"] or "",
         "file_path": record["file_path"] or "",
         "name": record["name"] or "",
+    }
+
+
+async def fetch_file_excerpt(
+    node_id: str,
+    repo_name: str,
+    start_line: int,
+    end_line: int,
+) -> dict[str, str] | None:
+    """Fetch the exact lines ``start_line`` to ``end_line`` of one stored file.
+
+    Lines are 1-based, inclusive and separated by ``\\n`` alone, like stored
+    definition spans. Returns ``None`` if the file, its source or any requested
+    line is not stored.
+    """
+
+    async with get_neo4j_driver().session() as session:
+        result = await session.run(
+            FILE_SOURCE_QUERY,
+            node_id=node_id,
+            repo_name=repo_name,
+        )
+        record = await result.single()
+    # Files ingested before source was stored have none.
+    if record is None or record["source_text"] is None:
+        return None
+    lines = record["source_text"].split("\n")
+    if end_line > len(lines):
+        return None
+    return {
+        "code": "\n".join(lines[start_line - 1 : end_line]),
+        "file_path": record["file_path"],
+        "name": PurePosixPath(record["file_path"]).name,
     }

@@ -94,9 +94,11 @@ test("JSON chat responses report the opened definitions with the answer", async 
   assert.equal(updates[0][0], "It retries.");
   assert.deepEqual(updates[0][1].definitions, [
     {
+      key: "4:abc:12",
       nodeId: "4:abc:12",
       name: "Session.send",
       kind: "function",
+      lines: null,
       location: "src/sessions.py:10",
     },
   ]);

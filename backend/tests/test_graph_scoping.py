@@ -6,7 +6,7 @@ from unittest.mock import call as expected_call
 
 import pytest
 
-from app.graph.queries import GRAPH_QUERY, NODE_CODE_QUERY
+from app.graph.queries import FILE_SOURCE_QUERY, GRAPH_QUERY, NODE_CODE_QUERY
 from app.graph.writer import (
     DEFAULT_BATCH_SIZE,
     DELETE_FILES_QUERY,
@@ -94,6 +94,7 @@ def _identified_file(
         repository=repository,
         file_path=file_path,
         language="python",
+        source_text="",
         functions=tuple(
             IdentifiedFunction(
                 name=name,
@@ -197,6 +198,12 @@ def test_node_code_read_uses_graph_id_and_repository_scope() -> None:
     assert "definition.raw_code AS code" in NODE_CODE_QUERY
 
 
+def test_file_source_is_stored_and_read_within_one_repository() -> None:
+    assert "f.source_text = file.source_text" in MERGE_FILES_QUERY
+    assert "MATCH (file:File {repo_name: $repo_name})" in FILE_SOURCE_QUERY
+    assert "elementId(file) = $node_id" in FILE_SOURCE_QUERY
+
+
 def test_chunk_data_uses_bounded_slices() -> None:
     chunks = list(chunk_data(list(range(205)), DEFAULT_BATCH_SIZE))
 
@@ -226,7 +233,11 @@ def test_three_pass_write_receives_repository_scope() -> None:
     ]
     session.run.assert_not_awaited()
     assert transaction.run.await_args_list[2].kwargs["batch"] == [
-        {"path": "src/example.py", "symbols": encode_symbols(parsed_file.symbols)}
+        {
+            "path": "src/example.py",
+            "source_text": "def example():\n    external_call()\n",
+            "symbols": encode_symbols(parsed_file.symbols),
+        }
     ]
     assert transaction.run.await_args_list[3].kwargs["batch"] == [
         {
@@ -493,6 +504,9 @@ def test_incremental_write_replaces_only_affected_files() -> None:
     assert runs[1].kwargs["entity_ids"] == [caller_id]
     assert runs[2].kwargs["paths"] == ["src/a.py", "src/gone.py"]
     assert runs[3].kwargs["paths"] == ["src/a.py"]
+    assert [(file["path"], file["source_text"]) for file in runs[4].kwargs["batch"]] == [
+        ("src/a.py", "from src.other import shared\ndef caller():\n    shared()\n")
+    ]
     assert runs[6].kwargs["batch"] == [
         {
             "caller_id": caller_id,

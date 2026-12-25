@@ -93,6 +93,8 @@ class ParsedSource:
     ``file_path`` is the path the parser was given, which may be a temporary
     absolute path. Executable definitions and declaration-only signatures are
     kept apart so consumers never have to filter one out of the other.
+    ``source_text`` is the whole decoded file. Only ``\n`` separates its lines, as
+    in the line numbers of the records here.
     """
 
     file_path: str
@@ -102,6 +104,7 @@ class ParsedSource:
     declarations: tuple[FunctionDeclaration, ...]
     unattributed_calls: tuple[CallSite, ...]
     outgoing_calls: tuple[str, ...]
+    source_text: str
     symbols: FileSymbols = FileSymbols()
     variables: tuple[VariableDeclaration, ...] = ()
 
@@ -112,13 +115,15 @@ class IdentifiedFile:
 
     Built only by :func:`identify_parsed_source`: ``file_path`` is a normalized
     repository-relative path and every definition's ``entity_id`` was generated
-    from ``repository``, ``file_path`` and ``language``.
+    from ``repository``, ``file_path`` and ``language``. ``source_text`` is the
+    text those definitions were parsed from.
     """
 
     repository: str
     file_path: str
     language: str
     functions: tuple[IdentifiedFunction, ...]
+    source_text: str
     symbols: FileSymbols = FileSymbols()
     variables: tuple[IdentifiedVariable, ...] = ()
 

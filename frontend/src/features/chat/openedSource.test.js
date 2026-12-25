@@ -46,9 +46,59 @@ test("the count names each kind that was opened", () => {
     "2 functions and 1 constant opened",
   );
   assert.equal(
+    summary("excerpt", "function", "excerpt"),
+    "1 function and 2 excerpts opened",
+  );
+  assert.equal(
     summary("class attribute", "constant", "function", "class attribute"),
     "1 function, 1 constant and 2 class attributes opened",
   );
+});
+
+const readDefinitions = (definitions) =>
+  readOpenedSource({
+    definitions,
+    tokens_used: 0,
+    token_limit: 8000,
+    limit_reached: false,
+  })?.definitions;
+
+test("excerpts of one file stay distinct and keep their own lines", () => {
+  const excerpt = (start_line, end_line) => ({
+    ...opened("4:abc:7", "excerpt"),
+    start_line,
+    end_line,
+  });
+  const read = readDefinitions([excerpt(1, 2), excerpt(1, 9), excerpt(5, 5)]);
+
+  assert.deepEqual(
+    read.map(({ nodeId, lines, location }) => [nodeId, lines, location]),
+    [
+      ["4:abc:7", { start: 1, end: 2 }, "a.py:1-2"],
+      ["4:abc:7", { start: 1, end: 9 }, "a.py:1-9"],
+      ["4:abc:7", { start: 5, end: 5 }, "a.py:5-5"],
+    ],
+  );
+  assert.equal(new Set(read.map(({ key }) => key)).size, 3);
+});
+
+test("only excerpts carry lines to load", () => {
+  assert.equal(readDefinitions([opened("a")])[0].lines, null);
+});
+
+test("an excerpt without a valid line range makes the record unusable", () => {
+  for (const range of [
+    { start_line: undefined },
+    { end_line: undefined },
+    { start_line: 0 },
+    { start_line: 3 },
+    { end_line: "2" },
+  ]) {
+    assert.equal(
+      readDefinitions([{ ...opened("a", "excerpt"), ...range }]),
+      undefined,
+    );
+  }
 });
 
 test("an empty list says no code was opened", () => {
@@ -65,7 +115,7 @@ test("the code limit notice shows with and without opened definitions", () => {
   for (const definitions of [[opened("a")], []]) {
     const described = describe(definitions, true);
     assert.deepEqual(titles(described), ["Code limit reached."]);
-    assert.match(described.notices[0].text, /At least one definition/);
+    assert.match(described.notices[0].text, /At least one definition or excerpt/);
     assert.match(
       described.notices[0].text,
       /limit for this question ended at 8,000 tokens/,

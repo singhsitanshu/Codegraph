@@ -131,6 +131,23 @@ test("node source lookup encodes its graph ID and repository scope", async () =>
   assert.equal(calls[0].options.headers.Accept, "application/json");
 });
 
+test("file excerpt lookup requests exactly its lines", async () => {
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(url);
+    return jsonResponse({ code: "x = 1", file_path: "a.py", name: "a.py" });
+  };
+
+  await fetchNodeCode("4:abc:7", "psf/requests", {
+    lines: { start: 10, end: 42 },
+    fetchImpl,
+  });
+
+  assert.deepEqual(urls, [
+    "http://localhost:8000/api/node/4%3Aabc%3A7/code?repo_name=psf%2Frequests&start_line=10&end_line=42",
+  ]);
+});
+
 test("node source lookup requires active graph context", async () => {
   let called = false;
 
