@@ -1,23 +1,51 @@
 import { useEffect, useMemo, useState } from "react";
-import { PrismLight as SyntaxHighlighter } from "react-syntax-highlighter";
+import css from "react-syntax-highlighter/dist/esm/languages/prism/css";
+import cssExtras from "react-syntax-highlighter/dist/esm/languages/prism/css-extras";
 import go from "react-syntax-highlighter/dist/esm/languages/prism/go";
+import graphql from "react-syntax-highlighter/dist/esm/languages/prism/graphql";
 import java from "react-syntax-highlighter/dist/esm/languages/prism/java";
+import javadoc from "react-syntax-highlighter/dist/esm/languages/prism/javadoc";
 import javascript from "react-syntax-highlighter/dist/esm/languages/prism/javascript";
+import jsExtras from "react-syntax-highlighter/dist/esm/languages/prism/js-extras";
+import jsTemplates from "react-syntax-highlighter/dist/esm/languages/prism/js-templates";
+import jsdoc from "react-syntax-highlighter/dist/esm/languages/prism/jsdoc";
 import jsx from "react-syntax-highlighter/dist/esm/languages/prism/jsx";
+import markdown from "react-syntax-highlighter/dist/esm/languages/prism/markdown";
+import markup from "react-syntax-highlighter/dist/esm/languages/prism/markup";
 import python from "react-syntax-highlighter/dist/esm/languages/prism/python";
+import regex from "react-syntax-highlighter/dist/esm/languages/prism/regex";
+import sql from "react-syntax-highlighter/dist/esm/languages/prism/sql";
 import tsx from "react-syntax-highlighter/dist/esm/languages/prism/tsx";
 import typescript from "react-syntax-highlighter/dist/esm/languages/prism/typescript";
-import { vscDarkPlus } from "react-syntax-highlighter/dist/esm/styles/prism";
+import yaml from "react-syntax-highlighter/dist/esm/languages/prism/yaml";
+import SyntaxHighlighter from "react-syntax-highlighter/dist/esm/prism-light";
+import vscDarkPlus from "react-syntax-highlighter/dist/esm/styles/prism/vsc-dark-plus";
 
 import { fetchNodeCode } from "../../shared/api.js";
 
-SyntaxHighlighter.registerLanguage("python", python);
+// Import single files, not the package indexes: Vite's dev server would serve
+// every Prism grammar and theme. Registration order matters, because grammars
+// extend or copy the ones registered before them. This is refractor/all's order,
+// cut to the shown languages and the ones embedded in their strings and comments.
+SyntaxHighlighter.registerLanguage("markup", markup);
+SyntaxHighlighter.registerLanguage("css", css);
+SyntaxHighlighter.registerLanguage("regex", regex);
 SyntaxHighlighter.registerLanguage("javascript", javascript);
-SyntaxHighlighter.registerLanguage("jsx", jsx);
+SyntaxHighlighter.registerLanguage("sql", sql);
+SyntaxHighlighter.registerLanguage("yaml", yaml);
+SyntaxHighlighter.registerLanguage("markdown", markdown);
+SyntaxHighlighter.registerLanguage("css-extras", cssExtras);
+SyntaxHighlighter.registerLanguage("graphql", graphql);
+SyntaxHighlighter.registerLanguage("java", java);
+SyntaxHighlighter.registerLanguage("javadoc", javadoc);
+SyntaxHighlighter.registerLanguage("js-templates", jsTemplates);
 SyntaxHighlighter.registerLanguage("typescript", typescript);
+SyntaxHighlighter.registerLanguage("jsdoc", jsdoc);
+SyntaxHighlighter.registerLanguage("js-extras", jsExtras);
+SyntaxHighlighter.registerLanguage("jsx", jsx);
 SyntaxHighlighter.registerLanguage("tsx", tsx);
 SyntaxHighlighter.registerLanguage("go", go);
-SyntaxHighlighter.registerLanguage("java", java);
+SyntaxHighlighter.registerLanguage("python", python);
 
 type CodePayload = {
   code: string;
