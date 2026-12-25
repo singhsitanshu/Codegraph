@@ -182,7 +182,7 @@ async def fetch_file_excerpt(
     if record is None or record["source_text"] is None:
         return None
     lines = record["source_text"].split("\n")
-    if end_line > len(lines):
+    if end_line > len(lines) - (lines[-1] == ""):
         return None
     return {
         "code": "\n".join(lines[start_line - 1 : end_line]),
