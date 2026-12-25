@@ -13,6 +13,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import PrivateAttr, ValidationError
 
+from app.agent import code_queries
 from app.agent.graph import (
     FINAL_CALL_INSTRUCTION,
     MAX_MODEL_CALLS,
@@ -94,7 +95,8 @@ def repository(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
 
     monkeypatch.setattr("app.agent.code_queries.fetch_definition_sources", fetch_sources)
     monkeypatch.setattr("app.agent.code_queries.fetch_definition_sizes", fetch_sizes)
-    monkeypatch.setattr("app.agent.graph.count_tokens", lambda text: len(text) // 4)
+    for module in ("graph", "file_reads"):
+        monkeypatch.setattr(f"app.agent.{module}.count_tokens", lambda text: len(text) // 4)
     return functions
 
 
@@ -378,14 +380,14 @@ class _RecordingAnthropic(ChatAnthropic):
 
 
 def _reading_turn(*batches: list[str]) -> AIMessage:
-    """Return a model reply that calls read_definitions once per batch."""
+    """Return a model reply that calls read once per batch."""
 
     return AIMessage(
         "",
         tool_calls=[
             {
-                "name": "read_definitions",
-                "args": {"definitions": [{"name": name} for name in names]},
+                "name": "read",
+                "args": {"requests": [{"name": name} for name in names]},
                 "id": f"call-{index}",
             }
             for index, names in enumerate(batches)
@@ -410,7 +412,7 @@ def test_only_the_first_model_call_is_forced_to_use_a_tool(repository) -> None:
 
     assert result.answer == "Answer"
     assert [call.get("tool_choice") for call in model._calls] == ["any", None, None]
-    assert all("read_definitions" in call["tools"] for call in model._calls)
+    assert all(call["tools"] == ["search_code", "read", "relations"] for call in model._calls)
     assert all("cache_control" not in call for call in model._calls)
     assert all(isinstance(call["messages"][0].content, str) for call in model._calls)
     assert _opened(result.source) == ["send"]
@@ -462,7 +464,7 @@ def test_anthropic_requests_for_the_first_and_last_model_calls(repository) -> No
         assert payload["system"] == first["system"]
         assert json.dumps(payload).count('"cache_control"') <= 3
     assert last["tool_choice"] == {"type": "none"}
-    assert len(first["tools"]) == 9
+    assert len(first["tools"]) == 3
     assert first["tools"] == second["tools"] == last["tools"]
     assert last["system"] == first["system"]
     final_message = last["messages"][-1]
@@ -481,11 +483,53 @@ def test_mixed_batch_reaches_the_model(repository) -> None:
         message for message in model._calls[-1]["messages"] if isinstance(message, ToolMessage)
     ]
     assert message.status == "success"
-    assert "[1] Source limit reached: function huge" in message.content
-    assert "[2] No stored definition matches missing" in message.content
-    assert message.content.endswith("instructions:\nbody")
+    refused, missing, opened = message.content.split("\n\n")
+    assert refused.startswith("Source limit reached: function huge")
+    assert missing.startswith("No stored definition matches missing")
+    assert opened.startswith("[ref 1] function send")
+    assert opened.endswith(":\nbody")
     assert _opened(result.source) == ["send"]
     assert result.source.limit_reached is True
+
+
+def test_agent_searches_then_reads_within_one_limit(monkeypatch) -> None:
+    """Run the real search and read behind the tools, with only the database faked."""
+
+    code = "def send(value):\n    return value"
+    send = _function("send", code, end_line=4, characters=len(code))
+    rows = {
+        code_queries.NAMED_DEFINITIONS_QUERY: [send | {"wanted": "send", "is_stub": False}],
+        code_queries.DEFINITION_CODE_QUERY: [send],
+        code_queries.DEFINITION_SOURCES_QUERY: [send | {"request_index": 0}],
+        code_queries.DEFINITION_SIZES_QUERY: [send],
+    }
+
+    async def read_records(query: str, **parameters: Any) -> list[dict[str, Any]]:
+        assert parameters["repo_name"] == REPO
+        return rows.get(query, [])
+
+    monkeypatch.setattr(code_queries, "_read_records", read_records)
+    embed = AsyncMock(side_effect=RuntimeError("no paid calls in tests"))
+    monkeypatch.setattr("app.agent.hybrid.generate_embeddings", embed)
+    search = AIMessage(
+        "",
+        tool_calls=[{"name": "search_code", "args": {"queries": ["send"]}, "id": "search"}],
+    )
+    model = _script(search, _reading_turn(["send"]), AIMessage("Answer"))
+
+    result = _ask(model)
+
+    found, reopened = [
+        message for message in model._calls[-1]["messages"] if isinstance(message, ToolMessage)
+    ]
+    assert found.status == reopened.status == "success"
+    assert found.content.startswith("[ref 1] function send (src/app.py:3-4), complete.")
+    assert code in found.content
+    assert reopened.content == (
+        "function send (src/app.py:3-4) is already shown in [ref 1] (src/app.py:3-4)."
+    )
+    assert _opened(result.source) == ["send"]
+    assert result.source.limit_reached is False
 
 
 def test_concurrent_batches_cannot_exceed_the_limit(repository) -> None:

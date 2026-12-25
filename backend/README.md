@@ -30,6 +30,11 @@ Set `OPENAI_API_KEY` as well; ingestion batches function metadata through
 Repositories ingested before this feature must be re-ingested to populate their
 function embeddings.
 
+Each `File` node stores the whole decoded file as `source_text`. Full ingestion
+writes it for every file, and a webhook for the files it changes. Re-ingest
+repositories stored before this was added; until then, files without it have no
+excerpts.
+
 The Neo4j server must also have a compatible Graph Data Science plugin
 installed. After dependencies are written, ingestion projects only the active
 repository's function-call graph, runs Leiden community detection, writes each
@@ -76,13 +81,22 @@ for raw measurements, graph verification, and the reproduction command.
 
 ## Source the agent may read
 
-Chat answers structure questions from the graph. For behavior questions the
-agent opens stored functions by name, several per call. The source it may open
-for one question is limited to `min(16,000, 4,000 + W / 2)` tokens, where `W` is
-the function code stored for the files it has opened functions from. The limit
-adapts because a question about one small file needs little source and one that
-spans many files needs more. A function that does not fit is refused whole. The
-rule is in `app/agent/source_reading.py`.
+The agent has three tools, built in `app/agent/graph.py`:
+
+- `search_code` searches by name and exact text, and by meaning for queries those
+  do not settle. It opens the best matches, large ones in part. Matches in test
+  files are not opened, only counted, or located if a query matches nothing else,
+  unless `include_tests` is set or `path` is a test file or directory.
+- `read` opens definitions by exact name, or line ranges of files by path.
+- `relations` lists structure, such as callers and file contents, without code.
+
+The source it may open for one question is limited to
+`min(16,000, 4,000 + W / 2)` tokens, where `W` is the stored code of the files it
+has read from. A file counts as its definitions when only those are read, and as
+its whole text once lines are read by path. The limit adapts because a question
+about one small file needs little source and one that spans many files needs more.
+A definition or excerpt that does not fit is refused whole. The rule is in
+`app/agent/source_reading.py`.
 
 A question gets at most `MAX_MODEL_CALLS` (15) model calls, set in
 `app/agent/graph.py`: the first must use a tool, and the last gets no tools and
@@ -95,17 +109,27 @@ The response lists what was opened:
 {
   "response": "...",
   "source": {
-    "functions": [
+    "definitions": [
       {
         "node_id": "4:abc:12",
         "name": "Session.send",
+        "kind": "function",
         "file_path": "src/sessions.py",
         "start_line": 10,
         "end_line": 42,
         "tokens": 312
+      },
+      {
+        "node_id": "4:abc:7",
+        "name": "sessions.py:1-9",
+        "kind": "excerpt",
+        "file_path": "src/sessions.py",
+        "start_line": 1,
+        "end_line": 9,
+        "tokens": 48
       }
     ],
-    "tokens_used": 312,
+    "tokens_used": 360,
     "token_limit": 5000,
     "limit_reached": false,
     "turn_limit_reached": false
@@ -113,8 +137,22 @@ The response lists what was opened:
 }
 ```
 
+`kind` is `function`, `constant`, `class attribute` or `excerpt`. The `node_id` of
+an excerpt is its `File` node, which several excerpts can share. To load the code:
+
+```text
+GET /api/node/{node_id}/code?repo_name=owner/repository
+GET /api/node/{node_id}/code?repo_name=owner/repository&start_line=1&end_line=9
+```
+
+The first form takes a definition and the second a `File`. Lines are 1-based,
+inclusive and separated by `\n` alone. An invalid or incomplete range returns
+`422`; a file without stored source, or without all of those lines, returns `404`.
+The endpoint reads the current graph, so a webhook update can change what an old
+range returns.
+
 `limit_reached` is true once any read was refused for the limit, and
-`turn_limit_reached` once the last model call was used. Function tokens are
+`turn_limit_reached` once the last model call was used. Source tokens are
 counted with the `gpt-4o` tiktoken encoding, which only approximates Claude's
 tokenizer, so this caps our count of source, not billed usage. `W` is estimated
 at four characters per token, but is never less than what was read.
