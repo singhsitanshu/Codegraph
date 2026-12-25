@@ -230,3 +230,26 @@ def test_missing_target_is_explained_without_querying(kind: str) -> None:
 
     assert output.startswith(f"{kind} needs ")
     driver.assert_not_called()
+
+
+def test_callees_separate_overloads_in_one_file():
+    output = _describe(
+        "callees",
+        "C.send",
+        fetch_outgoing_dependencies=[
+            dict(caller_name="C.send", caller_file="C.java", caller_line=line,
+                 caller_column=4, target_name=name, target_file=None, is_external=True)
+            for line, name in [(2, "first"), (7, "second")]
+        ],
+    )
+    assert output == (
+        "C.send (C.java:2:5) calls:\n- first (external)\n"
+        "C.send (C.java:7:5) calls:\n- second (external)"
+    )
+
+
+def test_callee_query_scopes_both_ends_of_a_call():
+    from app.agent.code_queries import OUTGOING_DEPENDENCIES_QUERY
+
+    assert "caller:Function {repo_name: $repo_name}" in OUTGOING_DEPENDENCIES_QUERY
+    assert "target.repo_name = $repo_name" in OUTGOING_DEPENDENCIES_QUERY

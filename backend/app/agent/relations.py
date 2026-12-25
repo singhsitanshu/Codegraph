@@ -78,7 +78,10 @@ async def _callees(repo_name: str, name: str) -> str:
     # Several definitions can share this name; keep their calls apart.
     callees_by_caller: dict[str, list[str]] = {}
     for record in records[:MAX_ROWS]:
-        caller = _place(record["caller_name"], record["caller_file"], False)
+        path = record["caller_file"]
+        if path and record.get("caller_line") is not None:
+            path += f":{record['caller_line']}:{(record.get('caller_column') or 0) + 1}"
+        caller = _place(record["caller_name"], path, False)
         callees_by_caller.setdefault(caller, []).append(
             f"- {_place(record['target_name'], record['target_file'], record['is_external'])}"
         )

@@ -56,13 +56,16 @@ ORDER BY start_line, start_column, name
 
 OUTGOING_DEPENDENCIES_QUERY = """
 MATCH (caller:Function {repo_name: $repo_name})-[:CALLS]->(target)
-WHERE caller.name = $func_name OR caller.qualified_name = $func_name
+WHERE target.repo_name = $repo_name
+  AND (caller.name = $func_name OR caller.qualified_name = $func_name)
 RETURN coalesce(caller.qualified_name, caller.name) AS caller_name,
        caller.file_path AS caller_file,
+       caller.start_line AS caller_line,
+       caller.start_column AS caller_column,
        coalesce(target.qualified_name, target.name) AS target_name,
        target.file_path AS target_file,
        coalesce(target.is_external, false) AS is_external
-ORDER BY caller_file, caller_name, target_name, target_file
+ORDER BY caller_file, caller_name, caller_line, caller_column, target_name, target_file
 """
 
 EXTERNAL_DEPENDENCIES_QUERY = """
