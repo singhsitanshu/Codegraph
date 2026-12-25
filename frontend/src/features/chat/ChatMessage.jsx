@@ -1,9 +1,10 @@
+import { memo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import Icon from "../../shared/Icon.jsx";
 
-export default function ChatMessage({ message }) {
+function ChatMessage({ message }) {
   const isUser = message.role === "user";
   return (
     <div className={`flex gap-3 ${isUser ? "justify-end" : "justify-start"}`}>
@@ -40,3 +41,8 @@ export default function ChatMessage({ message }) {
     </div>
   );
 }
+
+// Every keystroke and graph interaction re-renders the app. Parsing Markdown is
+// expensive, so a message renders again only when its object is replaced; update
+// messages by copying, never in place.
+export default memo(ChatMessage);
