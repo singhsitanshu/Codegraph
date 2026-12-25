@@ -1,6 +1,16 @@
-"""Tests for graph API node aliases consumed by React Flow."""
+"""Tests for graph query projections and API node aliases."""
 
-from app.graph.queries import GraphNode
+import asyncio
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from neo4j import Record
+
+from app.graph.queries import (
+    GRAPH_QUERY,
+    GraphNode,
+    RepositoryGraph,
+    fetch_repository_graph,
+)
 from app.graph.view import serialize_node
 
 
@@ -15,6 +25,65 @@ def _node(
         properties=properties,
         community_name=community_name,
         community_description=community_description,
+    )
+
+
+def test_graph_read_returns_only_projected_columns_after_the_limit() -> None:
+    _, separator, projection = GRAPH_QUERY.partition("\nLIMIT 200\nRETURN ")
+    assert separator
+    assert [line.strip().removesuffix(",") for line in projection.splitlines()] == [
+        "elementId(n) AS n_id",
+        "labels(n) AS n_labels",
+        "n {.*, raw_code: null, embedding: null, symbols: null} AS n_properties",
+        "elementId(r) AS r_id",
+        "type(r) AS r_type",
+        "properties(r) AS r_properties",
+        "elementId(m) AS m_id",
+        "labels(m) AS m_labels",
+        "m {.*, raw_code: null, embedding: null, symbols: null} AS m_properties",
+        "n_community.name AS n_community_name",
+        "n_community.description AS n_community_description",
+        "m_community.name AS m_community_name",
+        "m_community.description AS m_community_description",
+    ]
+
+
+def test_graph_read_keeps_the_source_without_a_target_or_relationship() -> None:
+    record = Record(
+        {
+            "n_id": "file_123",
+            "n_labels": ["File"],
+            "n_properties": {
+                "path": "src/a.py",
+                "raw_code": None,
+                "embedding": None,
+                "symbols": None,
+            },
+            "n_community_name": None,
+            "n_community_description": None,
+            "r_id": None,
+            "r_type": None,
+            "r_properties": None,
+            "m_id": None,
+            "m_labels": None,
+            "m_properties": None,
+            "m_community_name": None,
+            "m_community_description": None,
+        }
+    )
+    result = MagicMock()
+    result.__aiter__.return_value = [record]
+    driver = MagicMock()
+    session = driver.session.return_value.__aenter__.return_value
+    session.run = AsyncMock(return_value=result)
+
+    with patch("app.graph.queries.get_neo4j_driver", return_value=driver):
+        graph = asyncio.run(fetch_repository_graph("owner/repo"))
+
+    session.run.assert_awaited_once_with(GRAPH_QUERY, repo_name="owner/repo")
+    assert graph == RepositoryGraph(
+        nodes=[GraphNode("file_123", frozenset({"File"}), {"path": "src/a.py"})],
+        relationships=[],
     )
 
 
