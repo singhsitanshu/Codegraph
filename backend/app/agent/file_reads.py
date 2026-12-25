@@ -17,6 +17,7 @@ from pydantic import (
 from app.agent import code_queries
 from app.agent.source_reading import (
     CHARACTERS_PER_TOKEN,
+    MAX_TOKEN_LIMIT,
     OpenedDefinition,
     SourceReading,
     Span,
@@ -27,26 +28,34 @@ from app.tokens import count_tokens
 
 MAX_LISTED_MATCHES = 20
 DEFAULT_RANGE_LINES = 200
+# o200k_base and cl100k_base tokens encode at most 128 bytes. Above this
+# character count the range cannot fit, even if every token were that long.
+MAX_RANGE_CHARACTERS = 128 * MAX_TOKEN_LIMIT
 
 # Lines are split where the parser splits them, at "\n" only, so they match the
 # line numbers stored on definitions. Only the requested lines are returned.
 FILE_RANGES_QUERY = """
 UNWIND range(0, size($requests) - 1) AS request_index
-WITH request_index, $requests[request_index] AS request
-MATCH (file:File {path: request.file_path, repo_name: $repo_name})
-WITH request_index, request, file,
+WITH $requests[request_index].file_path AS path, collect(request_index) AS indices
+MATCH (file:File {path: path, repo_name: $repo_name})
+WITH indices, file,
      split(coalesce(file.source_text, ''), '\\n') AS lines
+UNWIND indices AS request_index
+WITH request_index, file, lines, $requests[request_index] AS request
+WITH request_index, file, lines,
+     lines[(request.start_line - 1)..request.end_line] AS excerpt
 RETURN request_index,
        elementId(file) AS node_id,
        file.source_text IS NOT NULL AS has_source,
        size(coalesce(file.source_text, '')) AS characters,
        size(lines) - CASE WHEN lines[-1] = '' THEN 1 ELSE 0 END AS line_count,
-       lines[(request.start_line - 1)..request.end_line] AS lines
+       CASE WHEN reduce(n = -1, line IN excerpt | n + 1 + size(line)) > $max_chars + 1
+            THEN null ELSE excerpt END AS lines
 ORDER BY request_index
 """
 
 ToolText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-LineNumber = Annotated[int, Field(ge=1)]
+LineNumber = Annotated[int, Field(ge=1, le=2**31 - 1)]
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +123,7 @@ async def fetch_file_ranges(
         FILE_RANGES_QUERY,
         repo_name=repo_name,
         requests=requests,
+        max_chars=MAX_RANGE_CHARACTERS,
     )
 
 
@@ -177,6 +187,23 @@ def _open_range(
     if start_line > record["line_count"]:
         return f"{path} has {record['line_count']} lines; none from {start_line} on."
     end_line = min(file_range["end_line"], record["line_count"])
+    for ref, opened in enumerate(source_reading.definitions, 1):
+        if (
+            opened.kind == "excerpt"
+            and opened.file_path == path
+            and opened.span.start[0] <= start_line
+            and end_line <= opened.span.end[0]
+        ):
+            return (
+                f"{path}:{start_line}-{end_line} is already shown in "
+                f"[ref {ref}] ({opened.location})."
+            )
+    if record["lines"] is None:
+        source_reading.limit_reached = True
+        return (
+            f"Source limit reached: {path}:{start_line}-{end_line} was not opened. "
+            "Ask for fewer lines."
+        )
     return source_reading.open_excerpt(
         node_id=record["node_id"],
         file_path=path,
@@ -233,10 +260,14 @@ async def read_source(
             file_definitions[record["file_path"]].append(
                 (_span(record), record["characters"])
             )
+    # Identical ranges share a database result, but each gets its own report.
+    range_keys = [(r["file_path"], r["start_line"], r["end_line"]) for r in ranges]
+    unique_ranges = dict(zip(range_keys, ranges, strict=True))
+    keys = list(unique_ranges)
     files = (
         {
-            record["request_index"]: record
-            for record in await fetch_file_ranges(repo_name, ranges)
+            keys[record["request_index"]]: record
+            for record in await fetch_file_ranges(repo_name, list(unique_ranges.values()))
         }
         if ranges
         else {}
@@ -257,5 +288,7 @@ async def read_source(
             )
         else:
             index, file_range = next(remaining_ranges)
-            reports.append(_open_range(file_range, files.get(index), source_reading))
+            reports.append(
+                _open_range(file_range, files.get(range_keys[index]), source_reading)
+            )
     return "\n\n".join(reports)

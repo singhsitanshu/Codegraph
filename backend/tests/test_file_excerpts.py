@@ -39,7 +39,6 @@ def _read(record, start_line, end_line):
     ((1, 1), "import os"),
     ((2, 2), ""),
     ((3, 4), "if os.name:\n    print('a\fb')\r"),
-    ((1, 5), SOURCE),
 ])
 def test_excerpt_is_the_exact_inclusive_range(lines, code):
     record = {"source_text": SOURCE, "file_path": "src/a.py"}
@@ -53,6 +52,11 @@ def test_excerpt_is_the_exact_inclusive_range(lines, code):
 ])
 def test_unstored_lines_are_not_found(record):
     assert _read(record, 1, 2) is None
+
+
+@pytest.mark.parametrize(("source", "line"), [("", 1), (SOURCE, 5), ("one\n\n", 3)])
+def test_no_phantom_line_after_final_newline(source, line):
+    assert _read({"source_text": source, "file_path": "a.py"}, line, line) is None
 
 
 def _get(params, excerpt=None):

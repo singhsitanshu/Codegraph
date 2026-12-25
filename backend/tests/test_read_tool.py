@@ -315,6 +315,10 @@ def test_file_ranges_are_scoped_to_one_repository(live_neo4j: Driver) -> None:
                 ],
             ).consume()
             rows = asyncio.run(query())
+            with patch("app.agent.file_reads.MAX_RANGE_CHARACTERS", 5):
+                guarded = asyncio.run(query())
+            assert guarded[0]["lines"] is None
+            assert guarded[2]["lines"] == []
         finally:
             session.run(delete, repositories=repositories).consume()
 
@@ -330,3 +334,43 @@ def test_file_ranges_are_scoped_to_one_repository(live_neo4j: Driver) -> None:
     ]
     assert rows[0]["characters"] == len("one\ntwo\n\tthree\r\nfour\n")
     assert rows[0]["node_id"] == rows[1]["node_id"]
+
+
+def test_duplicate_ranges_are_fetched_and_counted_once():
+    request = {"path": "app.py", "start_line": 1, "end_line": 2}
+    row = _file("one\ntwo\n", request, 0)
+    with (
+        patch("app.agent.file_reads.fetch_file_ranges", return_value=[row]) as fetch,
+        patch("app.agent.source_reading.count_tokens", return_value=3) as count,
+    ):
+        batch = TypeAdapter(ReadRequests).validate_python([request, request])
+        output = asyncio.run(read_source(REPO, batch, SourceReading()))
+    assert len(fetch.await_args.args[1]) == 1
+    count.assert_called_once_with("one\ntwo")
+    assert "already shown in [ref 1]" in output
+
+
+def test_oversized_line_number_does_not_break_other_requests():
+    output = _read(
+        SourceReading(),
+        {"path": "app.py", "start_line": 2**63},
+        {"path": "app.py"},
+        files={"app.py": "x = 1"},
+    )
+    assert "Request 1 is invalid" in output
+    assert "whole file" in output
+
+
+def test_range_rejected_by_database_guard_is_not_tokenized():
+    request = {"path": "app.py", "start_line": 1, "end_line": 1}
+    row = _file("huge", request, 0) | {"lines": None}
+    reading = SourceReading()
+    with (
+        patch("app.agent.file_reads.fetch_file_ranges", return_value=[row]),
+        patch("app.agent.source_reading.count_tokens") as count,
+    ):
+        batch = TypeAdapter(ReadRequests).validate_python([request])
+        output = asyncio.run(read_source(REPO, batch, reading))
+    count.assert_not_called()
+    assert reading.limit_reached and not reading.definitions
+    assert "Ask for fewer lines" in output
