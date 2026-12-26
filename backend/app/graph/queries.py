@@ -8,31 +8,51 @@ out or serialized for a client is decided elsewhere.
 from dataclasses import dataclass
 from typing import Any
 
-from neo4j.graph import Node, Relationship
+from neo4j import Record
 
 from app.database.driver import get_neo4j_driver
 
 
-GRAPH_QUERY = """
-MATCH (file:File {repo_name: $repo_name})
-OPTIONAL MATCH (file)-[:DEFINES]->(function:Function {repo_name: $repo_name})
-WITH collect(DISTINCT file) + collect(DISTINCT function) AS repository_nodes
-UNWIND repository_nodes AS n
-OPTIONAL MATCH (n)-[r:DEFINES|CALLS]->(m {repo_name: $repo_name})
+# The graph payload omits these large properties, so keep their values in Neo4j.
+_GRAPH_NODE_OMISSIONS = ", ".join(
+    f"{name}: null" for name in ("raw_code", "embedding", "symbols")
+)
+
+# UNION ALL streams the file branch before the distinct function branch.
+# OPTIONAL MATCH expands from files, preserving the order functions are first found.
+GRAPH_QUERY = f"""
+CALL () {{
+    MATCH (n:File {{repo_name: $repo_name}})
+    RETURN n
+    UNION ALL
+    MATCH (file:File {{repo_name: $repo_name}})
+    OPTIONAL MATCH (file)-[:DEFINES]->(n:Function {{repo_name: $repo_name}})
+    WITH DISTINCT n
+    WHERE n IS NOT NULL
+    RETURN n
+}}
+OPTIONAL MATCH (n)-[r:DEFINES|CALLS]->(m {{repo_name: $repo_name}})
 OPTIONAL MATCH (n:Function)-[:IN_COMMUNITY]->(
-    n_community:Community {repo_name: $repo_name}
+    n_community:Community {{repo_name: $repo_name}}
 )
 OPTIONAL MATCH (m:Function)-[:IN_COMMUNITY]->(
-    m_community:Community {repo_name: $repo_name}
+    m_community:Community {{repo_name: $repo_name}}
 )
-RETURN n,
-       r,
-       m,
+WITH n, r, m, n_community, m_community
+LIMIT 200
+RETURN elementId(n) AS n_id,
+       labels(n) AS n_labels,
+       n {{.*, {_GRAPH_NODE_OMISSIONS}}} AS n_properties,
+       elementId(r) AS r_id,
+       type(r) AS r_type,
+       properties(r) AS r_properties,
+       elementId(m) AS m_id,
+       labels(m) AS m_labels,
+       m {{.*, {_GRAPH_NODE_OMISSIONS}}} AS m_properties,
        n_community.name AS n_community_name,
        n_community.description AS n_community_description,
        m_community.name AS m_community_name,
        m_community.description AS m_community_description
-LIMIT 200
 """
 
 NODE_CODE_QUERY = """
@@ -75,27 +95,28 @@ class RepositoryGraph:
     relationships: list[GraphRelationship]
 
 
-def _graph_node(
-    node: Node,
-    community_name: str | None,
-    community_description: str | None,
-) -> GraphNode:
+def _graph_node(record: Record, key: str) -> GraphNode:
     return GraphNode(
-        element_id=node.element_id,
-        labels=frozenset(node.labels),
-        properties=dict(node),
-        community_name=community_name,
-        community_description=community_description,
+        element_id=record[f"{key}_id"],
+        labels=frozenset(record[f"{key}_labels"]),
+        # Neo4j never stores nulls: these are the properties the query dropped.
+        properties={
+            name: value
+            for name, value in record[f"{key}_properties"].items()
+            if value is not None
+        },
+        community_name=record[f"{key}_community_name"],
+        community_description=record[f"{key}_community_description"],
     )
 
 
-def _graph_relationship(relationship: Relationship) -> GraphRelationship:
+def _graph_relationship(record: Record) -> GraphRelationship:
     return GraphRelationship(
-        element_id=relationship.element_id,
-        type=relationship.type,
-        start_node_id=relationship.start_node.element_id,
-        end_node_id=relationship.end_node.element_id,
-        properties=dict(relationship),
+        element_id=record["r_id"],
+        type=record["r_type"],
+        start_node_id=record["n_id"],
+        end_node_id=record["m_id"],
+        properties=record["r_properties"],
     )
 
 
@@ -107,34 +128,14 @@ async def fetch_repository_graph(repo_name: str) -> RepositoryGraph:
     async with get_neo4j_driver().session() as session:
         result = await session.run(GRAPH_QUERY, repo_name=repo_name)
         async for record in result:
-            node_contexts = (
-                (
-                    record["n"],
-                    record["n_community_name"],
-                    record["n_community_description"],
-                ),
-                (
-                    record["m"],
-                    record["m_community_name"],
-                    record["m_community_description"],
-                ),
-            )
-            for node, community_name, community_description in node_contexts:
-                if isinstance(node, Node) and node.element_id not in nodes:
-                    nodes[node.element_id] = _graph_node(
-                        node,
-                        community_name,
-                        community_description,
-                    )
+            for key in ("n", "m"):
+                node_id = record[f"{key}_id"]
+                if node_id is not None and node_id not in nodes:
+                    nodes[node_id] = _graph_node(record, key)
 
-            relationship = record["r"]
-            if (
-                isinstance(relationship, Relationship)
-                and relationship.element_id not in relationships
-            ):
-                relationships[relationship.element_id] = _graph_relationship(
-                    relationship
-                )
+            relationship_id = record["r_id"]
+            if relationship_id is not None and relationship_id not in relationships:
+                relationships[relationship_id] = _graph_relationship(record)
 
     return RepositoryGraph(
         nodes=list(nodes.values()),

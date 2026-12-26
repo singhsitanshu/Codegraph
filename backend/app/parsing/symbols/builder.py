@@ -1,8 +1,8 @@
 """Shared syntax walk that collects the scopes and names of one file."""
 
 import re
-from collections.abc import Callable, Iterable, Iterator
-from dataclasses import replace
+from collections.abc import Callable, Iterable, Iterator, Mapping, Set
+from dataclasses import dataclass, replace
 from typing import ClassVar
 
 from tree_sitter import Node
@@ -78,6 +78,20 @@ class _OpenScope:
         return Binding(name) if sources else Binding(name, _either(values))
 
 
+@dataclass(frozen=True, slots=True)
+class LexicalNodes:
+    """Nodes used to collect lexical context during the symbol walk."""
+
+    calls: frozenset[str]
+    anonymous_functions: frozenset[str]
+    scopes: frozenset[str]
+    scope_name_fields: tuple[str, ...]
+    definitions: Set[int]
+    """IDs of the captured definitions."""
+    bodies: Mapping[int, int]
+    """The definition that each captured body belongs to, by node ID."""
+
+
 class SymbolReader:
     """Walk one file's syntax tree and describe the names it binds.
 
@@ -89,27 +103,47 @@ class SymbolReader:
     family: ClassVar[str]
     visitors: ClassVar[dict[str, Callable]]
 
-    def __init__(self, root: Node, call_node_types: frozenset[str]) -> None:
+    def __init__(self, root: Node, lexical: LexicalNodes) -> None:
         self.package = ""
         self.exports: list[Binding] = []
         self._scopes = [_OpenScope(ScopeKind.MODULE, None, "", ())]
         self._scope_of_call: dict[int, int] = {}
+        self.owner_of_call: dict[int, int | None] = {}
+        self.enclosing_names: dict[int, tuple[str, ...]] = {}
         self._class_nodes: dict[tuple[int, str], int] = {}
         # Members and globals written inside a function, described by its locals.
         self._outer_values: list[tuple[int, str, str, int, bool]] = []
         self._reassigned: list[tuple[int, str, str]] = []
 
-        stack = [(root, 0)]
+        # Carry lexical context down the tree because Tree-sitter finds parents
+        # by searching from the root.
+        stack: list[tuple[Node, int, int | None, tuple[str, ...]]] = [(root, 0, None, ())]
         while stack:
-            node, scope = stack.pop()
-            visit = self.visitors.get(node.type)
+            node, scope, owner, names = stack.pop()
+            kind = node.type
+            node_id = node.id
+            visit = self.visitors.get(kind)
             if visit is not None:
                 inner = visit(self, node, scope)
                 if inner is not None:
                     scope = inner
-            if node.type in call_node_types:
-                self._scope_of_call[node.id] = scope
-            stack.extend((child, scope) for child in reversed(node.children))
+            owner = lexical.bodies.get(node_id, owner)
+            if kind in lexical.calls:
+                self._scope_of_call[node_id] = scope
+                self.owner_of_call[node_id] = owner
+            if node_id in lexical.definitions:
+                self.enclosing_names[node_id] = names
+            if kind in lexical.anonymous_functions:
+                # A captured body inside this boundary can establish a new owner.
+                owner = None
+            if kind in lexical.scopes:
+                for field in lexical.scope_name_fields:
+                    name = node.child_by_field_name(field)
+                    if name is not None:
+                        names = (*names, text(name))
+                        break
+            for child in reversed(node.children):
+                stack.append((child, scope, owner, names))
         self.symbols = self._finish()
 
     def scope_of_call(self, call: Node) -> int:
