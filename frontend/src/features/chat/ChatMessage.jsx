@@ -56,5 +56,5 @@ function ChatMessage({ message, canOpenDefinitions, onOpenDefinition }) {
 
 // Every keystroke and graph interaction re-renders the app. Parsing Markdown is
 // expensive, so a message renders again only when its object is replaced; update
-// messages by copying, never in place.
+// messages by copying, never in place, and pass callbacks that keep their identity.
 export default memo(ChatMessage);

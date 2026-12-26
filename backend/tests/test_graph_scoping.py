@@ -929,6 +929,50 @@ def test_failed_call_rewrite_invalidates_communities_even_on_the_skip_path() -> 
     assert _community_flag_writes(transaction) == [False, False, True]
 
 
+def test_variable_edit_skips_communities_and_replaces_variables() -> None:
+    functions = "def caller():\n    remote()\n"
+    before = _parse("app.py", "OLD = 1\nLIMIT = 1\n" + functions)
+    after = _parse("app.py", "LIMIT = 2\nNEW = 3\n" + functions)
+    driver, session, transaction = _mock_driver(
+        communities_current=True,
+        clustered_functions=_clustered_functions(before, caller=[[False, "remote"]]),
+    )
+
+    _, cluster, label = _apply_changes(driver, [after])
+
+    cluster.assert_not_awaited()
+    label.assert_not_awaited()
+    assert _community_flag_writes(transaction) == [False, True]
+    assert [v["raw_code"] for v in _batches(transaction, MERGE_VARIABLES_QUERY)] == [
+        "LIMIT = 2", "NEW = 3",
+    ]
+    (stale,) = [
+        call.kwargs for call in transaction.run.await_args_list
+        if call.args[0] == DELETE_STALE_VARIABLES_QUERY
+    ]
+    assert stale["paths"] == ["app.py"]
+    assert stale["entity_ids"] == [variable.entity_id for variable in after.variables]
+    assert before.variables[1].entity_id in stale["entity_ids"]
+
+
+@pytest.mark.parametrize("query", [DELETE_STALE_VARIABLES_QUERY, MERGE_VARIABLES_QUERY])
+def test_failed_variable_write_leaves_communities_outdated(query: str) -> None:
+    file = _parse("app.py", "LIMIT = 1\n")
+    driver, _, transaction = _mock_driver(communities_current=True)
+    write = transaction.run.side_effect
+
+    async def fail_variable_write(run_query, **parameters):
+        if run_query == query:
+            raise RuntimeError("variable write failed")
+        return await write(run_query, **parameters)
+
+    transaction.run.side_effect = fail_variable_write
+    with pytest.raises(RuntimeError, match="variable write failed"):
+        _apply_changes(driver, [file])
+
+    assert _community_flag_writes(transaction) == [False]
+
+
 def test_full_rebuild_marks_communities_current_after_labeling() -> None:
     driver, _, transaction = _mock_driver(communities_current=True)
     file = _parse("app.py", "def caller(): pass\n")
@@ -946,11 +990,11 @@ def test_full_rebuild_marks_communities_current_after_labeling() -> None:
     )
 
 
-def test_repository_reuses_communities_for_a_comment_edit_in_neo4j(live_neo4j) -> None:
+def test_repository_reuses_communities_for_a_constant_edit_in_neo4j(live_neo4j) -> None:
     repo_name = f"integration/community-skip-{uuid4().hex}"
     source = "from helper import work\ndef caller():\n    work()\n    remote()\n"
-    before = _parse("app.py", source, repo_name)
-    after = _parse("app.py", "# header\n" + source, repo_name)
+    before = _parse("app.py", "OLD = 1\n" + source, repo_name)
+    after = _parse("app.py", "NEW = 2\n" + source, repo_name)
     target = _parse("helper.py", "def work(): pass\n", repo_name)
 
     async def ingest() -> None:
@@ -981,6 +1025,11 @@ def test_repository_reuses_communities_for_a_comment_edit_in_neo4j(live_neo4j) -
             assert row["current"] is True
             assert row["line"] == 3
             assert set(row["callees"]) == {"work", "remote"}
+            assert session.run(
+                "MATCH (:File {repo_name: $repo_name})-[:DECLARES]->(v:Variable) "
+                "RETURN v.raw_code AS code",
+                repo_name=repo_name,
+            ).value() == ["NEW = 2"]
         finally:
             session.run(DELETE_REPOSITORY_QUERY, repo_name=repo_name).consume()
 
@@ -1147,6 +1196,7 @@ def test_variables_are_batched_without_embeddings_and_identified_by_scope() -> N
         if call.args[0] == MERGE_VARIABLES_QUERY
     ]
     assert [len(run["batch"]) for run in runs] == [2, 1]
+    assert repr(runs[0]["batch"]) == "<2 records>"
     assert all(run["repo_name"] == REPO for run in runs)
     records = _batches(transaction, MERGE_VARIABLES_QUERY)
     assert [v["qualified_name"] for v in records] == ["value", "value", "C.value"]
