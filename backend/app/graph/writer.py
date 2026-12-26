@@ -142,6 +142,17 @@ SET relationship.resolution = 'external',
 """
 
 
+class _Batch(list[dict[str, Any]]):
+    """A query batch with a short ``repr``.
+
+    The driver formats every parameter for its debug log even when that log is
+    off, which for embeddings costs more than the database write itself.
+    """
+
+    def __repr__(self) -> str:
+        return f"<{len(self)} records>"
+
+
 class RepositoryGraphWriter:
     """Repository-scoped graph writes that share one Neo4j session.
 
@@ -162,7 +173,7 @@ class RepositoryGraphWriter:
         async def execute(transaction: Any) -> None:
             arguments: dict[str, Any] = {"repo_name": self._repo_name}
             if batch is not None:
-                arguments["batch"] = batch
+                arguments["batch"] = _Batch(batch)
             arguments.update(parameters)
             result = await transaction.run(query, **arguments)
             await result.consume()

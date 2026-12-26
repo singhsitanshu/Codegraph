@@ -25,6 +25,7 @@ from app.graph.writer import (
     MERGE_FILES_QUERY,
     MERGE_FUNCTIONS_QUERY,
     MERGE_REPOSITORY_TOKENS_QUERY,
+    RepositoryGraphWriter,
 )
 from app.ingestion import ingestion_progress
 from app.ingestion.batching import chunk_data
@@ -191,6 +192,18 @@ def test_function_write_merges_by_entity_id_not_simple_name() -> None:
     assert "entity_id: call.caller_id" in MERGE_CALLS_QUERY
     assert "entity_id: call.target_id" in MERGE_CALLS_QUERY
     assert "entity_id: call.caller_id" in MERGE_EXTERNAL_CALLS_QUERY
+
+
+def test_function_batch_has_list_contents_and_short_repr() -> None:
+    _, session, transaction = _mock_driver()
+    records = [{"entity_id": "sample-function", "embedding": [0.125, 0.25]}]
+
+    asyncio.run(RepositoryGraphWriter(session, REPO).write_functions(records))
+
+    batch = transaction.run.await_args.kwargs["batch"]
+    assert isinstance(batch, list)
+    assert batch == records
+    assert repr(batch) == "<1 records>"
 
 
 def test_node_code_read_uses_graph_id_and_repository_scope() -> None:
