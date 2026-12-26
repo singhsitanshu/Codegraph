@@ -31,6 +31,7 @@ def _node(
 
 
 def test_graph_read_returns_only_projected_columns_after_the_limit() -> None:
+    assert not re.search(r"\bcollect\s*\(", GRAPH_QUERY, re.I)
     match = re.search(r"\bLIMIT\s+200\s+RETURN\b(.*)", GRAPH_QUERY, re.I | re.S)
     assert match is not None
     projection = match[1].lower()
