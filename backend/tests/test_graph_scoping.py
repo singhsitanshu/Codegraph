@@ -53,12 +53,15 @@ def _mock_driver(existing_definitions=None, existing_files=None):
         await callback(transaction)
 
     session.execute_write = AsyncMock(side_effect=execute_write)
+    session.attach_mock(transaction.run, "transaction_run")
     stored = {
         FETCH_EXISTING_DEFINITIONS_QUERY: existing_definitions or [],
         FETCH_FILE_SYMBOLS_QUERY: existing_files or [],
     }
 
     async def run(query, **_):
+        if query == DELETE_REPOSITORY_QUERY:
+            return MagicMock(consume=AsyncMock())
         return MagicMock(data=AsyncMock(return_value=stored[query]))
 
     session.run = AsyncMock(side_effect=run)
@@ -219,18 +222,23 @@ def test_three_pass_write_receives_repository_scope() -> None:
         [parsed_file],
     )
 
-    assert [call.args[0] for call in transaction.run.await_args_list] == [
+    assert [
+        call.args[0]
+        for call in session.mock_calls
+        if call[0] in {"run", "transaction_run"}
+    ] == [
         DELETE_REPOSITORY_QUERY,
         MERGE_REPOSITORY_TOKENS_QUERY,
         MERGE_FILES_QUERY,
         MERGE_FUNCTIONS_QUERY,
         MERGE_EXTERNAL_CALLS_QUERY,
     ]
-    session.run.assert_not_awaited()
-    assert transaction.run.await_args_list[2].kwargs["batch"] == [
+    session.run.assert_awaited_once_with(DELETE_REPOSITORY_QUERY, repo_name=REPO)
+    assert "$repo_name" in DELETE_REPOSITORY_QUERY
+    assert transaction.run.await_args_list[1].kwargs["batch"] == [
         {"path": "src/example.py", "symbols": encode_symbols(parsed_file.symbols)}
     ]
-    assert transaction.run.await_args_list[3].kwargs["batch"] == [
+    assert transaction.run.await_args_list[2].kwargs["batch"] == [
         {
             "entity_id": entity_id,
             "name": "example",
@@ -248,7 +256,7 @@ def test_three_pass_write_receives_repository_scope() -> None:
             "embedding": [0.1, 0.2, 0.3],
         }
     ]
-    assert transaction.run.await_args_list[4].kwargs["batch"] == [
+    assert transaction.run.await_args_list[3].kwargs["batch"] == [
         {
             "caller_id": entity_id,
             "target_name": "external_call",
@@ -405,6 +413,7 @@ def test_entity_id_scoped_to_another_repository_is_rejected() -> None:
 
     with pytest.raises(ValueError, match="identified for repository"):
         _rebuild(driver, [parsed_file])
+    session.run.assert_not_awaited()
     session.execute_write.assert_not_awaited()
 
 
@@ -425,9 +434,11 @@ def test_large_repository_uses_one_transaction_per_micro_batch() -> None:
         repo_name="owner/large-repository",
     )
 
-    # One replacement, one token baseline, three file chunks, three function
-    # chunks, no calls.
-    assert session.execute_write.await_count == 8
+    session.run.assert_awaited_once_with(
+        DELETE_REPOSITORY_QUERY, repo_name="owner/large-repository"
+    )
+    # One token baseline, three file chunks, three function chunks, no calls.
+    assert session.execute_write.await_count == 7
     batch_calls = [
         call
         for call in transaction.run.await_args_list

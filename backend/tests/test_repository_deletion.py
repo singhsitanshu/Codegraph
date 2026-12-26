@@ -2,10 +2,14 @@
 
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from neo4j import Driver
+from neo4j.exceptions import ClientError, ServiceUnavailable, TransientError
 
+from app.database.driver import close_neo4j_driver
 from app.graph.writer import (
     DELETE_ALL_REPOSITORY_GRAPHS_QUERY,
     DELETE_REPOSITORY_QUERY,
@@ -15,16 +19,12 @@ from app.graph.writer import (
 from app.main import app, lifespan
 
 
-def test_delete_repository_graph_uses_scoped_detach_delete() -> None:
-    transaction = MagicMock()
-    transaction.run = AsyncMock()
-    transaction.run.return_value.consume = AsyncMock()
+@pytest.fixture
+def delete_session():
     session = MagicMock()
-
-    async def execute_write(callback):
-        await callback(transaction)
-
-    session.execute_write = AsyncMock(side_effect=execute_write)
+    session.run = AsyncMock()
+    session.run.return_value.consume = AsyncMock()
+    session.execute_write = AsyncMock()
     session_context = MagicMock()
     session_context.__aenter__ = AsyncMock(return_value=session)
     session_context.__aexit__ = AsyncMock(return_value=None)
@@ -32,39 +32,118 @@ def test_delete_repository_graph_uses_scoped_detach_delete() -> None:
     driver.session.return_value = session_context
 
     with patch("app.graph.writer.get_neo4j_driver", return_value=driver):
-        asyncio.run(delete_repository_graph("owner/repository"))
+        yield session
 
-    transaction.run.assert_awaited_once_with(
+
+def test_delete_repository_graph_uses_scoped_detach_delete(delete_session) -> None:
+    asyncio.run(delete_repository_graph("owner/repository"))
+
+    assert "node.repo_name = $repo_name" in DELETE_REPOSITORY_QUERY
+    assert "DETACH DELETE node } IN TRANSACTIONS OF 1000 ROWS" in DELETE_REPOSITORY_QUERY
+    delete_session.run.assert_awaited_once_with(
         DELETE_REPOSITORY_QUERY,
         repo_name="owner/repository",
     )
-    transaction.run.return_value.consume.assert_awaited_once_with()
-    session.execute_write.assert_awaited_once()
+    delete_session.run.return_value.consume.assert_awaited_once_with()
+    delete_session.execute_write.assert_not_awaited()
 
 
-def test_delete_all_repository_graphs_removes_only_scoped_nodes() -> None:
-    transaction = MagicMock()
-    transaction.run = AsyncMock()
-    transaction.run.return_value.consume = AsyncMock()
-    session = MagicMock()
+def test_delete_all_repository_graphs_removes_only_scoped_nodes(delete_session) -> None:
+    asyncio.run(delete_all_repository_graphs())
 
-    async def execute_write(callback):
-        await callback(transaction)
+    assert "node.repo_name IS NOT NULL" in DELETE_ALL_REPOSITORY_GRAPHS_QUERY
+    assert (
+        "DETACH DELETE node } IN TRANSACTIONS OF 1000 ROWS"
+        in DELETE_ALL_REPOSITORY_GRAPHS_QUERY
+    )
+    delete_session.run.assert_awaited_once_with(DELETE_ALL_REPOSITORY_GRAPHS_QUERY)
+    delete_session.run.return_value.consume.assert_awaited_once_with()
+    delete_session.execute_write.assert_not_awaited()
 
-    session.execute_write = AsyncMock(side_effect=execute_write)
-    session_context = MagicMock()
-    session_context.__aenter__ = AsyncMock(return_value=session)
-    session_context.__aexit__ = AsyncMock(return_value=None)
-    driver = MagicMock()
-    driver.session.return_value = session_context
 
-    with patch("app.graph.writer.get_neo4j_driver", return_value=driver):
+def test_delete_repository_retries_a_transient_consume_error(delete_session) -> None:
+    consume = delete_session.run.return_value.consume
+    consume.side_effect = [TransientError("temporary failure"), None]
+
+    with patch("app.graph.writer.asyncio.sleep", new_callable=AsyncMock) as sleep:
+        asyncio.run(delete_repository_graph("owner/repository"))
+
+    assert delete_session.run.await_count == consume.await_count == 2
+    sleep.assert_awaited_once_with(0.1)
+
+
+def test_delete_repository_propagates_a_non_retryable_error(delete_session) -> None:
+    error = ClientError("invalid query")
+    delete_session.run.side_effect = error
+
+    with (
+        patch("app.graph.writer.asyncio.sleep", new_callable=AsyncMock) as sleep,
+        pytest.raises(ClientError) as caught,
+    ):
+        asyncio.run(delete_repository_graph("owner/repository"))
+
+    assert caught.value is error
+    delete_session.run.assert_awaited_once()
+    sleep.assert_not_awaited()
+
+
+def test_startup_delete_bounds_retries(delete_session) -> None:
+    error = ServiceUnavailable("connection lost")
+    delete_session.run.side_effect = error
+
+    with (
+        patch("app.graph.writer.asyncio.sleep", new_callable=AsyncMock) as sleep,
+        pytest.raises(ServiceUnavailable) as caught,
+    ):
         asyncio.run(delete_all_repository_graphs())
 
-    transaction.run.assert_awaited_once_with(
-        DELETE_ALL_REPOSITORY_GRAPHS_QUERY
-    )
-    transaction.run.return_value.consume.assert_awaited_once_with()
+    assert caught.value is error
+    assert delete_session.run.await_count == 3
+    assert sleep.await_count == 2
+
+
+def test_delete_repository_across_batches_preserves_other_nodes(
+    live_neo4j: Driver,
+) -> None:
+    marker = uuid4().hex
+    target_repo = f"integration/delete-{marker}"
+    other_repo = f"integration/keep-{marker}"
+
+    async def delete() -> None:
+        try:
+            await delete_repository_graph(target_repo)
+        finally:
+            await close_neo4j_driver()
+
+    with live_neo4j.session() as session:
+        try:
+            session.run(
+                "CREATE (repo:Repository {repo_name: $target_repo, test_marker: $marker}) "
+                "CREATE (:Repository {repo_name: $other_repo, test_marker: $marker}) "
+                "CREATE (:DeleteTestUnrelated {test_marker: $marker}) "
+                "WITH repo UNWIND range(1, 1001) AS i "
+                "CREATE (repo)-[:CONTAINS]->(:File {repo_name: $target_repo, "
+                "path: toString(i), test_marker: $marker})",
+                target_repo=target_repo,
+                other_repo=other_repo,
+                marker=marker,
+            ).consume()
+
+            asyncio.run(delete())
+
+            remaining = session.run(
+                "MATCH (node {test_marker: $marker}) "
+                "RETURN node.repo_name AS repo_name, count(*) AS node_count",
+                marker=marker,
+            )
+            assert {row["repo_name"]: row["node_count"] for row in remaining} == {
+                other_repo: 1,
+                None: 1,
+            }
+        finally:
+            session.run(
+                "MATCH (node {test_marker: $marker}) DETACH DELETE node", marker=marker
+            ).consume()
 
 
 def test_lifespan_cleans_stale_graphs_on_startup() -> None:
