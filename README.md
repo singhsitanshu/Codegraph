@@ -368,11 +368,11 @@ The endpoint requires GitHub's `X-Hub-Signature-256` HMAC header and compares it
 
 Current event behavior:
 
-- `push` fetches added and modified source files at the immutable `after` SHA, parses successful responses, and applies those updates and source deletions to the existing repository scope;
+- `push` fetches added and modified source files at the immutable `after` SHA, then applies those changes and source deletions to the existing repository scope. If any fetch or parse fails, the whole push is abandoned;
 - background exceptions are logged rather than returned to GitHub because acknowledgment has already occurred; and
 - the placeholder "blast radius" stage logs changed filenames but does not yet run a separate impact-analysis agent.
 
-Webhook updates resolve outgoing calls from changed files and preserve the full-repository token baseline. They reuse current community labels when the affected files have the same function IDs, qualified names, and call targets. Webhook deliveries are processed without deduplication.
+Webhook updates resolve outgoing calls from changed files and preserve the full-repository token baseline. They reuse current community labels when the affected files have the same function IDs, qualified names, and call targets. A full ingestion reconciles calls from unchanged files to new or renamed definitions. Webhook deliveries are processed without deduplication.
 
 ## Correctness and reliability boundaries
 

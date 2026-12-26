@@ -43,7 +43,7 @@ RETURN fn.entity_id AS entity_id,
        fn.start_column AS start_column
 """
 
-# The signed format distinguishes readable and unreadable results of validation.
+# A positive format marks readable symbols. Its negative marks a failed check.
 FETCH_FILE_PATHS_QUERY = """
 MATCH (file:File {repo_name: $repo_name})
 WHERE NOT file.path IN $paths
