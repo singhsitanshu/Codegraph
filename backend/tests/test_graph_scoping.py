@@ -28,6 +28,7 @@ from app.graph.writer import (
     MERGE_FILES_QUERY,
     MERGE_FUNCTIONS_QUERY,
     MERGE_REPOSITORY_TOKENS_QUERY,
+    RepositoryGraphWriter,
 )
 from app.ingestion import ingestion_progress
 from app.ingestion.batching import chunk_data
@@ -259,6 +260,18 @@ def test_function_write_merges_by_entity_id_not_simple_name() -> None:
     assert "entity_id: call.caller_id" in MERGE_EXTERNAL_CALLS_QUERY
 
 
+def test_function_batch_has_list_contents_and_short_repr() -> None:
+    _, session, transaction = _mock_driver()
+    records = [{"entity_id": "sample-function", "embedding": [0.125, 0.25]}]
+
+    asyncio.run(RepositoryGraphWriter(session, REPO).write_functions(records))
+
+    batch = transaction.run.await_args.kwargs["batch"]
+    assert isinstance(batch, list)
+    assert batch == records
+    assert repr(batch) == "<1 records>"
+
+
 def test_node_code_read_uses_graph_id_and_repository_scope() -> None:
     assert "elementId(function) = $node_id" in NODE_CODE_QUERY
     assert "repo_name: $repo_name" in NODE_CODE_QUERY
@@ -266,10 +279,11 @@ def test_node_code_read_uses_graph_id_and_repository_scope() -> None:
 
 
 def test_chunk_data_uses_bounded_slices() -> None:
-    chunks = list(chunk_data(list(range(205)), DEFAULT_BATCH_SIZE))
+    records = list(range(1029))
+    chunks = list(chunk_data(records, DEFAULT_BATCH_SIZE))
 
-    assert [len(chunk) for chunk in chunks] == [100, 100, 5]
-    assert [item for chunk in chunks for item in chunk] == list(range(205))
+    assert [len(chunk) for chunk in chunks] == [512, 512, 5]
+    assert [item for chunk in chunks for item in chunk] == records
 
 
 def test_three_pass_write_receives_repository_scope() -> None:
@@ -482,7 +496,7 @@ def test_large_repository_uses_one_transaction_per_micro_batch() -> None:
             (f"function_{index}",),
             repository="owner/large-repository",
         )
-        for index in range(205)
+        for index in range(1029)
     ]
 
     embed_batch, cluster_graph, label_communities = _rebuild(
@@ -500,19 +514,38 @@ def test_large_repository_uses_one_transaction_per_micro_batch() -> None:
         if "batch" in call.kwargs
     ]
     assert [len(call.kwargs["batch"]) for call in batch_calls] == [
-        100,
-        100,
+        512,
+        512,
         5,
-        100,
-        100,
+        512,
+        512,
         5,
     ]
     # Embedding requests are batched separately (up to 512 distinct inputs).
     assert [
         len(call.args[0]) for call in embed_batch.await_args_list
-    ] == [205]
+    ] == [512, 512, 5]
     cluster_graph.assert_awaited_once_with("owner/large-repository")
     label_communities.assert_awaited_once_with("owner/large-repository")
+
+
+def test_functions_sharing_one_embedding_input_still_write_in_bounded_batches() -> None:
+    driver, _, transaction = _mock_driver()
+    count = DEFAULT_BATCH_SIZE + 88
+    parsed_file = _parse("src/example.py", "def same():\n    pass\n" * count)
+
+    embed_batch, _, _ = _rebuild(driver, [parsed_file])
+
+    assert [len(call.args[0]) for call in embed_batch.await_args_list] == [1]
+    batches = [
+        call.kwargs["batch"]
+        for call in transaction.run.await_args_list
+        if call.args[0] == MERGE_FUNCTIONS_QUERY
+    ]
+    assert [len(batch) for batch in batches] == [DEFAULT_BATCH_SIZE, 88]
+    assert [
+        function["entity_id"] for batch in batches for function in batch
+    ] == [function.entity_id for function in parsed_file.functions]
 
 
 def test_incremental_write_replaces_only_affected_files() -> None:

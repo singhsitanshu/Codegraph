@@ -16,8 +16,8 @@ from app.database.driver import get_neo4j_driver
 from app.graph.repository_lock import repository_write_lock
 
 
-# Records written per transaction, so each Neo4j transaction stays small.
-DEFAULT_BATCH_SIZE = 100
+# Cap records per transaction to limit transaction size and commit round trips.
+DEFAULT_BATCH_SIZE = 512
 
 DELETE_REPOSITORY_QUERY = """
 MATCH (node)
@@ -141,6 +141,17 @@ SET relationship.resolution = 'external',
 """
 
 
+class _Batch(list[dict[str, Any]]):
+    """A query batch with a short ``repr``.
+
+    The driver formats query parameters even when debug logging is disabled.
+    Show the count without formatting each record and its embedding.
+    """
+
+    def __repr__(self) -> str:
+        return f"<{len(self)} records>"
+
+
 class RepositoryGraphWriter:
     """Repository-scoped graph writes that share one Neo4j session.
 
@@ -161,7 +172,7 @@ class RepositoryGraphWriter:
         async def execute(transaction: Any) -> None:
             arguments: dict[str, Any] = {"repo_name": self._repo_name}
             if batch is not None:
-                arguments["batch"] = batch
+                arguments["batch"] = _Batch(batch)
             arguments.update(parameters)
             result = await transaction.run(query, **arguments)
             await result.consume()
