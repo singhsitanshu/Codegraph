@@ -43,10 +43,11 @@ docker compose --env-file backend/.env up -d --force-recreate neo4j
 
 ## Ingestion performance
 
-Call attribution walks the syntax tree's enclosing bodies, and target resolution
-indexes the repository's symbols once and remembers what each name resolved to. Unresolved calls
-use separate indexed Function and File lookups in Neo4j. These paths preserve the
-identity and ambiguity rules without repeatedly scanning every definition or node.
+One walk of the syntax tree finds the function around each call and the scopes
+around each variable. Target resolution indexes the repository's symbols once and
+remembers what each name resolved to. Unresolved calls use separate indexed Function
+and File lookups in Neo4j. These paths preserve the identity and ambiguity rules
+without repeatedly scanning every definition or node.
 
 Embedding inputs are deduplicated across all definitions in an ingestion. Requests
 contain up to 512 unique inputs with at most four requests in flight; Neo4j writes

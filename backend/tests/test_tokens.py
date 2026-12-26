@@ -24,6 +24,13 @@ def test_count_tokens_uses_requested_model_encoding() -> None:
     tokens._encoding_for_model.cache_clear()
 
 
+def test_count_tokens_treats_special_token_text_as_ordinary_text() -> None:
+    text = 'sentinel = "<|endoftext|>"'
+    encoding = tokens.tiktoken.encoding_for_model("gpt-4o")
+
+    assert tokens.count_tokens(text, "gpt-4o") == len(encoding.encode_ordinary(text))
+
+
 def test_count_tokens_falls_back_for_unknown_model() -> None:
     encoding = MagicMock()
     encoding.encode.return_value = [1]
