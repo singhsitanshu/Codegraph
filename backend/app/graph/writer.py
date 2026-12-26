@@ -16,8 +16,9 @@ from app.database.driver import get_neo4j_driver
 from app.graph.repository_lock import repository_write_lock
 
 
-# Records written per transaction, so each Neo4j transaction stays small.
-DEFAULT_BATCH_SIZE = 100
+# Records written per transaction: one embedding request's worth, so each
+# transaction stays small without paying the commit round trips too often.
+DEFAULT_BATCH_SIZE = 512
 
 DELETE_REPOSITORY_QUERY = """
 MATCH (node)

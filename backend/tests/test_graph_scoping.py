@@ -200,10 +200,11 @@ def test_node_code_read_uses_graph_id_and_repository_scope() -> None:
 
 
 def test_chunk_data_uses_bounded_slices() -> None:
-    chunks = list(chunk_data(list(range(205)), DEFAULT_BATCH_SIZE))
+    records = list(range(1029))
+    chunks = list(chunk_data(records, DEFAULT_BATCH_SIZE))
 
-    assert [len(chunk) for chunk in chunks] == [100, 100, 5]
-    assert [item for chunk in chunks for item in chunk] == list(range(205))
+    assert [len(chunk) for chunk in chunks] == [512, 512, 5]
+    assert [item for chunk in chunks for item in chunk] == records
 
 
 def test_three_pass_write_receives_repository_scope() -> None:
@@ -416,7 +417,7 @@ def test_large_repository_uses_one_transaction_per_micro_batch() -> None:
             (f"function_{index}",),
             repository="owner/large-repository",
         )
-        for index in range(205)
+        for index in range(1029)
     ]
 
     embed_batch, cluster_graph, label_communities = _rebuild(
@@ -434,17 +435,17 @@ def test_large_repository_uses_one_transaction_per_micro_batch() -> None:
         if "batch" in call.kwargs
     ]
     assert [len(call.kwargs["batch"]) for call in batch_calls] == [
-        100,
-        100,
+        512,
+        512,
         5,
-        100,
-        100,
+        512,
+        512,
         5,
     ]
     # Embedding requests are batched separately (up to 512 distinct inputs).
     assert [
         len(call.args[0]) for call in embed_batch.await_args_list
-    ] == [205]
+    ] == [512, 512, 5]
     cluster_graph.assert_awaited_once_with("owner/large-repository")
     label_communities.assert_awaited_once_with("owner/large-repository")
 
