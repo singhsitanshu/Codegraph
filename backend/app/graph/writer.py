@@ -9,6 +9,7 @@ module only runs repository-scoped queries.
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from time import monotonic
 from typing import Any
 
 from neo4j import AsyncSession
@@ -21,7 +22,7 @@ from app.graph.repository_lock import repository_write_lock
 # Records written per transaction, so each Neo4j transaction stays small.
 DEFAULT_BATCH_SIZE = 100
 DELETE_BATCH_SIZE = 1000
-DELETE_MAX_ATTEMPTS = 3
+DELETE_RETRY_WINDOW = 30.0
 
 DELETE_REPOSITORY_QUERY = f"""
 MATCH (node)
@@ -149,16 +150,25 @@ async def _delete_in_batches(
     session: AsyncSession, query: str, **parameters: Any
 ) -> None:
     # CALL ... IN TRANSACTIONS commits each batch and requires auto-commit.
-    for attempt in range(1, DELETE_MAX_ATTEMPTS + 1):
+    deadline = None
+    delay = 0.1
+    while True:
         try:
             result = await session.run(query, **parameters)
             await result.consume()
             return
         except (DriverError, Neo4jError) as exc:
-            if not exc.is_retryable() or attempt == DELETE_MAX_ATTEMPTS:
+            if not exc.is_retryable():
+                raise
+            now = monotonic()
+            if deadline is None:
+                deadline = now + DELETE_RETRY_WINDOW
+            remaining = deadline - now
+            if remaining <= 0:
                 raise
             # Committed batches are already gone, so the delete can safely run again.
-            await asyncio.sleep(0.1 * attempt)
+            await asyncio.sleep(min(delay, remaining))
+            delay = min(2 * delay, 5.0)
 
 
 class RepositoryGraphWriter:

@@ -90,16 +90,24 @@ def test_delete_repository_propagates_a_non_retryable_error(delete_session) -> N
 def test_startup_delete_bounds_retries(delete_session) -> None:
     error = ServiceUnavailable("connection lost")
     delete_session.run.side_effect = error
+    elapsed = 0.0
+
+    async def advance_time(delay: float) -> None:
+        nonlocal elapsed
+        elapsed += delay
 
     with (
-        patch("app.graph.writer.asyncio.sleep", new_callable=AsyncMock) as sleep,
+        patch("app.graph.writer.monotonic", side_effect=lambda: elapsed),
+        patch("app.graph.writer.asyncio.sleep", side_effect=advance_time) as sleep,
         pytest.raises(ServiceUnavailable) as caught,
     ):
         asyncio.run(delete_all_repository_graphs())
 
     assert caught.value is error
-    assert delete_session.run.await_count == 3
-    assert sleep.await_count == 2
+    assert elapsed == 30.0
+    assert delete_session.run.await_count == sleep.await_count + 1
+    assert 1 < sleep.await_count <= 12
+    assert max(call.args[0] for call in sleep.await_args_list) == 5.0
 
 
 def test_delete_repository_across_batches_preserves_other_nodes(
