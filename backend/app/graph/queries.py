@@ -19,14 +19,17 @@ _GRAPH_NODE_OMISSIONS = ", ".join(
 )
 
 # UNION ALL streams the file branch before the distinct function branch.
+# OPTIONAL MATCH expands from files, preserving the order functions are first found.
 GRAPH_QUERY = f"""
 CALL () {{
     MATCH (n:File {{repo_name: $repo_name}})
     RETURN n
     UNION ALL
     MATCH (file:File {{repo_name: $repo_name}})
-          -[:DEFINES]->(n:Function {{repo_name: $repo_name}})
-    RETURN DISTINCT n
+    OPTIONAL MATCH (file)-[:DEFINES]->(n:Function {{repo_name: $repo_name}})
+    WITH DISTINCT n
+    WHERE n IS NOT NULL
+    RETURN n
 }}
 OPTIONAL MATCH (n)-[r:DEFINES|CALLS]->(m {{repo_name: $repo_name}})
 OPTIONAL MATCH (n:Function)-[:IN_COMMUNITY]->(
