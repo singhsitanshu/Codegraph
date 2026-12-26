@@ -3,10 +3,13 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 from unittest.mock import call as expected_call
+from uuid import uuid4
 
 import pytest
+from neo4j import Driver
 
 from app.agent.code_queries import (
+    CALLERS_QUERY,
     REPOSITORY_TOKEN_QUERY,
     fetch_repository_total_tokens,
 )
@@ -178,6 +181,69 @@ def test_graph_read_starts_from_repository_scoped_files() -> None:
     assert "IN_COMMUNITY" in GRAPH_QUERY
     assert "n_community.name AS n_community_name" in GRAPH_QUERY
     assert "\nMATCH (n)\n" not in GRAPH_QUERY
+
+
+def test_callers_match_both_names_within_the_repository(live_neo4j: Driver) -> None:
+    repo_name = f"test/callers-{uuid4()}"
+    other_repo = f"{repo_name}-other"
+    with live_neo4j.session() as session:
+        try:
+            session.run(
+                """
+                CREATE (caller:Function {repo_name: $repo, name: 'caller',
+                                        file_path: 'caller.py'}),
+                       (target:Function {repo_name: $repo, name: 'run',
+                                        qualified_name: 'Worker.run', file_path: 'worker.py'}),
+                       (external:ExternalFunction {repo_name: $repo, name: 'run',
+                                                  is_external: true}),
+                       (same_name:Function {repo_name: $repo, name: 'prepare',
+                                           qualified_name: 'prepare', file_path: 'worker.py'}),
+                       (external_caller:Function {repo_name: $repo, name: 'external_caller',
+                                                 file_path: 'external.py'}),
+                       (other_caller:Function {repo_name: $other_repo, name: 'other_caller'}),
+                       (other_target:Function {repo_name: $other_repo, name: 'run',
+                                              qualified_name: 'Worker.run'}),
+                       (caller)-[:CALLS]->(target),
+                       (caller)-[:CALLS]->(same_name),
+                       (external_caller)-[:CALLS]->(external),
+                       (other_caller)-[:CALLS]->(target),
+                       (caller)-[:CALLS]->(other_target),
+                       (other_caller)-[:CALLS]->(other_target)
+                """,
+                repo=repo_name,
+                other_repo=other_repo,
+            ).consume()
+
+            worker_row = {
+                "caller": "caller",
+                "file_paths": ["caller.py"],
+                "target": "Worker.run",
+                "target_file": "worker.py",
+                "target_is_external": False,
+            }
+            expected_rows = {
+                "run": [
+                    worker_row,
+                    {
+                        "caller": "external_caller",
+                        "file_paths": ["external.py"],
+                        "target": "run",
+                        "target_file": None,
+                        "target_is_external": True,
+                    },
+                ],
+                "Worker.run": [worker_row],
+                "prepare": [dict(worker_row, target="prepare")],
+            }
+            for func_name, rows in expected_rows.items():
+                assert session.run(
+                    CALLERS_QUERY, repo_name=repo_name, func_name=func_name
+                ).data() == rows
+        finally:
+            session.run(
+                "MATCH (n) WHERE n.repo_name IN $repos DETACH DELETE n",
+                repos=[repo_name, other_repo],
+            ).consume()
 
 
 def test_function_write_merges_by_entity_id_not_simple_name() -> None:

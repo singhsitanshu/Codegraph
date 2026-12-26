@@ -195,6 +195,7 @@ def test_blast_radius_surfaces_external_target_status() -> None:
         repo_name="owner/repository",
         func_name="Exception",
     )
+    assert CALLERS_QUERY.splitlines().count("  UNION") == 2
 
 
 def test_list_external_dependencies_formats_repository_boundary() -> None:

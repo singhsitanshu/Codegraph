@@ -12,11 +12,16 @@ from app.embeddings.constants import FUNCTION_EMBEDDING_INDEX
 
 # Function names are not unique, so name lookups may match several
 # definitions; each result row identifies the definition it came from.
+# UNION keeps a function that matches by both names from counting twice.
 CALLERS_QUERY = """
+CALL () {
+  MATCH (target:Function {repo_name: $repo_name, name: $func_name}) RETURN target
+  UNION
+  MATCH (target:Function {repo_name: $repo_name, qualified_name: $func_name}) RETURN target
+  UNION
+  MATCH (target:ExternalFunction {repo_name: $repo_name, name: $func_name}) RETURN target
+}
 MATCH (caller:Function {repo_name: $repo_name})-[:CALLS]->(target)
-WHERE target.repo_name = $repo_name
-  AND (target:Function OR target:ExternalFunction)
-  AND (target.name = $func_name OR target.qualified_name = $func_name)
 RETURN coalesce(caller.qualified_name, caller.name) AS caller,
        collect(DISTINCT caller.file_path) AS file_paths,
        coalesce(target.qualified_name, target.name) AS target,
