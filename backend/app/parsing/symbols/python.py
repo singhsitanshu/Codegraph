@@ -6,6 +6,7 @@ from tree_sitter import Node
 
 from app.parsing.symbols.builder import (
     NO_VALUE,
+    LexicalNodes,
     SymbolReader,
     children_of_type,
     linked,
@@ -121,10 +122,10 @@ class PythonSymbolReader(SymbolReader):
 
     family = "python"
 
-    def __init__(self, root: Node, call_node_types: frozenset[str]) -> None:
+    def __init__(self, root: Node, lexical: LexicalNodes) -> None:
         self._globals: dict[int, set[str]] = {}
         self._nonlocals: dict[int, set[str]] = {}
-        super().__init__(root, call_node_types)
+        super().__init__(root, lexical)
 
     def expression_step(self, node: Node) -> str | tuple[Node | None, str]:
         match node.type:
