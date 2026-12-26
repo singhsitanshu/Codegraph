@@ -104,7 +104,7 @@ This diagram represents the streamed request lifecycle; the backend does not per
 4. **Parse concurrently.** File work is scheduled asynchronously with at most 32 file-read slots. CPU-bound Tree-sitter parsing runs in worker threads; a per-language lock prevents concurrent use of a shared parser instance. If any discovered file cannot be read or parsed, the ingestion stops before writing to the graph.
 5. **Create a token baseline.** Every readable discovered source file is counted with tiktoken's `gpt-4o` encoding, including files whose parse later fails. The total is stored on the repository node for context-efficiency reporting.
 6. **Normalize and flatten.** Temporary paths become stable repository-relative paths. Parsed files are flattened into file, function, and call records.
-7. **Replace the repository scope.** Existing nodes for the selected repository are deleted, then records are written in bounded batches of 100 through separate Neo4j write transactions.
+7. **Replace the repository scope.** Existing nodes for the selected repository are deleted, then records are written in bounded batches of 512 through separate Neo4j write transactions.
 8. **Embed functions.** Each function is embedded from its name and file path with `text-embedding-3-small`; the code body is not part of the current embedding input.
 9. **Map calls and external targets.** Unresolved targets become `ExternalFunction`-labeled nodes after the call pass.
 10. **Detect and describe modules.** GDS writes Leiden IDs, then `gpt-4o-mini` produces a structured module name and one-sentence description from up to 15 function names and five file paths per community.
@@ -112,7 +112,7 @@ This diagram represents the streamed request lifecycle; the backend does not per
 
 ### Replacement and failure semantics
 
-Full ingestion is **repository-scoped but not atomic as a whole**. Deletion, each file/function/call micro-batch, token storage, clustering, and community replacement use their own transactions. This bounds individual transaction size, but an embedding, database, GDS, or model failure after deletion can leave a partially rebuilt scope.
+Full ingestion is **repository-scoped but not atomic as a whole**. Deletion commits every 1,000 nodes. Each file/function/call micro-batch, token storage, clustering, and community replacement uses separate transactions. A failure can leave a partially deleted or rebuilt scope. Retrying deletion or restarting ingestion clears the remaining graph for that repository.
 
 The streaming endpoint reports operational failures in its NDJSON body because response headers may already have been sent. Clients must inspect progress records for an `error` field; an HTTP `200` alone does not prove that ingestion completed.
 
@@ -381,7 +381,7 @@ Webhook updates resolve outgoing calls from changed files and preserve the full-
 | Repository isolation | Scope predicates are present in graph writes, reads, tools, source lookup, and deletion; tests exercise cross-repository separation. | There is no user/tenant authentication authorizing access to a scope. |
 | Archive handling | Every zip member is resolved beneath the temporary extraction root before extraction. | Archive size and repository size are not limited by application configuration. |
 | Database initialization | Required property and 1,536-dimension cosine vector indexes are created with `IF NOT EXISTS`; the vector index is filterable by repository, so search only ranks the requested one, and awaited once per process. | The API fails startup if Neo4j remains unreachable. |
-| Bounded writes | Files, functions, and calls are committed in batches of 100. | A full replacement spans multiple transactions and can be partially applied. |
+| Bounded writes | Files, functions, and calls are committed in batches of 512. | A full replacement spans multiple transactions and can be partially applied. |
 | Parser failures | A full ingestion stops before writing anything if a supported file cannot be read or parsed. | Files with syntax errors still parse, with whatever Tree-sitter could recover. |
 | Overlapping updates | Rebuilds, webhook updates and deletions of one repository run one at a time; different repositories run in parallel. | The lock covers one API process, and orders graph writes rather than downloads, so close-together pushes can still be applied out of order. |
 | GDS cleanup | Temporary projections are dropped in a `finally` block, including algorithm/projection-consumption failures. | GDS or labeling failure fails the overall ingestion after graph records may already exist. |
@@ -456,6 +456,7 @@ Codegraph/
 │   │   ├── webhooks/       # GitHub webhook route, signature check, push events, and pipeline
 │   │   ├── config.py       # Backend settings
 │   │   ├── tokens.py       # Token counting shared by ingestion and agent metrics
+│   │   ├── workers.py      # Checkout work in threads that finishes before its caller unwinds
 │   │   ├── http_errors.py  # Neo4j failures as HTTP errors, shared by routes
 │   │   └── main.py         # ASGI entrypoint: lifespan, CORS, and feature routers
 │   ├── tests/              # Backend unit/API/integration tests

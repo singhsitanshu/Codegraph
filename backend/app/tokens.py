@@ -28,4 +28,4 @@ def count_tokens(text: str, model: str = DEFAULT_TOKEN_MODEL) -> int:
     normalized_model = model.strip()
     if not normalized_model:
         raise ValueError("model must not be blank")
-    return len(_encoding_for_model(normalized_model).encode(text))
+    return len(_encoding_for_model(normalized_model).encode(text, disallowed_special=()))
