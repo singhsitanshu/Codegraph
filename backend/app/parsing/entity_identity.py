@@ -1,7 +1,7 @@
-"""Versioned, repository-scoped identities for parsed function definitions.
+"""Versioned, repository-scoped identities for parsed definitions.
 
 These are application keys, not Neo4j element IDs. The database writer persists
-them as repository-scoped Function identities.
+them as repository-scoped Function and Variable identities.
 """
 
 import hashlib
@@ -40,7 +40,35 @@ def generate_function_entity_id(
     qualified_name: str,
     discriminator: str,
 ) -> str:
-    """Hash a canonical function key with an explicit schema version.
+    """Return the versioned identity of one function definition."""
+
+    return "fn:v1:" + _hash_identity(
+        repository, file_path, language, qualified_name, discriminator
+    )
+
+
+def generate_variable_entity_id(
+    repository: str,
+    file_path: str,
+    language: str,
+    qualified_name: str,
+    discriminator: str,
+) -> str:
+    """Return the versioned identity of one module variable or class attribute."""
+
+    return "var:v1:" + _hash_identity(
+        repository, file_path, language, qualified_name, discriminator
+    )
+
+
+def _hash_identity(
+    repository: str,
+    file_path: str,
+    language: str,
+    qualified_name: str,
+    discriminator: str,
+) -> str:
+    """Hash a canonical definition key.
 
     Text fields preserve case because identifiers and paths can be case-sensitive.
     Only surrounding whitespace and path separators/dot segments are normalized.
@@ -54,7 +82,6 @@ def generate_function_entity_id(
         discriminator.strip(),
     )
     if not all(fields):
-        raise ValueError("function identity fields must not be blank")
+        raise ValueError("definition identity fields must not be blank")
     encoded = json.dumps(fields, ensure_ascii=False, separators=(",", ":"))
-    digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
-    return f"fn:v1:{digest}"
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()

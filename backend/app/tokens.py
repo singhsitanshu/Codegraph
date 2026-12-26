@@ -1,4 +1,4 @@
-"""Token-counting helpers used by ingestion and Graph-RAG metrics."""
+"""Token-counting helpers used by ingestion and the agent's source limit."""
 
 from functools import lru_cache
 
@@ -21,7 +21,11 @@ def _encoding_for_model(model: str) -> Encoding:
 
 
 def count_tokens(text: str, model: str = DEFAULT_TOKEN_MODEL) -> int:
-    """Return the number of tokens in ``text`` for the requested model."""
+    """Return the number of tokens in ``text`` for the requested model.
+
+    Text that spells a special token, such as ``<|endoftext|>``, is counted as
+    ordinary text; tiktoken would otherwise refuse to encode it.
+    """
 
     if not isinstance(text, str):
         raise TypeError("text must be a string")

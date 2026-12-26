@@ -60,12 +60,41 @@ class IdentifiedFunction(ParsedFunction):
 
 
 @dataclass(frozen=True, slots=True)
+class VariableDeclaration:
+    """A module-level variable or class attribute, never a local variable.
+
+    ``raw_code`` is the smallest source text that gives its value, and the span
+    covers that text. Names bound by one statement share both.
+    """
+
+    name: str
+    qualified_name: str
+    kind: str
+    """``"constant"`` or ``"class attribute"``."""
+    definition_discriminator: str
+    start_line: int
+    end_line: int
+    start_column: int
+    end_column: int
+    raw_code: str
+
+
+@dataclass(frozen=True, slots=True)
+class IdentifiedVariable(VariableDeclaration):
+    """A variable with its repository-scoped ``entity_id``."""
+
+    entity_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class ParsedSource:
     """Syntax extracted from one source file, before repository identity.
 
     ``file_path`` is the path the parser was given, which may be a temporary
     absolute path. Executable definitions and declaration-only signatures are
     kept apart so consumers never have to filter one out of the other.
+    ``source_text`` is the whole decoded file. Only ``\n`` separates its lines, as
+    in the line numbers of the records here.
     """
 
     file_path: str
@@ -75,7 +104,9 @@ class ParsedSource:
     declarations: tuple[FunctionDeclaration, ...]
     unattributed_calls: tuple[CallSite, ...]
     outgoing_calls: tuple[str, ...]
+    source_text: str
     symbols: FileSymbols = FileSymbols()
+    variables: tuple[VariableDeclaration, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,15 +114,18 @@ class IdentifiedFile:
     """A parsed file placed in a repository, ready for the graph writer.
 
     Built only by :func:`identify_parsed_source`: ``file_path`` is a normalized
-    repository-relative path and every function's ``entity_id`` was generated
-    from ``repository``, ``file_path`` and ``language``.
+    repository-relative path and every definition's ``entity_id`` was generated
+    from ``repository``, ``file_path`` and ``language``. ``source_text`` is the
+    text those definitions were parsed from.
     """
 
     repository: str
     file_path: str
     language: str
     functions: tuple[IdentifiedFunction, ...]
+    source_text: str
     symbols: FileSymbols = FileSymbols()
+    variables: tuple[IdentifiedVariable, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

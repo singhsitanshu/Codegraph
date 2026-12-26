@@ -179,6 +179,20 @@ def test_large_push_bounds_concurrent_fetches_and_keeps_file_order():
     assert [file.file_path for file in save.await_args.args[0]] == paths
 
 
+def test_webhook_keeps_the_whole_source_of_the_pushed_revision():
+    source = "# été\r\nx = 1\n\nif x:\n    print(x)\n"
+    fetch = AsyncMock(return_value=source)
+    save = AsyncMock()
+    with (
+        patch("app.webhooks.pipeline.fetch_raw_file_content", new=fetch),
+        patch("app.webhooks.pipeline.apply_repository_changes", new=save),
+    ):
+        asyncio.run(process_push_change_set(change_set(updated=["src/a.py"])))
+
+    fetch.assert_awaited_once_with("owner", "repository", "src/a.py", "b" * 40)
+    assert [file.source_text for file in save.await_args.args[0]] == [source]
+
+
 def test_removed_file_is_passed_to_incremental_writer():
     save = AsyncMock()
     with patch("app.webhooks.pipeline.apply_repository_changes", new=save):

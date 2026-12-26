@@ -8,13 +8,9 @@ from uuid import uuid4
 import pytest
 from neo4j import AsyncGraphDatabase, Driver
 
-from app.agent.code_queries import (
-    CALLERS_QUERY,
-    REPOSITORY_TOKEN_QUERY,
-    fetch_repository_total_tokens,
-)
+from app.agent.code_queries import CALLERS_QUERY
 from app.config import settings
-from app.graph.queries import GRAPH_QUERY, NODE_CODE_QUERY
+from app.graph.queries import FILE_SOURCE_QUERY, GRAPH_QUERY, NODE_CODE_QUERY
 from app.graph.writer import (
     DEFAULT_BATCH_SIZE,
     DELETE_FILES_QUERY,
@@ -22,6 +18,7 @@ from app.graph.writer import (
     DELETE_OUTGOING_CALLS_QUERY,
     DELETE_REPOSITORY_QUERY,
     DELETE_STALE_FUNCTIONS_QUERY,
+    DELETE_STALE_VARIABLES_QUERY,
     FETCH_CLUSTERED_STRUCTURE_QUERY,
     FETCH_EXISTING_DEFINITIONS_QUERY,
     FETCH_FILE_PATHS_QUERY,
@@ -32,6 +29,7 @@ from app.graph.writer import (
     MERGE_FILES_QUERY,
     MERGE_FUNCTIONS_QUERY,
     MERGE_REPOSITORY_TOKENS_QUERY,
+    MERGE_VARIABLES_QUERY,
     SET_COMMUNITIES_CURRENT_QUERY,
     STORE_SYMBOL_CHECKS_QUERY,
     RepositoryGraphWriter,
@@ -137,6 +135,7 @@ def _identified_file(
         repository=repository,
         file_path=file_path,
         language="python",
+        source_text="",
         functions=tuple(
             IdentifiedFunction(
                 name=name,
@@ -235,6 +234,8 @@ def test_callers_match_both_names_within_the_repository(live_neo4j: Driver) -> N
                                         qualified_name: 'Worker.run', file_path: 'worker.py'}),
                        (external:ExternalFunction {repo_name: $repo, name: 'run',
                                                   is_external: true}),
+                       (undefined:ExternalFunction {repo_name: $repo, name: 'fetch',
+                                                   is_external: true}),
                        (same_name:Function {repo_name: $repo, name: 'prepare',
                                            qualified_name: 'prepare', file_path: 'worker.py'}),
                        (external_caller:Function {repo_name: $repo, name: 'external_caller',
@@ -245,6 +246,7 @@ def test_callers_match_both_names_within_the_repository(live_neo4j: Driver) -> N
                        (caller)-[:CALLS]->(target),
                        (caller)-[:CALLS]->(same_name),
                        (external_caller)-[:CALLS]->(external),
+                       (external_caller)-[:CALLS]->(undefined),
                        (other_caller)-[:CALLS]->(target),
                        (caller)-[:CALLS]->(other_target),
                        (other_caller)-[:CALLS]->(other_target)
@@ -261,12 +263,13 @@ def test_callers_match_both_names_within_the_repository(live_neo4j: Driver) -> N
                 "target_is_external": False,
             }
             expected_rows = {
-                "run": [
-                    worker_row,
+                # Callers of the external "run" are only possible callers.
+                "run": [worker_row],
+                "fetch": [
                     {
                         "caller": "external_caller",
                         "file_paths": ["external.py"],
-                        "target": "run",
+                        "target": "fetch",
                         "target_file": None,
                         "target_is_external": True,
                     },
@@ -311,9 +314,15 @@ def test_function_batch_has_list_contents_and_short_repr() -> None:
 
 
 def test_node_code_read_uses_graph_id_and_repository_scope() -> None:
-    assert "elementId(function) = $node_id" in NODE_CODE_QUERY
+    assert "elementId(definition) = $node_id" in NODE_CODE_QUERY
     assert "repo_name: $repo_name" in NODE_CODE_QUERY
-    assert "function.raw_code AS code" in NODE_CODE_QUERY
+    assert "definition.raw_code AS code" in NODE_CODE_QUERY
+
+
+def test_file_source_is_stored_and_read_within_one_repository() -> None:
+    assert "f.source_text = file.source_text" in MERGE_FILES_QUERY
+    assert "MATCH (file:File {repo_name: $repo_name})" in FILE_SOURCE_QUERY
+    assert "elementId(file) = $node_id" in FILE_SOURCE_QUERY
 
 
 def test_chunk_data_uses_bounded_slices() -> None:
@@ -355,6 +364,7 @@ def test_three_pass_write_receives_repository_scope() -> None:
     assert _batches(transaction, MERGE_FILES_QUERY) == [
         {
             "path": "src/example.py",
+            "source_text": "def example():\n    external_call()\n",
             "symbols": encode_symbols(parsed_file.symbols),
             "symbols_checked_format": STORED_FORMAT,
         }
@@ -642,6 +652,7 @@ def test_incremental_write_replaces_only_affected_files() -> None:
         INVALIDATE_COMMUNITIES_QUERY,
         DELETE_FILES_QUERY,
         DELETE_STALE_FUNCTIONS_QUERY,
+        DELETE_STALE_VARIABLES_QUERY,
         DELETE_OUTGOING_CALLS_QUERY,
         MERGE_FILES_QUERY,
         MERGE_FUNCTIONS_QUERY,
@@ -652,8 +663,12 @@ def test_incremental_write_replaces_only_affected_files() -> None:
     assert runs[1].kwargs["paths"] == ["src/gone.py"]
     assert runs[2].kwargs["paths"] == ["src/a.py", "src/gone.py"]
     assert runs[2].kwargs["entity_ids"] == [caller_id]
-    assert runs[3].kwargs["paths"] == ["src/a.py"]
+    assert runs[3].kwargs["paths"] == ["src/a.py", "src/gone.py"]
+    assert runs[4].kwargs["paths"] == ["src/a.py"]
     assert all(call.kwargs["repo_name"] == REPO for call in runs)
+    assert [
+        (file["path"], file["source_text"]) for file in _batches(transaction, MERGE_FILES_QUERY)
+    ] == [("src/a.py", "from src.other import shared\ndef caller():\n    shared()\n")]
     assert _batches(transaction, MERGE_CALLS_QUERY) == [
         {
             "caller_id": caller_id,
@@ -818,6 +833,7 @@ def test_unchanged_call_targets_skip_communities_and_write_updated_records(
     (written_file,) = _batches(transaction, MERGE_FILES_QUERY)
     assert written_file["symbols"] == encode_symbols(after.symbols)
     assert written_file["symbols"] != encode_symbols(before.symbols)
+    assert written_file["source_text"] == after.source_text
     (written_function,) = _batches(transaction, MERGE_FUNCTIONS_QUERY)
     assert written_function["entity_id"] == before.functions[0].entity_id
     assert written_function["raw_code"] == after.functions[0].raw_code
@@ -925,6 +941,50 @@ def test_failed_call_rewrite_invalidates_communities_even_on_the_skip_path() -> 
     assert _community_flag_writes(transaction) == [False, False, True]
 
 
+def test_variable_edit_skips_communities_and_replaces_variables() -> None:
+    functions = "def caller():\n    remote()\n"
+    before = _parse("app.py", "OLD = 1\nLIMIT = 1\n" + functions)
+    after = _parse("app.py", "LIMIT = 2\nNEW = 3\n" + functions)
+    driver, session, transaction = _mock_driver(
+        communities_current=True,
+        clustered_functions=_clustered_functions(before, caller=[[False, "remote"]]),
+    )
+
+    _, cluster, label = _apply_changes(driver, [after])
+
+    cluster.assert_not_awaited()
+    label.assert_not_awaited()
+    assert _community_flag_writes(transaction) == [False, True]
+    assert [v["raw_code"] for v in _batches(transaction, MERGE_VARIABLES_QUERY)] == [
+        "LIMIT = 2", "NEW = 3",
+    ]
+    (stale,) = [
+        call.kwargs for call in transaction.run.await_args_list
+        if call.args[0] == DELETE_STALE_VARIABLES_QUERY
+    ]
+    assert stale["paths"] == ["app.py"]
+    assert stale["entity_ids"] == [variable.entity_id for variable in after.variables]
+    assert before.variables[1].entity_id in stale["entity_ids"]
+
+
+@pytest.mark.parametrize("query", [DELETE_STALE_VARIABLES_QUERY, MERGE_VARIABLES_QUERY])
+def test_failed_variable_write_leaves_communities_outdated(query: str) -> None:
+    file = _parse("app.py", "LIMIT = 1\n")
+    driver, _, transaction = _mock_driver(communities_current=True)
+    write = transaction.run.side_effect
+
+    async def fail_variable_write(run_query, **parameters):
+        if run_query == query:
+            raise RuntimeError("variable write failed")
+        return await write(run_query, **parameters)
+
+    transaction.run.side_effect = fail_variable_write
+    with pytest.raises(RuntimeError, match="variable write failed"):
+        _apply_changes(driver, [file])
+
+    assert _community_flag_writes(transaction) == [False]
+
+
 def test_full_rebuild_marks_communities_current_after_labeling() -> None:
     driver, _, transaction = _mock_driver(communities_current=True)
     file = _parse("app.py", "def caller(): pass\n")
@@ -942,11 +1002,11 @@ def test_full_rebuild_marks_communities_current_after_labeling() -> None:
     )
 
 
-def test_repository_reuses_communities_for_a_comment_edit_in_neo4j(live_neo4j) -> None:
+def test_repository_reuses_communities_for_a_constant_edit_in_neo4j(live_neo4j) -> None:
     repo_name = f"integration/community-skip-{uuid4().hex}"
     source = "from helper import work\ndef caller():\n    work()\n    remote()\n"
-    before = _parse("app.py", source, repo_name)
-    after = _parse("app.py", "# header\n" + source, repo_name)
+    before = _parse("app.py", "OLD = 1\n" + source, repo_name)
+    after = _parse("app.py", "NEW = 2\n" + source, repo_name)
     target = _parse("helper.py", "def work(): pass\n", repo_name)
 
     async def ingest() -> None:
@@ -977,6 +1037,11 @@ def test_repository_reuses_communities_for_a_comment_edit_in_neo4j(live_neo4j) -
             assert row["current"] is True
             assert row["line"] == 3
             assert set(row["callees"]) == {"work", "remote"}
+            assert session.run(
+                "MATCH (:File {repo_name: $repo_name})-[:DECLARES]->(v:Variable) "
+                "RETURN v.raw_code AS code",
+                repo_name=repo_name,
+            ).value() == ["NEW = 2"]
         finally:
             session.run(DELETE_REPOSITORY_QUERY, repo_name=repo_name).consume()
 
@@ -990,6 +1055,7 @@ def test_incremental_cleanup_queries_stay_repository_scoped() -> None:
         FETCH_FILE_SYMBOLS_QUERY,
         DELETE_FILES_QUERY,
         DELETE_STALE_FUNCTIONS_QUERY,
+        DELETE_STALE_VARIABLES_QUERY,
         DELETE_OUTGOING_CALLS_QUERY,
         DELETE_ORPHAN_EXTERNAL_FUNCTIONS_QUERY,
         SET_COMMUNITIES_CURRENT_QUERY,
@@ -1011,6 +1077,7 @@ def test_external_targets_are_not_function_definitions() -> None:
 
 def test_repository_replacement_includes_community_and_external_nodes() -> None:
     assert "node:Community" in DELETE_REPOSITORY_QUERY
+    assert "node:Variable" in DELETE_REPOSITORY_QUERY
     assert "node:Repository" in DELETE_REPOSITORY_QUERY
     assert "node:ExternalFunction" in DELETE_REPOSITORY_QUERY
 
@@ -1040,29 +1107,6 @@ def test_full_ingestion_stores_repository_token_baseline() -> None:
         "tokenizer_model": "gpt-4o",
     }
     assert "MERGE (repository)-[:CONTAINS]->(f)" in MERGE_FILES_QUERY
-
-
-def test_repository_token_baseline_read_is_scoped() -> None:
-    result = MagicMock()
-    result.single = AsyncMock(return_value={"total_tokens": 12_345})
-    session = MagicMock()
-    session.run = AsyncMock(return_value=result)
-    session_context = MagicMock()
-    session_context.__aenter__ = AsyncMock(return_value=session)
-    session_context.__aexit__ = AsyncMock(return_value=None)
-    driver = MagicMock()
-    driver.session.return_value = session_context
-
-    with patch("app.agent.code_queries.get_neo4j_driver", return_value=driver):
-        total = asyncio.run(
-            fetch_repository_total_tokens("owner/repository")
-        )
-
-    assert total == 12_345
-    session.run.assert_awaited_once_with(
-        REPOSITORY_TOKEN_QUERY,
-        repo_name="owner/repository",
-    )
 
 
 def test_incremental_write_keeps_repository_token_baseline() -> None:
@@ -1144,3 +1188,31 @@ def test_ingestion_progress_stages_are_ordered() -> None:
     assert stage_bounds[-1] == 100
     assert ingestion_progress.PARSING.at(1, 3) == 40
     assert ingestion_progress.PARSING.at(0, 0) == ingestion_progress.PARSING.end
+
+
+def test_variables_are_batched_without_embeddings_and_identified_by_scope() -> None:
+    driver, _, transaction = _mock_driver()
+    source = "value = 1\nvalue = 2\nclass C:\n    value = 3\n"
+    parsed = _parse("config.py", source)
+    other = _parse("config.py", source, repository="another/repo")
+    async def rebuild():
+        async for _ in rebuild_repository_graph_with_progress(
+            [parsed], REPO, total_repo_tokens=20, batch_size=2
+        ):
+            pass
+
+    embed, _, _ = _run_ingestion(driver, rebuild())
+    embed.assert_not_awaited()
+    runs = [
+        call.kwargs for call in transaction.run.await_args_list
+        if call.args[0] == MERGE_VARIABLES_QUERY
+    ]
+    assert [len(run["batch"]) for run in runs] == [2, 1]
+    assert repr(runs[0]["batch"]) == "<2 records>"
+    assert all(run["repo_name"] == REPO for run in runs)
+    records = _batches(transaction, MERGE_VARIABLES_QUERY)
+    assert [v["qualified_name"] for v in records] == ["value", "value", "C.value"]
+    assert all("embedding" not in v for v in records)
+    ids = {v["entity_id"] for v in records}
+    assert len(ids) == 3
+    assert ids.isdisjoint(v.entity_id for v in other.variables)

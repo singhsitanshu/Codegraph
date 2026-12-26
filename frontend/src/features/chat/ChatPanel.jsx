@@ -3,8 +3,13 @@ import ChatMessage from "./ChatMessage.jsx";
 import Icon from "../../shared/Icon.jsx";
 import RepositoryForm from "../repository/RepositoryForm.jsx";
 
-export default function ChatPanel({ chat, repository, isGraphMaximized }) {
-  const { activeRepo, isDeleting, isIngesting } = repository;
+export default function ChatPanel({
+  chat,
+  repository,
+  isGraphMaximized,
+  onOpenDefinition,
+}) {
+  const { activeRepo, isDeleting, isIngesting, isRepositoryReady } = repository;
 
   return (
     <section
@@ -40,7 +45,9 @@ export default function ChatPanel({ chat, repository, isGraphMaximized }) {
         </span>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-7 md:px-8">
+      {/* Positioned so visually hidden text in answers scrolls with the chat
+          instead of stretching the page. */}
+      <div className="relative min-h-0 flex-1 overflow-y-auto px-5 py-7 md:px-8">
         <div className="mx-auto flex max-w-2xl flex-col gap-5">
           <div className="mb-1">
             <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#98a59f]">
@@ -52,7 +59,12 @@ export default function ChatPanel({ chat, repository, isGraphMaximized }) {
           </div>
           <RepositoryForm repository={repository} />
           {chat.messages.map((message) => (
-            <ChatMessage key={message.id} message={message} />
+            <ChatMessage
+              key={message.id}
+              message={message}
+              canOpenDefinitions={isRepositoryReady}
+              onOpenDefinition={onOpenDefinition}
+            />
           ))}
           <div ref={chat.messagesEndRef} />
         </div>

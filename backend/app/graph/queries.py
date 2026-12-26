@@ -6,6 +6,7 @@ out or serialized for a client is decided elsewhere.
 """
 
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import Any
 
 from neo4j import Record
@@ -13,10 +14,31 @@ from neo4j import Record
 from app.database.driver import get_neo4j_driver
 
 
-# The graph payload omits these large properties, so keep their values in Neo4j.
-_GRAPH_NODE_OMISSIONS = ", ".join(
-    f"{name}: null" for name in ("raw_code", "embedding", "symbols")
+# Named one by one because ``.*`` reads every property from disk for each row,
+# even those it then drops: file sources, code, embeddings and symbols.
+GRAPH_NODE_PROPERTIES = (
+    "repo_name",
+    "name",
+    "path",
+    "updated_at",
+    "symbols_checked_format",
+    "entity_id",
+    "qualified_name",
+    "file",
+    "file_path",
+    "language",
+    "signature",
+    "definition_discriminator",
+    "start_line",
+    "end_line",
+    "start_column",
+    "end_column",
+    "ambiguous_calls",
+    "leiden_community",
+    "external",
+    "is_external",
 )
+_GRAPH_NODE_PROJECTION = ", ".join(f".{name}" for name in GRAPH_NODE_PROPERTIES)
 
 # UNION ALL streams the file branch before the distinct function branch.
 # OPTIONAL MATCH expands from files, preserving the order functions are first found.
@@ -42,13 +64,13 @@ WITH n, r, m, n_community, m_community
 LIMIT 200
 RETURN elementId(n) AS n_id,
        labels(n) AS n_labels,
-       n {{.*, {_GRAPH_NODE_OMISSIONS}}} AS n_properties,
+       n {{{_GRAPH_NODE_PROJECTION}}} AS n_properties,
        elementId(r) AS r_id,
        type(r) AS r_type,
        properties(r) AS r_properties,
        elementId(m) AS m_id,
        labels(m) AS m_labels,
-       m {{.*, {_GRAPH_NODE_OMISSIONS}}} AS m_properties,
+       m {{{_GRAPH_NODE_PROJECTION}}} AS m_properties,
        n_community.name AS n_community_name,
        n_community.description AS n_community_description,
        m_community.name AS m_community_name,
@@ -56,11 +78,19 @@ RETURN elementId(n) AS n_id,
 """
 
 NODE_CODE_QUERY = """
-MATCH (function:Function {repo_name: $repo_name})
-WHERE elementId(function) = $node_id
-RETURN function.raw_code AS code,
-       function.file_path AS file_path,
-       function.name AS name
+MATCH (definition:Function|Variable {repo_name: $repo_name})
+WHERE elementId(definition) = $node_id
+RETURN definition.raw_code AS code,
+       definition.file_path AS file_path,
+       definition.name AS name
+LIMIT 1
+"""
+
+FILE_SOURCE_QUERY = """
+MATCH (file:File {repo_name: $repo_name})
+WHERE elementId(file) = $node_id
+RETURN file.source_text AS source_text,
+       file.path AS file_path
 LIMIT 1
 """
 
@@ -99,7 +129,7 @@ def _graph_node(record: Record, key: str) -> GraphNode:
     return GraphNode(
         element_id=record[f"{key}_id"],
         labels=frozenset(record[f"{key}_labels"]),
-        # Neo4j never stores nulls: these are the properties the query dropped.
+        # Neo4j never stores nulls: these are properties the node does not have.
         properties={
             name: value
             for name, value in record[f"{key}_properties"].items()
@@ -147,7 +177,7 @@ async def fetch_node_code(
     node_id: str,
     repo_name: str,
 ) -> dict[str, str] | None:
-    """Fetch one function's source without adding it to the graph payload."""
+    """Fetch one definition's source without adding it to the graph payload."""
 
     async with get_neo4j_driver().session() as session:
         result = await session.run(
@@ -162,4 +192,37 @@ async def fetch_node_code(
         "code": record["code"] or "",
         "file_path": record["file_path"] or "",
         "name": record["name"] or "",
+    }
+
+
+async def fetch_file_excerpt(
+    node_id: str,
+    repo_name: str,
+    start_line: int,
+    end_line: int,
+) -> dict[str, str] | None:
+    """Fetch the exact lines ``start_line`` to ``end_line`` of one stored file.
+
+    Lines are 1-based, inclusive and separated by ``\\n`` alone, like stored
+    definition spans. Returns ``None`` if the file, its source or any requested
+    line is not stored.
+    """
+
+    async with get_neo4j_driver().session() as session:
+        result = await session.run(
+            FILE_SOURCE_QUERY,
+            node_id=node_id,
+            repo_name=repo_name,
+        )
+        record = await result.single()
+    # Files ingested before source was stored have none.
+    if record is None or record["source_text"] is None:
+        return None
+    lines = record["source_text"].split("\n")
+    if end_line > len(lines) - (lines[-1] == ""):
+        return None
+    return {
+        "code": "\n".join(lines[start_line - 1 : end_line]),
+        "file_path": record["file_path"],
+        "name": PurePosixPath(record["file_path"]).name,
     }

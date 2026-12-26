@@ -11,12 +11,18 @@ import pytest
 from fastapi.testclient import TestClient
 from neo4j import Driver
 
-from app.agent.code_queries import search_functions_by_embedding
+from app.agent.code_queries import (
+    fetch_definition_sizes,
+    fetch_definition_sources,
+    fetch_definitions_in_file,
+    fetch_possible_callers,
+    search_functions_by_embedding,
+)
 from app.agent.graph import (
     CodeAgentAnswer,
-    GraphRagMetrics,
     build_repository_tools,
 )
+from app.agent.source_reading import OpenedDefinition, SourceReading, Span
 from app.database.driver import close_neo4j_driver
 from app.embeddings.constants import EMBEDDING_DIMENSIONS
 from app.graph.schema import initialize_database
@@ -301,7 +307,7 @@ def test_api_node_code_is_repository_scoped() -> None:
     source_fetch.assert_awaited_once_with("4:abc:12", TEST_REPO_NAME)
 
 
-def test_api_node_code_returns_404_for_unknown_function() -> None:
+def test_api_node_code_returns_404_for_unknown_definition() -> None:
     source_fetch = AsyncMock(return_value=None)
     with patch("app.graph.routes.fetch_node_code", new=source_fetch):
         response = TestClient(app).get(
@@ -311,7 +317,7 @@ def test_api_node_code_returns_404_for_unknown_function() -> None:
 
     assert response.status_code == 404
     assert response.json()["detail"] == (
-        "Source code was not found for this function"
+        "Source code was not found for this definition"
     )
 
 
@@ -342,13 +348,22 @@ def test_api_chat_endpoint() -> None:
     client = TestClient(app)
 
     with patch(
-        "app.agent.routes.ask_code_agent_with_metrics",
+        "app.agent.routes.ask_code_agent",
         new=AsyncMock(
             return_value=CodeAgentAnswer(
                 answer="Mocked LangGraph response",
-                metrics=GraphRagMetrics(
-                    full_repo_tokens=1_000,
-                    context_tokens=100,
+                source=SourceReading(
+                    definitions=[
+                        OpenedDefinition(
+                            node_id="4:abc:12",
+                            kind="function",
+                            name="Session.send",
+                            file_path="src/sessions.py",
+                            span=Span((10, 4), (42, 20)),
+                            tokens=312,
+                        )
+                    ],
+                    file_tokens={"src/sessions.py": 2_000},
                 ),
             )
         ),
@@ -364,11 +379,22 @@ def test_api_chat_endpoint() -> None:
     assert response.status_code == 200
     assert response.json() == {
         "response": "Mocked LangGraph response",
-        "metrics": {
-            "full_repo_tokens": 1_000,
-            "context_tokens": 100,
-            "tokens_saved": 900,
-            "efficiency_percentage": 90.0,
+        "source": {
+            "definitions": [
+                {
+                    "node_id": "4:abc:12",
+                    "kind": "function",
+                    "name": "Session.send",
+                    "file_path": "src/sessions.py",
+                    "start_line": 10,
+                    "end_line": 42,
+                    "tokens": 312,
+                }
+            ],
+            "tokens_used": 312,
+            "token_limit": 5_000,
+            "limit_reached": False,
+            "turn_limit_reached": False,
         },
     }
 
@@ -377,7 +403,7 @@ def test_api_chat_rejects_unscoped_frontend_payload() -> None:
     """Keep the required repository context visible in the API contract."""
 
     code_agent = AsyncMock(return_value="This must not be called")
-    with patch("app.agent.routes.ask_code_agent_with_metrics", new=code_agent):
+    with patch("app.agent.routes.ask_code_agent", new=code_agent):
         response = TestClient(app).post(
             "/api/chat",
             json={"message": "What calls mock_func?"},
@@ -419,7 +445,9 @@ def test_blast_radius_does_not_cross_repository_boundaries(
             blast_radius_a, blast_radius_b = (
                 next(
                     graph_tool
-                    for graph_tool in build_repository_tools(repo_name)
+                    for graph_tool in build_repository_tools(
+                        repo_name, SourceReading()
+                    )
                     if graph_tool.name == "query_graph_blast_radius"
                 )
                 for repo_name in (TEST_REPO_NAME, OTHER_TEST_REPO_NAME)
@@ -459,6 +487,233 @@ def test_blast_radius_does_not_cross_repository_boundaries(
     assert "caller_from_b" not in caller_names_a
     assert "caller_from_b" in caller_names_b
     assert "caller_from_a" not in caller_names_b
+
+
+def test_agent_finds_and_reads_definitions_in_its_own_repository(
+    db_cleanup: Driver,
+) -> None:
+    """Run the real name and source queries, including an ambiguous name."""
+
+    alpha_source = "def send(self):\n        return 'alpha'"
+    source = (
+        f"class Alpha:\n    {alpha_source}\n\n"
+        "class Beta:\n    def send(self):\n        return 'beta'\n\n"
+        "def resend():\n    return 'again'\n"
+    )
+    repository = [
+        _parse(source, file_path="src/a.py"),
+        _parse("def SEND():\n    return 'upper'\n", file_path="src/b.py"),
+        _parse(
+            "LIMIT = 42\nclass Config:\n    timeout = 17\n    retries = 2\n"
+            "SIZE = 100\ndef start(): pass\ndef stop(): pass\n",
+            file_path="src/config.py",
+        ),
+    ]
+    other_repository = [
+        _parse(
+            "def send():\n    return 'other'\n\ndef secret():\n    pass\nLIMIT = 99\n",
+            repo_name=OTHER_TEST_REPO_NAME,
+        )
+    ]
+    reading = SourceReading()
+
+    async def save_and_query() -> tuple[dict[str, str], list[dict[str, object]]]:
+        try:
+            await rebuild_repository_graph(repository, TEST_REPO_NAME, total_repo_tokens=1)
+            await rebuild_repository_graph(
+                other_repository, OTHER_TEST_REPO_NAME, total_repo_tokens=1
+            )
+            tools = {
+                tool.name: tool
+                for tool in build_repository_tools(TEST_REPO_NAME, reading)
+            }
+            find = tools["find_definitions_by_name"]
+
+            async def read(**request: object) -> str:
+                return await tools["read_definitions"].ainvoke({"definitions": [request]})
+
+            outputs = {
+                "in_file": await tools["list_definitions_in_file"].ainvoke(
+                    {"file_path": "src/a.py"}
+                ),
+                "found": await find.ainvoke({"name": "send"}),
+                "ambiguous": await read(name="send"),
+                "by_line": await read(
+                    name="send", file_path="src/a.py", start_line=2
+                ),
+                "by_qualified_name": await read(name="Beta.send"),
+                "wrong_file": await read(name="Beta.send", file_path="src/b.py"),
+                "other_repository": await read(name="secret"),
+                "class": await find.ainvoke({"name": "Config"}),
+                "variables": await tools["read_definitions"].ainvoke(
+                    {"definitions": [{"name": "LIMIT"}, {"name": "Config.timeout"}]}
+                ),
+            }
+            assert await fetch_definitions_in_file(TEST_REPO_NAME, "src/config.py", limit=1) == [
+                {"kind": "constant", "name": "LIMIT", "start_line": 1},
+                {"kind": "class attribute", "name": "Config.timeout", "start_line": 3},
+                {"kind": "function", "name": "start", "start_line": 6},
+            ]
+            candidates = await fetch_definition_sources(
+                TEST_REPO_NAME, [{"name": "missing"}, {"name": "send"}], limit=5
+            )
+            return outputs, candidates
+        finally:
+            await close_neo4j_driver()
+
+    with patch(
+        "app.ingestion.graph_ingestion.generate_embeddings",
+        side_effect=_fake_embeddings,
+    ), patch(
+        "app.ingestion.graph_ingestion.run_leiden_clustering",
+        new=AsyncMock(),
+    ), patch(
+        "app.ingestion.graph_ingestion.label_and_store_communities",
+        new=AsyncMock(),
+    ):
+        outputs, candidates = asyncio.run(save_and_query())
+
+    assert outputs["in_file"] == (
+        "Definitions in src/a.py:\n"
+        "Functions:\n"
+        "- Alpha.send (line 2)\n"
+        "- Beta.send (line 6)\n"
+        "- resend (line 9)"
+    )
+    assert outputs["found"] == (
+        'Definitions matching "send":\n'
+        "- function Alpha.send(self) (src/a.py:2-3)\n"
+        "- function Beta.send(self) (src/a.py:6-7)\n"
+        "- function SEND() (src/b.py:1-2)\n"
+        "- function resend() (src/a.py:9-10)"
+    )
+    assert "Several definitions match send" in outputs["ambiguous"]
+    assert "Alpha.send(self) (src/a.py:2-3)" in outputs["ambiguous"]
+    assert "Beta.send(self) (src/a.py:6-7)" in outputs["ambiguous"]
+    assert "SEND" not in outputs["ambiguous"]
+    assert [
+        (candidate["request_index"], candidate["code"]) for candidate in candidates
+    ] == [(1, None), (1, None)]
+    assert outputs["by_line"].endswith(f":\n{alpha_source}")
+    assert outputs["by_qualified_name"].endswith("return 'beta'")
+    assert outputs["wrong_file"].startswith("[1] No stored definition matches")
+    assert outputs["other_repository"].startswith("[1] No stored definition matches")
+
+    assert outputs["class"] == (
+        'Definitions matching "Config":\n'
+        "- class attribute Config.retries (src/config.py:4-4)\n"
+        "- class attribute Config.timeout (src/config.py:3-3)"
+    )
+    assert "LIMIT = 42" in outputs["variables"]
+    assert "LIMIT = 99" not in outputs["variables"]
+    assert "timeout = 17" in outputs["variables"]
+    assert [(item.kind, item.name) for item in reading.definitions] == [
+        ("function", "Alpha.send"),
+        ("function", "Beta.send"),
+        ("constant", "LIMIT"),
+        ("class attribute", "Config.timeout"),
+    ]
+    with db_cleanup.session() as session:
+        stored_ids = session.run(
+            "MATCH (fn:Function {repo_name: $repo_name, name: 'send'}) "
+            "RETURN elementId(fn) ORDER BY fn.start_line",
+            repo_name=TEST_REPO_NAME,
+        ).value()
+    assert [item.node_id for item in reading.definitions[:2]] == stored_ids
+
+
+def test_agent_queries_read_scope_and_possible_callers(db_cleanup: Driver) -> None:
+    """Measure files and list unresolved calls, from one repository only."""
+
+    outer_source = "def outer():\n    def inner():\n        return 1\n    return inner()"
+    last_source = "def last():\n    return 'é'"
+    repository = [
+        _parse(f"{outer_source}\n\n{last_source}\n", file_path="src/a.py"),
+        _parse(
+            "class Alpha:\n    def send(self):\n        pass\n\n"
+            "class Beta:\n    def send(self):\n        pass\n",
+            file_path="src/b.py",
+        ),
+        _parse(
+            "def caller(client):\n    client.send()\n    client.post()\n",
+            file_path="src/c.py",
+        ),
+        # The bare name is bound by two conditional definitions.
+        _parse(
+            "if flag:\n    def send(): pass\nelse:\n    def send(): pass\n"
+            "def chooser():\n    send()\n",
+            file_path="src/d.py",
+        ),
+        _parse(
+            "from src.b import Alpha\n\ndef direct():\n    Alpha().send()\n",
+            file_path="src/e.py",
+        ),
+    ]
+    other_repository = [
+        _parse(
+            "class Alpha:\n    def send(self):\n        pass\n\n"
+            "class Beta:\n    def send(self):\n        pass\n\n"
+            "def intruder(client):\n    client.send()\n",
+            repo_name=OTHER_TEST_REPO_NAME,
+            file_path="src/a.py",
+        )
+    ]
+    reading = SourceReading()
+
+    async def save_and_query():
+        try:
+            await rebuild_repository_graph(repository, TEST_REPO_NAME, total_repo_tokens=1)
+            await rebuild_repository_graph(
+                other_repository, OTHER_TEST_REPO_NAME, total_repo_tokens=1
+            )
+            tools = {
+                tool.name: tool
+                for tool in build_repository_tools(TEST_REPO_NAME, reading)
+            }
+            return (
+                await fetch_definition_sizes(TEST_REPO_NAME, ["src/a.py"]),
+                await fetch_possible_callers(TEST_REPO_NAME, "send", limit=5),
+                await tools["read_definitions"].ainvoke(
+                    {"definitions": [{"name": name} for name in ("last", "outer", "inner")]}
+                ),
+                await tools["read_definitions"].ainvoke({"definitions": [{"name": ""}]}),
+                await tools["query_graph_blast_radius"].ainvoke(
+                    {"function_name": "send"}
+                ),
+            )
+        finally:
+            await close_neo4j_driver()
+
+    with patch(
+        "app.ingestion.graph_ingestion.generate_embeddings",
+        side_effect=_fake_embeddings,
+    ), patch(
+        "app.ingestion.graph_ingestion.run_leiden_clustering",
+        new=AsyncMock(),
+    ), patch(
+        "app.ingestion.graph_ingestion.label_and_store_communities",
+        new=AsyncMock(),
+    ):
+        sizes, possible_callers, source, invalid, blast_radius = asyncio.run(save_and_query())
+
+    assert sorted(size["characters"] for size in sizes) == sorted(
+        map(len, ["def inner():\n        return 1", outer_source, last_source])
+    )
+    assert possible_callers == [
+        {"caller": "caller", "file_path": "src/c.py", "start_line": 1},
+        {"caller": "chooser", "file_path": "src/d.py", "start_line": 5},
+    ]
+    payload = json.loads(blast_radius)
+    assert [row["caller"] for row in payload["callers"]] == ["direct"]
+    assert payload["possible callers (unconfirmed)"] == possible_callers
+
+    assert "[3] The source of function outer.inner() (src/a.py:2-3) was already provided" in source
+    assert [function.name for function in reading.definitions] == ["last", "outer"]
+    # inner is part of outer, so it is not counted again.
+    assert reading.file_tokens == {
+        "src/a.py": (len(outer_source) + len(last_source)) // 4
+    }
+    assert invalid.startswith("[1] Invalid request: name")
 
 
 def test_initialize_database_creates_function_identity_constraint(

@@ -54,6 +54,10 @@ def test_count_tokens_falls_back_for_unknown_model() -> None:
     tokens._encoding_for_model.cache_clear()
 
 
+def test_count_tokens_treats_special_tokens_as_ordinary_text() -> None:
+    assert tokens.count_tokens('END = "<|endoftext|>"') > tokens.count_tokens('END = ""')
+
+
 def test_count_tokens_validates_inputs() -> None:
     with pytest.raises(TypeError, match="text must be a string"):
         tokens.count_tokens(123)  # type: ignore[arg-type]

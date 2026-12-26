@@ -1,6 +1,6 @@
 """Turn identified source files into a repository's stored code graph.
 
-One ingestion extracts File and Function records, resolves calls, embeds every
+One ingestion extracts File, Function and Variable records, resolves calls, embeds every
 function, writes the records in bounded transactions, then clusters the graph
 and labels its communities. Progress is reported on the shared ingestion scale.
 A rebuild and an incremental update of one repository never overlap in a process.
@@ -30,7 +30,11 @@ from app.graph.writer import (
 )
 from app.ingestion import ingestion_progress
 from app.ingestion.batching import chunk_data
-from app.ingestion.graph_records import extract_graph_records, resolve_calls
+from app.ingestion.graph_records import (
+    extract_graph_records,
+    extract_variable_records,
+    resolve_calls,
+)
 from app.ingestion.stored_symbols import StoredSymbols
 from app.parsing.entity_identity import normalize_repository_path
 from app.parsing.parse_results import CallSite, IdentifiedFile
@@ -97,6 +101,7 @@ class _GraphRecords:
 
     files: list[dict[str, Any]]
     functions: list[dict[str, Any]]
+    variables: list[dict[str, Any]]
     calls: list[dict[str, Any]]
     external_calls: list[dict[str, Any]]
 
@@ -107,6 +112,7 @@ async def _resolve_changes(
     files: list[dict[str, Any]],
     functions: list[dict[str, Any]],
     function_calls: dict[str, list[CallSite]],
+    variables: list[dict[str, Any]],
     affected_paths: list[str],
 ) -> _GraphRecords:
     """Resolve changed files, reading only the stored files their calls lead to.
@@ -154,7 +160,9 @@ async def _resolve_changes(
                 symbols.load(path, file)
                 unreadable += file is None
             definitions += await graph.fetch_definitions(paths)
-        records = _resolve_records(repo_name, files, functions, function_calls, definitions, symbols)
+        records = _resolve_records(
+            repo_name, files, functions, function_calls, variables, definitions, symbols
+        )
         if not symbols.missing:
             break
     if unreadable:
@@ -194,6 +202,7 @@ def _resolve_records(
     files: list[dict[str, Any]],
     functions: list[dict[str, Any]],
     function_calls: dict[str, list[CallSite]],
+    variables: list[dict[str, Any]],
     definitions: list[dict[str, Any]],
     symbols: Mapping[str, FileSymbols],
 ) -> _GraphRecords:
@@ -228,6 +237,7 @@ def _resolve_records(
             }
             for function in functions
         ],
+        variables=variables,
         calls=calls,
         external_calls=external_calls,
     )
@@ -242,6 +252,7 @@ def _build_records(repo_name: str, files: list[IdentifiedFile]) -> _GraphRecords
         file_records,
         functions,
         function_calls,
+        extract_variable_records(files),
         functions,
         {file["path"]: file["symbols"] for file in file_records},
     )
@@ -253,7 +264,7 @@ async def _write_records(
     records: _GraphRecords,
     batch_size: int,
 ) -> AsyncGenerator[IngestionProgress]:
-    """Store records through bounded file, function, and call passes."""
+    """Store records through bounded file, definition, and call passes."""
 
     yield IngestionProgress(
         "Pass 1: Creating Files...",
@@ -283,6 +294,14 @@ async def _write_records(
     logger.info(
         "Ingestion %s: embedded and stored functions in %.2fs",
         repo_name, perf_counter() - stage_started,
+    )
+
+    stage_started = perf_counter()
+    for batch in chunk_data(records.variables, batch_size):
+        await graph.write_variables(batch)
+    logger.info(
+        "Ingestion %s: stored %d constants and class attributes in %.2fs",
+        repo_name, len(records.variables), perf_counter() - stage_started,
     )
 
     yield IngestionProgress(
@@ -407,6 +426,7 @@ async def apply_repository_changes(
     """
 
     files, functions, function_calls = extract_graph_records(changed_files, repo_name)
+    variables = extract_variable_records(changed_files)
     changed_paths = [file["path"] for file in files]
     deleted_paths = sorted(
         {normalize_repository_path(path) for path in deleted_file_paths}
@@ -419,7 +439,7 @@ async def apply_repository_changes(
             # Even a skipped update rewrites calls across multiple transactions.
             was_current = await graph.invalidate_communities()
             records = await _resolve_changes(
-                graph, repo_name, files, functions, function_calls, affected_paths
+                graph, repo_name, files, functions, function_calls, variables, affected_paths
             )
             unchanged = was_current and await _is_clustered_structure_unchanged(
                 graph, records, affected_paths
@@ -429,6 +449,10 @@ async def apply_repository_changes(
             await graph.delete_stale_functions(
                 affected_paths,
                 [function["entity_id"] for function in functions],
+            )
+            await graph.delete_stale_variables(
+                affected_paths,
+                [variable["entity_id"] for variable in variables],
             )
             await graph.delete_outgoing_calls(changed_paths)
             await _discard_progress(

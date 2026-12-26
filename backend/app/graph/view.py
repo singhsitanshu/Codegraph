@@ -40,6 +40,7 @@ def serialize_node(node: GraphNode) -> dict[str, Any]:
     node_id = node.element_id
     labels = sorted(node.labels)
     properties = _json_value(node.properties)
+    properties.pop("source_text", None)
     properties.pop("raw_code", None)
     properties.pop("embedding", None)
     properties.pop("symbols", None)

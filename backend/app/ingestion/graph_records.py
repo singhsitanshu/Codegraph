@@ -46,7 +46,7 @@ def extract_graph_records(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, list[CallSite]]]:
     """Flatten identified files into File records, Function records, and calls.
 
-    A File record holds the file's path and its symbols. The third value maps
+    A File record holds the file's path, source and symbols. The third value maps
     each caller ``entity_id`` to the calls the parser attributed to that
     function's body, in source order.
     """
@@ -64,7 +64,13 @@ def extract_graph_records(
             )
         if parsed_file.file_path not in seen_files:
             seen_files.add(parsed_file.file_path)
-            files.append({"path": parsed_file.file_path, "symbols": parsed_file.symbols})
+            files.append(
+                {
+                    "path": parsed_file.file_path,
+                    "source_text": parsed_file.source_text,
+                    "symbols": parsed_file.symbols,
+                }
+            )
 
         for function in parsed_file.functions:
             if function.entity_id in function_calls:
@@ -78,6 +84,32 @@ def extract_graph_records(
             function_calls[function.entity_id] = list(function.calls)
 
     return files, functions, function_calls
+
+
+def extract_variable_records(
+    parsed_files: list[IdentifiedFile],
+) -> list[dict[str, Any]]:
+    """Flatten the module variables and class attributes of identified files."""
+
+    # A file given twice repeats its identities; one record of each is enough.
+    records = {
+        variable.entity_id: {
+            "entity_id": variable.entity_id,
+            "name": variable.name,
+            "qualified_name": variable.qualified_name,
+            "kind": variable.kind,
+            "file_path": parsed_file.file_path,
+            "language": parsed_file.language,
+            "start_line": variable.start_line,
+            "end_line": variable.end_line,
+            "start_column": variable.start_column,
+            "end_column": variable.end_column,
+            "raw_code": variable.raw_code,
+        }
+        for parsed_file in parsed_files
+        for variable in parsed_file.variables
+    }
+    return list(records.values())
 
 
 def resolve_calls(

@@ -1,3 +1,5 @@
+import { readOpenedSource } from "./openedSource.js";
+
 export function extractSseText(data) {
   if (!data || data === "[DONE]") return "";
   try {
@@ -30,14 +32,15 @@ export function extractSseError(data) {
 
 // Reads a chat response that is either a JSON body or a server-sent event
 // stream, calling onText with the full answer accumulated so far after every
-// chunk. Throws when the stream reports an error event.
+// chunk. A JSON body also reports which code the agent opened, or null
+// when it does not say; streams never do. Throws when the stream reports an error event.
 export async function readChatResponse(response, onText) {
   let accumulated = "";
   const contentType = response.headers.get("content-type") ?? "";
   if (contentType.includes("application/json")) {
     const payload = await response.json();
     accumulated = payload.response ?? "";
-    onText(accumulated);
+    onText(accumulated, readOpenedSource(payload.source));
     return;
   }
   if (!response.body) throw new Error("This browser cannot stream the response");

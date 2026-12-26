@@ -30,6 +30,11 @@ Set `OPENAI_API_KEY` as well; ingestion batches function metadata through
 Repositories ingested before this feature must be re-ingested to populate their
 function embeddings.
 
+Each `File` node stores the whole decoded file as `source_text`. Full ingestion
+writes it for every file, and a webhook for the files it changes. Re-ingest
+repositories stored before this was added; until then, files without it have no
+excerpts.
+
 The Neo4j server must also have a compatible Graph Data Science plugin
 installed. After dependencies are written, ingestion projects only the active
 repository's function-call graph, runs Leiden community detection, writes each
@@ -43,10 +48,11 @@ docker compose --env-file backend/.env up -d --force-recreate neo4j
 
 ## Ingestion performance
 
-Call attribution walks the syntax tree's enclosing bodies, and target resolution
-indexes the repository's symbols once and remembers what each name resolved to. Unresolved calls
-use separate indexed Function and File lookups in Neo4j. These paths preserve the
-identity and ambiguity rules without repeatedly scanning every definition or node.
+One walk of the syntax tree finds the function around each call and the scopes
+around each variable. Target resolution indexes the repository's symbols once and
+remembers what each name resolved to. Unresolved calls use separate indexed Function
+and File lookups in Neo4j. These paths preserve the identity and ambiguity rules
+without repeatedly scanning every definition or node.
 
 Embedding inputs are deduplicated across all definitions in an ingestion. Requests
 contain up to 512 unique inputs with at most four requests in flight; Neo4j writes
@@ -74,27 +80,83 @@ with an empty cache. Full re-ingestion in a new process took 30.9 seconds and ma
 no embedding requests. See [the benchmark report](benchmarks/FASTAPI_INGESTION.md)
 for raw measurements, graph verification, and the reproduction command.
 
-## Graph-RAG token efficiency
+## Source the agent may read
 
-Full repository ingestion counts every supported source file with the
-`gpt-4o` tiktoken encoding and stores the baseline on the repository's scoped
-`Repository` node. Chat requests count the Neo4j tool outputs actually added
-to the LangGraph trace and return the comparison alongside the answer:
+The agent has three tools, built in `app/agent/graph.py`:
+
+- `search_code` searches by name and exact text, and by meaning for queries those
+  do not settle. It opens the best matches, large ones in part. Matches in test
+  files are not opened, only counted, or located if a query matches nothing else,
+  unless `include_tests` is set or `path` is a test file or directory.
+- `read` opens definitions by exact name, or line ranges of files by path.
+- `relations` lists structure, such as callers and file contents, without code.
+
+The source it may open for one question is limited to
+`min(16,000, 4,000 + W / 2)` tokens, where `W` is the stored code of the files it
+has read from. A file counts as its definitions when only those are read, and as
+its whole text once lines are read by path. The limit adapts because a question
+about one small file needs little source and one that spans many files needs more.
+A definition or excerpt that does not fit is refused whole. The rule is in
+`app/agent/source_reading.py`.
+
+A question gets at most `MAX_MODEL_CALLS` (15) model calls, set in
+`app/agent/graph.py`: the first must use a tool, and the last gets no tools and
+must answer. To try another chat model, change `_get_code_model` there; it must
+accept a forced first tool call (`tool_choice="any"`).
+
+The response lists what was opened:
 
 ```json
 {
   "response": "...",
-  "metrics": {
-    "full_repo_tokens": 150000,
-    "context_tokens": 4200,
-    "tokens_saved": 145800,
-    "efficiency_percentage": 97.2
+  "source": {
+    "definitions": [
+      {
+        "node_id": "4:abc:12",
+        "name": "Session.send",
+        "kind": "function",
+        "file_path": "src/sessions.py",
+        "start_line": 10,
+        "end_line": 42,
+        "tokens": 312
+      },
+      {
+        "node_id": "4:abc:7",
+        "name": "sessions.py:1-9",
+        "kind": "excerpt",
+        "file_path": "src/sessions.py",
+        "start_line": 1,
+        "end_line": 9,
+        "tokens": 48
+      }
+    ],
+    "tokens_used": 360,
+    "token_limit": 5000,
+    "limit_reached": false,
+    "turn_limit_reached": false
   }
 }
 ```
 
-Re-ingest repositories created before this feature to populate their token
-baseline. Until then, their full-repository metric is reported as zero.
+`kind` is `function`, `constant`, `class attribute` or `excerpt`. The `node_id` of
+an excerpt is its `File` node, which several excerpts can share. To load the code:
+
+```text
+GET /api/node/{node_id}/code?repo_name=owner/repository
+GET /api/node/{node_id}/code?repo_name=owner/repository&start_line=1&end_line=9
+```
+
+The first form takes a definition and the second a `File`. Lines are 1-based,
+inclusive and separated by `\n` alone. An invalid or incomplete range returns
+`422`; a file without stored source, or without all of those lines, returns `404`.
+The endpoint reads the current graph, so a webhook update can change what an old
+range returns.
+
+`limit_reached` is true once any read was refused for the limit, and
+`turn_limit_reached` once the last model call was used. Source tokens are
+counted with the `gpt-4o` tiktoken encoding, which only approximates Claude's
+tokenizer, so this caps our count of source, not billed usage. `W` is estimated
+at four characters per token, but is never less than what was read.
 
 ## Extending the backend
 

@@ -113,8 +113,9 @@ def test_startup_delete_bounds_retries(delete_session) -> None:
     assert max(call.args[0] for call in sleep.await_args_list) == 5.0
 
 
+@pytest.mark.parametrize("label", ["File", "Variable"])
 def test_delete_repository_across_batches_preserves_other_nodes(
-    live_neo4j: Driver,
+    live_neo4j: Driver, label: str
 ) -> None:
     marker = uuid4().hex
     target_repo = f"integration/delete-{marker}"
@@ -133,7 +134,7 @@ def test_delete_repository_across_batches_preserves_other_nodes(
                 "CREATE (:Repository {repo_name: $other_repo, test_marker: $marker}) "
                 "CREATE (:DeleteTestUnrelated {test_marker: $marker}) "
                 "WITH repo UNWIND range(1, 1001) AS i "
-                "CREATE (repo)-[:CONTAINS]->(:File {repo_name: $target_repo, "
+                f"CREATE (repo)-[:CONTAINS]->(:{label} {{repo_name: $target_repo, "
                 "path: toString(i), test_marker: $marker})",
                 target_repo=target_repo,
                 other_repo=other_repo,

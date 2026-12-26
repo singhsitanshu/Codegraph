@@ -3,8 +3,10 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import Icon from "../../shared/Icon.jsx";
+import { ANSWER_COMPONENTS } from "./answerMarkdown.js";
+import OpenedDefinitions from "./OpenedDefinitions.jsx";
 
-function ChatMessage({ message }) {
+function ChatMessage({ message, canOpenDefinitions, onOpenDefinition }) {
   const isUser = message.role === "user";
   return (
     <div className={`flex gap-3 ${isUser ? "justify-end" : "justify-start"}`}>
@@ -25,7 +27,10 @@ function ChatMessage({ message }) {
             message.content
           ) : (
             <div className="chat-markdown">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={ANSWER_COMPONENTS}
+              >
                 {message.content}
               </ReactMarkdown>
             </div>
@@ -37,6 +42,13 @@ function ChatMessage({ message }) {
             <i className="typing-dot [animation-delay:300ms]" />
           </span>
         )}
+        {message.source && (
+          <OpenedDefinitions
+            source={message.source}
+            disabled={!canOpenDefinitions}
+            onOpenDefinition={onOpenDefinition}
+          />
+        )}
       </div>
     </div>
   );
@@ -44,5 +56,5 @@ function ChatMessage({ message }) {
 
 // Every keystroke and graph interaction re-renders the app. Parsing Markdown is
 // expensive, so a message renders again only when its object is replaced; update
-// messages by copying, never in place.
+// messages by copying, never in place, and pass callbacks that keep their identity.
 export default memo(ChatMessage);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import css from "react-syntax-highlighter/dist/esm/languages/prism/css";
 import cssExtras from "react-syntax-highlighter/dist/esm/languages/prism/css-extras";
 import go from "react-syntax-highlighter/dist/esm/languages/prism/go";
@@ -63,6 +63,8 @@ const NO_SOURCE_REQUEST: SourceRequest = { status: "idle" };
 
 interface CodePanelProps {
   nodeId: string | null;
+  /** The inclusive lines to show when the node is a file. */
+  lines: { start: number; end: number } | null;
   repoName: string | null;
   onClose: () => void;
 }
@@ -84,12 +86,17 @@ function languageForFile(filePath: string): string {
 
 export default function CodePanel({
   nodeId,
+  lines,
   repoName,
   onClose,
 }: CodePanelProps) {
+  const startLine = lines?.start;
+  const endLine = lines?.end;
   const [request, setRequest] = useState<SourceRequest>(NO_SOURCE_REQUEST);
   const source = request.status === "loaded" ? request.source : null;
   const loading = request.status === "loading";
+  const isOpen = Boolean(nodeId);
+  const panelRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!nodeId || !repoName) {
@@ -99,7 +106,13 @@ export default function CodePanel({
 
     const controller = new AbortController();
     setRequest({ status: "loading" });
-    fetchNodeCode(nodeId, repoName, { signal: controller.signal })
+    fetchNodeCode(nodeId, repoName, {
+      lines:
+        startLine !== undefined && endLine !== undefined
+          ? { start: startLine, end: endLine }
+          : undefined,
+      signal: controller.signal,
+    })
       .then((payload) => {
         if (!controller.signal.aborted) {
           setRequest({ status: "loaded", source: payload });
@@ -122,7 +135,7 @@ export default function CodePanel({
         });
       });
     return () => controller.abort();
-  }, [nodeId, repoName]);
+  }, [nodeId, startLine, endLine, repoName]);
 
   useEffect(() => {
     if (!nodeId) return undefined;
@@ -133,6 +146,24 @@ export default function CodePanel({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [nodeId, onClose]);
 
+  // Keyboard users opening code from the chat land in the panel, and go
+  // back to where they were when it closes.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const panel = panelRef.current;
+    const opener = document.activeElement;
+    panel?.focus({ preventScroll: true });
+    return () => {
+      const focused = document.activeElement;
+      if (
+        opener instanceof HTMLElement &&
+        (focused === document.body || panel?.contains(focused))
+      ) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, [isOpen]);
+
   const language = useMemo(
     () => languageForFile(source?.file_path ?? ""),
     [source?.file_path],
@@ -140,21 +171,25 @@ export default function CodePanel({
 
   return (
     <aside
+      ref={panelRef}
+      tabIndex={-1}
       aria-hidden={!nodeId}
-      aria-label="Function source code"
+      aria-label="Source code"
       inert={!nodeId}
       role="dialog"
-      className={`fixed right-0 top-0 z-[60] flex h-dvh w-full flex-col border-l border-slate-700 bg-[#0d1117] text-slate-100 shadow-[-18px_0_48px_rgba(15,23,42,0.28)] transition-transform duration-300 ease-out sm:w-[min(42rem,70vw)] xl:w-2/5 2xl:w-1/3 ${
+      className={`fixed right-0 top-0 z-[60] flex h-dvh w-full flex-col border-l border-slate-700 bg-[#0d1117] text-slate-100 outline-none shadow-[-18px_0_48px_rgba(15,23,42,0.28)] transition-transform duration-300 ease-out sm:w-[min(42rem,70vw)] xl:w-2/5 2xl:w-1/3 ${
         nodeId ? "translate-x-0" : "pointer-events-none translate-x-full"
       }`}
     >
       <header className="flex min-h-20 items-center justify-between gap-4 border-b border-slate-700/80 bg-slate-900/95 px-5 py-4">
         <div className="min-w-0">
           <p className="truncate text-sm font-extrabold text-white">
-            {source?.name || (loading ? "Loading function…" : "Function source")}
+            {source?.name || (loading ? "Loading source…" : "Source code")}
           </p>
           <p className="mt-1 truncate font-mono text-[11px] text-slate-400">
-            {source?.file_path || repoName || ""}
+            {source?.file_path
+              ? `${source.file_path}${lines ? `:${lines.start}-${lines.end}` : ""}`
+              : repoName || ""}
           </p>
         </div>
         <button
@@ -202,6 +237,7 @@ export default function CodePanel({
             language={language}
             style={vscDarkPlus}
             showLineNumbers
+            startingLineNumber={startLine ?? 1}
             wrapLongLines={false}
             customStyle={{
               margin: 0,
@@ -222,7 +258,9 @@ export default function CodePanel({
         ) : (
           <div className="p-6">
             <p className="text-sm font-bold text-slate-300">
-              No source code was stored for this function.
+              {lines
+                ? "These lines are empty."
+                : "No source code was stored for this definition."}
             </p>
           </div>
         )}

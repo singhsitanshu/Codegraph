@@ -2,11 +2,11 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, StringConstraints
 
 from app.database.errors import Neo4jFailureDetails
-from app.graph.queries import fetch_node_code
+from app.graph.queries import fetch_file_excerpt, fetch_node_code
 from app.graph.view import fetch_graph_view
 from app.graph.writer import delete_repository_graph
 from app.http_errors import neo4j_errors_as_http
@@ -40,6 +40,7 @@ class RepositoryCleanupRequest(BaseModel):
 
 NodeId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 """Neo4j element ID of a graph node, trimmed and required to be non-blank."""
+LineNumber = Annotated[int, Query(ge=1)]
 
 
 @router.get("/graph")
@@ -59,16 +60,40 @@ async def get_graph(
 async def get_node_code(
     node_id: NodeId,
     repo_name: RepositoryName,
+    start_line: LineNumber | None = None,
+    end_line: LineNumber | None = None,
 ) -> dict[str, str]:
-    """Return one repository-scoped function's source code on demand."""
+    """Return a definition's source, or the given line range of a file.
+
+    ``node_id`` names a File when a line range is given and a definition
+    otherwise. Both line numbers are inclusive and must be given together.
+    """
+
+    if (start_line is None) != (end_line is None):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="start_line and end_line must be given together",
+        )
+    if start_line is not None and end_line < start_line:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="end_line must not be before start_line",
+        )
 
     with neo4j_errors_as_http(NODE_SOURCE_FAILURES):
-        source = await fetch_node_code(node_id, repo_name)
+        if start_line is None:
+            source = await fetch_node_code(node_id, repo_name)
+        else:
+            source = await fetch_file_excerpt(node_id, repo_name, start_line, end_line)
 
     if source is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Source code was not found for this function",
+            detail=(
+                "Source code was not found for this definition"
+                if start_line is None
+                else "Source code was not found for these lines of this file"
+            ),
         )
     return source
 

@@ -14,13 +14,13 @@ from app.parsing.parse_results import (
     FunctionDeclaration,
     ParsedFunction,
     ParsedSource,
+    VariableDeclaration,
     field_values,
 )
-from app.parsing.symbols.builder import LexicalNodes, SymbolReader
+from app.parsing.symbols.builder import LexicalNodes, SymbolReader, VariableContext
 
 
 logger = logging.getLogger(__name__)
-
 
 @dataclass(frozen=True, slots=True)
 class _LanguageQueries:
@@ -29,6 +29,8 @@ class _LanguageQueries:
     function_definitions: Query
     function_calls: Query
     class_definitions: Query
+    variables: Query
+    dependent_variables: Query | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +54,12 @@ class _LoadedLanguage:
                 ),
                 function_calls=Query(language, spec.function_calls_query),
                 class_definitions=Query(language, spec.class_definitions_query),
+                variables=Query(language, spec.variables_query),
+                dependent_variables=(
+                    Query(language, spec.dependent_variables_query)
+                    if spec.dependent_variables_query is not None
+                    else None
+                ),
             ),
             lock=asyncio.Lock(),
         )
@@ -192,6 +200,8 @@ class CodeParser:
         query: Query,
         root_node: Node,
         source_code: bytes,
+        variables: list[dict[str, list[Node]]],
+        dependent_variables: list[Node],
     ) -> tuple[list[_CapturedDefinition], SymbolReader]:
         """Capture definitions and collect their lexical context in the symbol walk."""
 
@@ -224,6 +234,18 @@ class CodeParser:
                 scope_name_fields=spec.scope_name_fields,
                 definitions={node.id for node, _, _ in matches},
                 bodies=bodies,
+                variables={
+                    node.id
+                    for captures in variables
+                    for capture in ("definition", "scope")
+                    for node in captures.get(capture, ())
+                },
+                dependent_variables={node.id for node in dependent_variables},
+                local_scopes=spec.local_scope_node_types,
+                class_bodies=spec.class_body_node_types,
+                variable_scopes=spec.scope_node_types | spec.variable_scope_node_types,
+                variable_groups=spec.variable_group_node_types,
+                variable_statements=spec.variable_statement_node_types,
             ),
         )
 
@@ -264,6 +286,87 @@ class CodeParser:
                 )
             )
         return definitions, symbols
+
+    @classmethod
+    def _bound_names(
+        cls, spec: LanguageSpec, target: Node, *, nested: bool = False
+    ) -> list[Node]:
+        """Return the name nodes that a declaration's target binds, in order."""
+
+        if target.type not in spec.variable_pattern_node_types:
+            # A pattern can also assign to an attribute or an item of an object.
+            return [] if nested and target.named_children else [target]
+        not_bound = [target.child_by_field_name(field) for field in ("key", "right")]
+        return [
+            name
+            for child in target.named_children
+            if child not in not_bound and not child.is_extra
+            for name in cls._bound_names(spec, child, nested=True)
+        ]
+
+    @classmethod
+    def _describe_variables(
+        cls,
+        spec: LanguageSpec,
+        variables: list[dict[str, list[Node]]],
+        source_code: bytes,
+        functions: list[_CapturedDefinition],
+        symbols: SymbolReader,
+    ) -> tuple[VariableDeclaration, ...]:
+        """Describe every module-level variable and class attribute."""
+
+        function_nodes = {function.node.id for function in functions}
+        bindings: dict[int, tuple[Node, str, Node, VariableContext]] = {}
+        for captures in variables:
+            definition = captures["definition"][0]
+            scope = captures.get("scope", captures["definition"])[0]
+            context = symbols.variable_contexts.get(scope.id)
+            if definition.id in function_nodes or context is None:
+                continue
+            for target in captures["target"]:
+                for node in cls._bound_names(spec, target):
+                    if "computed" in captures:
+                        name = (
+                            cls._text(captures["literal"][0], source_code)
+                            if "literal" in captures else "[computed]"
+                        )
+                    else:
+                        name = cls._text(node, source_code)
+                    # A parameter may match both accessibility and readonly.
+                    bindings[node.id] = (node, name, definition, context)
+
+        declarations: list[VariableDeclaration] = []
+        occurrences: dict[str, int] = {}
+        # A shared statement or enum can be large. Decode it only once.
+        sources: dict[int, str] = {}
+        for _, name, definition, context in sorted(
+            bindings.values(), key=lambda binding: binding[0].start_byte
+        ):
+            qualified_name = ".".join((*context.names, name))
+            occurrences[qualified_name] = occurrences.get(qualified_name, 0) + 1
+            if context.group is not None and context.group.id in symbols.dependent_groups:
+                definition = context.group
+            else:
+                # A constructor parameter is inside a local scope, and stands alone.
+                definition = symbols.variable_statements.get(definition.id, definition)
+            if definition.id not in sources:
+                sources[definition.id] = cls._text(definition, source_code)
+            declarations.append(
+                VariableDeclaration(
+                    name=name,
+                    qualified_name=qualified_name,
+                    kind="class attribute" if context.is_attribute else "constant",
+                    definition_discriminator=(
+                        f"occurrence:{occurrences[qualified_name]}"
+                    ),
+                    start_line=definition.start_point.row + 1,
+                    end_line=cls._line_end(definition),
+                    start_column=definition.start_point.column,
+                    end_column=definition.end_point.column,
+                    raw_code=sources[definition.id],
+                )
+            )
+        return tuple(declarations)
 
     @classmethod
     def _capture_call_sites(
@@ -329,11 +432,19 @@ class CodeParser:
         if root_node.has_error:
             logger.warning("Tree-sitter found syntax errors while parsing %s", file_path)
 
+        variables = [
+            captures for _, captures in QueryCursor(queries.variables).matches(root_node)
+        ]
         definitions, symbols = self._capture_definitions_and_symbols(
             language.spec,
             queries.function_definitions,
             root_node,
             source_code,
+            variables,
+            [] if queries.dependent_variables is None
+            else QueryCursor(queries.dependent_variables)
+            .captures(root_node)
+            .get("dependent", []),
         )
         owned_calls, unattributed_calls = self._capture_call_sites(
             language.spec,
@@ -376,7 +487,11 @@ class CodeParser:
                     source_code,
                 )
             ),
+            source_text=source_code.decode("utf-8", errors="replace"),
             symbols=symbols.symbols,
+            variables=self._describe_variables(
+                language.spec, variables, source_code, definitions, symbols
+            ),
         )
 
     async def parse_file(

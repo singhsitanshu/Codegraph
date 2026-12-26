@@ -30,19 +30,20 @@ function App() {
     },
   });
   const { activeRepo } = repository;
-  const [selectedNodeId, setSelectedNodeId] = useState(null);
+  // The definition, or the lines of a file, whose code is shown.
+  const [selectedSource, setSelectedSource] = useState(null);
   const [isGraphMaximized, setIsGraphMaximized] = useState(false);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
   useEffect(() => {
-    setSelectedNodeId(null);
+    setSelectedSource(null);
   }, [activeRepo]);
 
-  const closeCodePanel = useCallback(() => setSelectedNodeId(null), []);
+  const closeCodePanel = useCallback(() => setSelectedSource(null), []);
   const openFunctionCode = useCallback((_event, node) => {
     if (node.data?.nodeType === "Function") {
-      setSelectedNodeId(node.id);
+      setSelectedSource({ nodeId: node.id, lines: null });
     }
   }, []);
 
@@ -59,6 +60,7 @@ function App() {
           chat={chat}
           repository={repository}
           isGraphMaximized={isGraphMaximized}
+          onOpenDefinition={setSelectedSource}
         />
         <GraphPanel
           graph={graph}
@@ -71,7 +73,8 @@ function App() {
         />
       </div>
       <CodePanel
-        nodeId={selectedNodeId}
+        nodeId={selectedSource?.nodeId ?? null}
+        lines={selectedSource?.lines ?? null}
         repoName={activeRepo}
         onClose={closeCodePanel}
       />

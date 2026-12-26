@@ -57,3 +57,69 @@ test("event stream errors reject after reporting earlier text", async () => {
   );
   assert.deepEqual(updates, ["partial"]);
 });
+
+const SOURCE = {
+  definitions: [
+    {
+      node_id: "4:abc:12",
+      name: "Session.send",
+      kind: "function",
+      file_path: "src/sessions.py",
+      start_line: 10,
+      end_line: 42,
+      tokens: 312,
+    },
+  ],
+  tokens_used: 312,
+  token_limit: 8000,
+  limit_reached: false,
+};
+
+async function readJson(payload) {
+  const updates = [];
+  await readChatResponse(
+    {
+      headers: { get: () => "application/json" },
+      json: async () => payload,
+    },
+    (text, source) => updates.push([text, source]),
+  );
+  return updates;
+}
+
+test("JSON chat responses report the opened definitions with the answer", async () => {
+  const updates = await readJson({ response: "It retries.", source: SOURCE });
+
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0][0], "It retries.");
+  assert.deepEqual(updates[0][1].definitions, [
+    {
+      key: "4:abc:12",
+      nodeId: "4:abc:12",
+      name: "Session.send",
+      kind: "function",
+      lines: null,
+      location: "src/sessions.py:10",
+    },
+  ]);
+});
+
+test("missing or malformed source keeps the answer and claims nothing", async () => {
+  const malformed = [
+    undefined,
+    null,
+    "source",
+    {},
+    { ...SOURCE, definitions: null },
+    { ...SOURCE, definitions: [null] },
+    { ...SOURCE, definitions: [{ ...SOURCE.definitions[0], node_id: 12 }] },
+    { ...SOURCE, definitions: [{ ...SOURCE.definitions[0], kind: undefined }] },
+    { ...SOURCE, tokens_used: "312" },
+    { ...SOURCE, limit_reached: undefined },
+  ];
+  for (const source of malformed) {
+    assert.deepEqual(await readJson({ response: "Answer.", source }), [
+      ["Answer.", null],
+    ]);
+  }
+});

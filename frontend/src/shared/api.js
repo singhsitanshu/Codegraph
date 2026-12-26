@@ -110,18 +110,24 @@ export async function fetchRepositoryGraph(repoName, fetchImpl = fetch) {
   return response.json();
 }
 
+// Loads a definition's source, or only `lines` ({ start, end }, inclusive) when
+// the node is a file.
 export async function fetchNodeCode(
   nodeId,
   repoName,
-  { signal, fetchImpl = fetch } = {},
+  { lines, signal, fetchImpl = fetch } = {},
 ) {
   const normalizedNodeId = nodeId?.trim();
   const normalizedRepoName = repoName?.trim();
   if (!normalizedNodeId || !normalizedRepoName) {
-    throw new Error("A function and repository are required to load source code");
+    throw new Error("A definition and repository are required to load source code");
   }
 
   const query = new URLSearchParams({ repo_name: normalizedRepoName });
+  if (lines) {
+    query.set("start_line", lines.start);
+    query.set("end_line", lines.end);
+  }
   const response = await fetchImpl(
     `${API_BASE}/api/node/${encodeURIComponent(normalizedNodeId)}/code?${query}`,
     {
