@@ -389,6 +389,8 @@ async def delete_repository_graph(repo_name: str) -> None:
         repository_write_lock(repo_name),
         open_repository_graph_writer(repo_name) as graph,
     ):
+        # A delete can stop partway; the next push must then cluster again.
+        await graph.set_communities_current(False)
         await graph.delete_repository()
 
 

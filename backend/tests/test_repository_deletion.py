@@ -45,7 +45,10 @@ def test_delete_repository_graph_uses_scoped_detach_delete(delete_session) -> No
         repo_name="owner/repository",
     )
     delete_session.run.return_value.consume.assert_awaited_once_with()
-    delete_session.execute_write.assert_not_awaited()
+    # The community flag is cleared first, in case the delete stops partway.
+    delete_session.execute_write.assert_awaited_once()
+    names = [call[0] for call in delete_session.mock_calls]
+    assert names.index("execute_write") < names.index("run")
 
 
 def test_delete_all_repository_graphs_removes_only_scoped_nodes(delete_session) -> None:
