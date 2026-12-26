@@ -833,6 +833,7 @@ def test_unchanged_call_targets_skip_communities_and_write_updated_records(
     (written_file,) = _batches(transaction, MERGE_FILES_QUERY)
     assert written_file["symbols"] == encode_symbols(after.symbols)
     assert written_file["symbols"] != encode_symbols(before.symbols)
+    assert written_file["source_text"] == after.source_text
     (written_function,) = _batches(transaction, MERGE_FUNCTIONS_QUERY)
     assert written_function["entity_id"] == before.functions[0].entity_id
     assert written_function["raw_code"] == after.functions[0].raw_code
