@@ -7,11 +7,12 @@ parameters; nothing here touches the database.
 """
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from app.ingestion.call_resolution import CallResolver
 from app.parsing.parse_results import CallSite, IdentifiedFile, IdentifiedFunction
+from app.parsing.symbols.records import FileSymbols
 
 
 logger = logging.getLogger(__name__)
@@ -83,20 +84,22 @@ def resolve_calls(
     functions: list[dict[str, Any]],
     function_calls: dict[str, list[CallSite]],
     definitions: Iterable[dict[str, Any]],
-    files: Iterable[dict[str, Any]],
+    files: Iterable[dict[str, Any]] | Mapping[str, FileSymbols],
     repo_name: str,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, list[str]]]:
     """Map calls to Function IDs where the syntax proves which one is meant.
 
-    ``definitions`` and ``files`` describe the whole repository, not only the
-    callers. Calls that no evidence ties to a repository function become
-    external; a call that reaches several definitions of one name is recorded
-    as ambiguous on the caller instead of being linked to an arbitrary one.
+    ``definitions`` and ``files`` include targets outside the changed files.
+    ``files`` can also provide symbols by path. Calls without a known target
+    become external. Calls with several possible targets are marked ambiguous.
     """
 
-    resolver = CallResolver(
-        {file["path"]: file["symbols"] for file in files}, definitions, repo_name
+    symbols = (
+        files
+        if isinstance(files, Mapping)
+        else {file["path"]: file["symbols"] for file in files}
     )
+    resolver = CallResolver(symbols, definitions, repo_name)
     internal: dict[tuple[str, str], dict[str, Any]] = {}
     external: dict[tuple[str, str], dict[str, Any]] = {}
     ambiguous: dict[str, list[str]] = {}

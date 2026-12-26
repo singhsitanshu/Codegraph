@@ -12,19 +12,24 @@ from app.agent.code_queries import (
 )
 from app.graph.queries import GRAPH_QUERY, NODE_CODE_QUERY
 from app.graph.writer import (
+    COMMUNITIES_CURRENT_QUERY,
     DEFAULT_BATCH_SIZE,
     DELETE_FILES_QUERY,
     DELETE_ORPHAN_EXTERNAL_FUNCTIONS_QUERY,
     DELETE_OUTGOING_CALLS_QUERY,
     DELETE_REPOSITORY_QUERY,
     DELETE_STALE_FUNCTIONS_QUERY,
+    FETCH_CLUSTERED_STRUCTURE_QUERY,
     FETCH_EXISTING_DEFINITIONS_QUERY,
+    FETCH_FILE_PATHS_QUERY,
     FETCH_FILE_SYMBOLS_QUERY,
     MERGE_CALLS_QUERY,
     MERGE_EXTERNAL_CALLS_QUERY,
     MERGE_FILES_QUERY,
     MERGE_FUNCTIONS_QUERY,
     MERGE_REPOSITORY_TOKENS_QUERY,
+    SET_COMMUNITIES_CURRENT_QUERY,
+    STORE_SYMBOL_CHECKS_QUERY,
 )
 from app.ingestion import ingestion_progress
 from app.ingestion.batching import chunk_data
@@ -37,29 +42,58 @@ from app.parsing.entity_identity import generate_function_entity_id
 from app.parsing.parse_results import IdentifiedFile, IdentifiedFunction
 from app.parsing.parser import CodeParser
 from app.parsing.source_identity import identify_parsed_source
-from app.parsing.symbols.records import encode_symbols
+from app.parsing.symbols.records import STORED_FORMAT, encode_symbols
 
 
 REPO = "owner/repository-a"
 
 
-def _mock_driver(existing_definitions=None, existing_files=None):
+def _mock_driver(
+    existing_definitions=(), existing_files=(), *, communities_current=None, clustered_functions=()
+):
     transaction = MagicMock()
-    transaction.run = AsyncMock()
-    transaction.run.return_value.consume = AsyncMock()
+    write_result = MagicMock(consume=AsyncMock())
+
+    async def write(query, **parameters):
+        nonlocal communities_current
+        if query == SET_COMMUNITIES_CURRENT_QUERY:
+            communities_current = parameters["current"]
+        return write_result
+
+    transaction.run = AsyncMock(side_effect=write)
     session = MagicMock()
 
     async def execute_write(callback):
         await callback(transaction)
 
     session.execute_write = AsyncMock(side_effect=execute_write)
-    stored = {
-        FETCH_EXISTING_DEFINITIONS_QUERY: existing_definitions or [],
-        FETCH_FILE_SYMBOLS_QUERY: existing_files or [],
-    }
-
-    async def run(query, **_):
-        return MagicMock(data=AsyncMock(return_value=stored[query]))
+    async def run(query, *, repo_name, paths=(), symbols_format=None):
+        assert repo_name == REPO
+        match query:
+            case _ if query == FETCH_EXISTING_DEFINITIONS_QUERY:
+                rows = [row for row in existing_definitions if row["file_path"] in paths]
+            case _ if query == FETCH_FILE_PATHS_QUERY:
+                rows = [
+                    {
+                        "path": file["path"],
+                        "readable": file.get("symbols_checked_format", STORED_FORMAT) == symbols_format
+                        and file["symbols"] is not None,
+                        "unchecked_symbols": file["symbols"]
+                        if file.get("symbols_checked_format", STORED_FORMAT) is None
+                        else None,
+                    }
+                    for file in existing_files
+                    if file["path"] not in paths
+                ]
+            case _ if query == FETCH_FILE_SYMBOLS_QUERY:
+                rows = [file for file in existing_files if file["path"] in paths]
+            case _ if query == FETCH_CLUSTERED_STRUCTURE_QUERY:
+                rows = [row for row in clustered_functions if row["file_path"] in paths]
+            case _ if query == COMMUNITIES_CURRENT_QUERY:
+                rows = [{"current": communities_current}] if communities_current is not None else [{}]
+            case _:
+                raise AssertionError(query)
+        return MagicMock(data=AsyncMock(return_value=rows))
 
     session.run = AsyncMock(side_effect=run)
     session_context = MagicMock()
@@ -220,17 +254,23 @@ def test_three_pass_write_receives_repository_scope() -> None:
     )
 
     assert [call.args[0] for call in transaction.run.await_args_list] == [
+        SET_COMMUNITIES_CURRENT_QUERY,
         DELETE_REPOSITORY_QUERY,
         MERGE_REPOSITORY_TOKENS_QUERY,
         MERGE_FILES_QUERY,
         MERGE_FUNCTIONS_QUERY,
         MERGE_EXTERNAL_CALLS_QUERY,
+        SET_COMMUNITIES_CURRENT_QUERY,
     ]
     session.run.assert_not_awaited()
-    assert transaction.run.await_args_list[2].kwargs["batch"] == [
-        {"path": "src/example.py", "symbols": encode_symbols(parsed_file.symbols)}
+    assert _batches(transaction, MERGE_FILES_QUERY) == [
+        {
+            "path": "src/example.py",
+            "symbols": encode_symbols(parsed_file.symbols),
+            "symbols_checked_format": STORED_FORMAT,
+        }
     ]
-    assert transaction.run.await_args_list[3].kwargs["batch"] == [
+    assert _batches(transaction, MERGE_FUNCTIONS_QUERY) == [
         {
             "entity_id": entity_id,
             "name": "example",
@@ -248,7 +288,7 @@ def test_three_pass_write_receives_repository_scope() -> None:
             "embedding": [0.1, 0.2, 0.3],
         }
     ]
-    assert transaction.run.await_args_list[4].kwargs["batch"] == [
+    assert _batches(transaction, MERGE_EXTERNAL_CALLS_QUERY) == [
         {
             "caller_id": entity_id,
             "target_name": "external_call",
@@ -425,9 +465,9 @@ def test_large_repository_uses_one_transaction_per_micro_batch() -> None:
         repo_name="owner/large-repository",
     )
 
-    # One replacement, one token baseline, three file chunks, three function
-    # chunks, no calls.
-    assert session.execute_write.await_count == 8
+    # Two community flag writes, one replacement, one token baseline, three
+    # file chunks, three function chunks, no calls.
+    assert session.execute_write.await_count == 10
     batch_calls = [
         call
         for call in transaction.run.await_args_list
@@ -476,11 +516,19 @@ def test_incremental_write_replaces_only_affected_files() -> None:
     )
 
     assert session.run.await_args_list == [
-        expected_call(query, repo_name=REPO, paths=["src/a.py", "src/gone.py"])
-        for query in (FETCH_EXISTING_DEFINITIONS_QUERY, FETCH_FILE_SYMBOLS_QUERY)
+        expected_call(
+            FETCH_FILE_PATHS_QUERY,
+            repo_name=REPO,
+            paths=["src/a.py", "src/gone.py"],
+            symbols_format=STORED_FORMAT,
+        ),
+        expected_call(FETCH_FILE_SYMBOLS_QUERY, repo_name=REPO, paths=["src/other.py"]),
+        expected_call(FETCH_EXISTING_DEFINITIONS_QUERY, repo_name=REPO, paths=["src/other.py"]),
+        expected_call(COMMUNITIES_CURRENT_QUERY, repo_name=REPO),
     ]
     runs = transaction.run.await_args_list
     assert [call.args[0] for call in runs] == [
+        SET_COMMUNITIES_CURRENT_QUERY,
         DELETE_FILES_QUERY,
         DELETE_STALE_FUNCTIONS_QUERY,
         DELETE_OUTGOING_CALLS_QUERY,
@@ -488,12 +536,14 @@ def test_incremental_write_replaces_only_affected_files() -> None:
         MERGE_FUNCTIONS_QUERY,
         MERGE_CALLS_QUERY,
         DELETE_ORPHAN_EXTERNAL_FUNCTIONS_QUERY,
+        SET_COMMUNITIES_CURRENT_QUERY,
     ]
-    assert runs[0].kwargs["paths"] == ["src/gone.py"]
-    assert runs[1].kwargs["paths"] == ["src/a.py", "src/gone.py"]
-    assert runs[1].kwargs["entity_ids"] == [caller_id]
-    assert runs[2].kwargs["paths"] == ["src/a.py"]
-    assert runs[5].kwargs["batch"] == [
+    assert runs[1].kwargs["paths"] == ["src/gone.py"]
+    assert runs[2].kwargs["paths"] == ["src/a.py", "src/gone.py"]
+    assert runs[2].kwargs["entity_ids"] == [caller_id]
+    assert runs[3].kwargs["paths"] == ["src/a.py"]
+    assert all(call.kwargs["repo_name"] == REPO for call in runs)
+    assert _batches(transaction, MERGE_CALLS_QUERY) == [
         {
             "caller_id": caller_id,
             "target_id": existing_id,
@@ -508,26 +558,36 @@ def test_incremental_write_replaces_only_affected_files() -> None:
 def test_unreadable_stored_symbols_are_skipped(
     stored: str | None, caplog: pytest.LogCaptureFixture
 ) -> None:
-    driver, _, transaction = _mock_driver([], [{"path": "src/other.py", "symbols": stored}])
+    driver, _, transaction = _mock_driver(
+        existing_files=[{
+            "path": "src/other.py", "symbols": stored, "symbols_checked_format": None,
+        }],
+    )
     changed = _parse("src/a.py", "from src.other import shared\ndef caller():\n    shared()\n")
 
     _apply_changes(driver, [changed], deleted_file_paths=[])
 
     queries = [call.args[0] for call in transaction.run.await_args_list]
     assert MERGE_EXTERNAL_CALLS_QUERY in queries and MERGE_CALLS_QUERY not in queries
-    assert "1 of 1 stored files" in caplog.text
+    assert "1 stored files" in caplog.text
 
 
 def test_incremental_cleanup_queries_stay_repository_scoped() -> None:
     for query in (
+        COMMUNITIES_CURRENT_QUERY,
+        FETCH_CLUSTERED_STRUCTURE_QUERY,
         FETCH_EXISTING_DEFINITIONS_QUERY,
+        FETCH_FILE_PATHS_QUERY,
         FETCH_FILE_SYMBOLS_QUERY,
         DELETE_FILES_QUERY,
         DELETE_STALE_FUNCTIONS_QUERY,
         DELETE_OUTGOING_CALLS_QUERY,
         DELETE_ORPHAN_EXTERNAL_FUNCTIONS_QUERY,
+        SET_COMMUNITIES_CURRENT_QUERY,
+        STORE_SYMBOL_CHECKS_QUERY,
     ):
-        assert "{repo_name: $repo_name}" in query
+        assert "{repo_name: $repo_name" in query
+    assert "target.repo_name = $repo_name" in FETCH_CLUSTERED_STRUCTURE_QUERY
     assert "fn.entity_id IS NULL" in DELETE_STALE_FUNCTIONS_QUERY
 
 
