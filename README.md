@@ -456,6 +456,7 @@ Codegraph/
 │   │   ├── webhooks/       # GitHub webhook route, signature check, push events, and pipeline
 │   │   ├── config.py       # Backend settings
 │   │   ├── tokens.py       # Token counting shared by ingestion and agent metrics
+│   │   ├── workers.py      # Checkout work in threads that finishes before its caller unwinds
 │   │   ├── http_errors.py  # Neo4j failures as HTTP errors, shared by routes
 │   │   └── main.py         # ASGI entrypoint: lifespan, CORS, and feature routers
 │   ├── tests/              # Backend unit/API/integration tests

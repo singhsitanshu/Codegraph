@@ -415,44 +415,49 @@ def test_downloaded_repository_is_removed_when_the_scope_fails() -> None:
     assert not extracted_roots[0].parent.exists()
 
 
+async def _reached(started: asyncio.Event, task: asyncio.Task) -> None:
+    """Wait for a worker to start, reporting an ingestion that ends before it does."""
+
+    waiter = asyncio.create_task(started.wait())
+    await asyncio.wait((waiter, task), return_when=asyncio.FIRST_COMPLETED)
+    if not waiter.done():
+        waiter.cancel()
+        pytest.fail(f"ingestion ended early: {task!r}")
+
+
 @pytest.mark.parametrize("cancellation", ["task", "scope", "shutdown"])
-def test_cancelled_ingestion_drains_identification_before_removing_checkout(
+@pytest.mark.parametrize("stage", ["discover", "read", "identify"])
+def test_cancelled_ingestion_drains_its_worker_before_removing_checkout(
+    stage: str,
     cancellation: str,
 ) -> None:
-    source = "def example(): pass\n"
-    client_context = _archive_client(("psf-requests-sha/src/example.py", source))
+    source = b"def example(): pass\n"
+    client_context = _archive_client(("psf-requests-sha/src/example.py", source.decode()))
     repository = GitHubRepository("psf", "requests")
-
-    async def parse(file_paths: list[str]):
-        yield ParsedFileProgress(
-            index=0, processed=1, total=1, source_tokens=4,
-            result=ParsedSource(
-                file_path=file_paths[0],
-                language="python",
-                defined_classes=(),
-                functions=(),
-                declarations=(),
-                unattributed_calls=(),
-                outgoing_calls=(),
-            ),
-        )
+    owner, name = {
+        "discover": (repository_ingestion, "discover_repository_source_files"),
+        "read": (Path, "read_bytes"),
+        "identify": (repository_ingestion, "identify_repository_files"),
+    }[stage]
+    work = getattr(owner, name)
 
     async def scenario() -> None:
         loop = asyncio.get_running_loop()
-        loop_thread = get_ident()
         started = asyncio.Event()
         release = Event()
-        roots: list[Path] = []
-        read_source: list[str] = []
+        checkouts: list[Path] = []
+        sources_after_cancellation: list[bytes] = []
         scope = CancelScope()
 
-        def identify(_sources, root, *, repository):
-            roots.append(root)
+        def blocked_work(*args, **kwargs):
+            path = args[1] if stage == "identify" else args[0]
+            source_file = path if stage == "read" else path / "src" / "example.py"
+            checkouts.append(source_file.parents[2])
             loop.call_soon_threadsafe(started.set)
-            assert get_ident() != loop_thread
-            release.wait()
-            read_source.append((root / "src" / "example.py").read_text(encoding="utf-8"))
-            return []
+            assert release.wait(10)
+            with source_file.open("rb") as opened:
+                sources_after_cancellation.append(opened.read())
+            return work(*args, **kwargs)
 
         async def consume() -> None:
             with scope:
@@ -464,13 +469,13 @@ def test_cancelled_ingestion_drains_identification_before_removing_checkout(
 
         with (
             patch("app.ingestion.github_download.httpx.AsyncClient", return_value=client_context),
-            patch.object(repository_ingestion, "parse_changed_files_with_progress", new=parse),
-            patch.object(repository_ingestion, "identify_repository_files", new=identify),
+            patch("app.parsing.batch_parsing.count_tokens", return_value=4),
+            patch.object(owner, name, new=blocked_work),
             patch.object(repository_ingestion, "rebuild_repository_graph_with_progress") as rebuild,
         ):
             task = asyncio.create_task(consume())
             try:
-                await started.wait()
+                await _reached(started, task)
                 if cancellation == "scope":
                     scope.cancel()
                 elif cancellation == "shutdown":
@@ -479,12 +484,11 @@ def test_cancelled_ingestion_drains_identification_before_removing_checkout(
                         pending.cancel("client disconnected")
                 else:
                     task.cancel("client disconnected")
-                await asyncio.sleep(0)
+                await asyncio.sleep(0.05)
                 if cancellation == "shutdown":
-                    task.cancel("second cancellation")
-                    for _ in range(4):
-                        await asyncio.sleep(0)
-                assert roots[0].exists()
+                    task.cancel("client disconnected again")
+                    await asyncio.sleep(0.05)
+                assert checkouts[0].exists()
                 assert not task.done()
             finally:
                 release.set()
@@ -496,8 +500,56 @@ def test_cancelled_ingestion_drains_identification_before_removing_checkout(
                 with pytest.raises(asyncio.CancelledError, match="client disconnected"):
                     await task
 
-        assert read_source == [source]
-        assert not roots[0].parent.exists()
+        assert sources_after_cancellation == [source]
+        assert not checkouts[0].exists()
         rebuild.assert_not_called()
 
-    asyncio.run(scenario())
+    asyncio.run(asyncio.wait_for(scenario(), 20))
+
+
+def test_ingestion_closed_while_parsing_drains_reads_before_removing_checkout() -> None:
+    client_context = _archive_client(
+        ("psf-requests-sha/first.py", "def first(): pass\n"),
+        ("psf-requests-sha/second.py", "def second(): pass\n"),
+    )
+    repository = GitHubRepository("psf", "requests")
+    read_bytes = Path.read_bytes
+
+    async def scenario() -> None:
+        loop = asyncio.get_running_loop()
+        started = asyncio.Event()
+        release = Event()
+        checkouts: list[Path] = []
+        completed_reads: list[bytes] = []
+
+        def read(path: Path) -> bytes:
+            if path.name == "second.py":
+                checkouts.append(path.parents[1])
+                loop.call_soon_threadsafe(started.set)
+                assert release.wait(10)
+                completed_reads.append(read_bytes(path))
+            return read_bytes(path)
+
+        with (
+            patch("app.ingestion.github_download.httpx.AsyncClient", return_value=client_context),
+            patch("app.parsing.batch_parsing.count_tokens", return_value=4),
+            patch.object(Path, "read_bytes", new=read),
+        ):
+            events = repository_ingestion.ingest_github_repository(repository)
+            async for event in events:
+                if event.status == "Parsing files (1/2)...":
+                    break
+            await started.wait()
+            closing = asyncio.create_task(events.aclose())
+            try:
+                await asyncio.sleep(0.05)
+                assert checkouts[0].exists()
+                assert not closing.done()
+            finally:
+                release.set()
+            await closing
+
+        assert completed_reads == [b"def second(): pass\n"]
+        assert not checkouts[0].exists()
+
+    asyncio.run(asyncio.wait_for(scenario(), 20))
