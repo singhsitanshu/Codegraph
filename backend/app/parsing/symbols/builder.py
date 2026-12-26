@@ -90,6 +90,46 @@ class LexicalNodes:
     """IDs of the captured definitions."""
     bodies: Mapping[int, int]
     """The definition that each captured body belongs to, by node ID."""
+    variables: Set[int]
+    """IDs of the nodes that declare variables or anchor their scope lookup."""
+    dependent_variables: Set[int]
+    """IDs of the nodes that make a variable's value depend on its group."""
+    local_scopes: frozenset[str]
+    class_bodies: frozenset[str]
+    variable_scopes: frozenset[str]
+    """Scopes that name variables, including the ones that name functions."""
+    variable_groups: frozenset[str]
+    variable_statements: frozenset[str]
+
+    def inside(self, names: tuple[str, ...], scope: Node) -> tuple[str, ...]:
+        """Add the name of ``scope``, if it has one, to the names around it."""
+
+        for field in self.scope_name_fields:
+            name = scope.child_by_field_name(field)
+            if name is not None:
+                return (*names, text(name))
+        return names
+
+
+@dataclass(frozen=True, slots=True)
+class VariableContext:
+    """What encloses a node outside of any code that runs locally."""
+
+    names: tuple[str, ...] = ()
+    is_attribute: bool = False
+    group: Node | None = None
+
+    def inside(self, node: Node, lexical: LexicalNodes) -> "VariableContext | None":
+        """Return the context of the children of ``node``, or ``None`` if they are local."""
+
+        kind = node.type
+        if kind in lexical.local_scopes:
+            return None
+        return VariableContext(
+            lexical.inside(self.names, node) if kind in lexical.variable_scopes else self.names,
+            self.is_attribute or kind in lexical.class_bodies,
+            node if kind in lexical.variable_groups else self.group,
+        )
 
 
 class SymbolReader:
@@ -110,6 +150,11 @@ class SymbolReader:
         self._scope_of_call: dict[int, int] = {}
         self.owner_of_call: dict[int, int | None] = {}
         self.enclosing_names: dict[int, tuple[str, ...]] = {}
+        self.variable_contexts: dict[int, VariableContext] = {}
+        """The context of each requested variable node that is not local."""
+        self.variable_statements: dict[int, Node] = {}
+        """The whole statement around those nodes."""
+        self.dependent_groups: set[int] = set()
         self._class_nodes: dict[tuple[int, str], int] = {}
         # Members and globals written inside a function, described by its locals.
         self._outer_values: list[tuple[int, str, str, int, bool]] = []
@@ -117,9 +162,17 @@ class SymbolReader:
 
         # Carry lexical context down the tree because Tree-sitter finds parents
         # by searching from the root.
-        stack: list[tuple[Node, int, int | None, tuple[str, ...]]] = [(root, 0, None, ())]
+        variable_kinds = (
+            lexical.local_scopes
+            | lexical.class_bodies
+            | lexical.variable_scopes
+            | lexical.variable_groups
+        )
+        stack: list[
+            tuple[Node, int, int | None, tuple[str, ...], VariableContext | None, str, Node]
+        ] = [(root, 0, None, (), VariableContext(), "", root)]
         while stack:
-            node, scope, owner, names = stack.pop()
+            node, scope, owner, names, variable, parent_kind, statement = stack.pop()
             kind = node.type
             node_id = node.id
             visit = self.visitors.get(kind)
@@ -137,13 +190,20 @@ class SymbolReader:
                 # A captured body inside this boundary can establish a new owner.
                 owner = None
             if kind in lexical.scopes:
-                for field in lexical.scope_name_fields:
-                    name = node.child_by_field_name(field)
-                    if name is not None:
-                        names = (*names, text(name))
-                        break
+                names = lexical.inside(names, node)
+            if variable is not None:
+                # ``a = b = 1`` nests one assignment in another; keep all of it.
+                if parent_kind != kind and parent_kind not in lexical.variable_statements:
+                    statement = node
+                if node_id in lexical.variables:
+                    self.variable_contexts[node_id] = variable
+                    self.variable_statements[node_id] = statement
+                if node_id in lexical.dependent_variables and variable.group is not None:
+                    self.dependent_groups.add(variable.group.id)
+                if kind in variable_kinds:
+                    variable = variable.inside(node, lexical)
             for child in reversed(node.children):
-                stack.append((child, scope, owner, names))
+                stack.append((child, scope, owner, names, variable, kind, statement))
         self.symbols = self._finish()
 
     def scope_of_call(self, call: Node) -> int:

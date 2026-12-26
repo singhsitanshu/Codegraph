@@ -17,7 +17,7 @@ from app.parsing.parse_results import (
     VariableDeclaration,
     field_values,
 )
-from app.parsing.symbols.builder import LexicalNodes, SymbolReader
+from app.parsing.symbols.builder import LexicalNodes, SymbolReader, VariableContext
 
 
 logger = logging.getLogger(__name__)
@@ -138,29 +138,6 @@ class CodeParser:
         )
 
     @classmethod
-    def _lexical_scope(
-        cls,
-        spec: LanguageSpec,
-        node_types: frozenset[str],
-        definition: Node,
-        source_code: bytes,
-    ) -> list[str]:
-        """Collect named enclosing nodes of these types, outermost first."""
-
-        scope: list[str] = []
-        parent = definition.parent
-        while parent is not None:
-            if parent.type in node_types:
-                for field in spec.scope_name_fields:
-                    name = parent.child_by_field_name(field)
-                    if name is not None:
-                        scope.append(cls._text(name, source_code))
-                        break
-            parent = parent.parent
-        scope.reverse()
-        return scope
-
-    @classmethod
     def _definition_body(cls, spec: LanguageSpec, definition: Node) -> Node | None:
         if definition.type in spec.assigned_function_node_types:
             value = definition.child_by_field_name("value")
@@ -223,6 +200,8 @@ class CodeParser:
         query: Query,
         root_node: Node,
         source_code: bytes,
+        variables: list[dict[str, list[Node]]],
+        dependent_variables: list[Node],
     ) -> tuple[list[_CapturedDefinition], SymbolReader]:
         """Capture definitions and collect their lexical context in the symbol walk."""
 
@@ -255,6 +234,18 @@ class CodeParser:
                 scope_name_fields=spec.scope_name_fields,
                 definitions={node.id for node, _, _ in matches},
                 bodies=bodies,
+                variables={
+                    node.id
+                    for captures in variables
+                    for capture in ("definition", "scope")
+                    for node in captures.get(capture, ())
+                },
+                dependent_variables={node.id for node in dependent_variables},
+                local_scopes=spec.local_scope_node_types,
+                class_bodies=spec.class_body_node_types,
+                variable_scopes=spec.scope_node_types | spec.variable_scope_node_types,
+                variable_groups=spec.variable_group_node_types,
+                variable_statements=spec.variable_statement_node_types,
             ),
         )
 
@@ -313,45 +304,24 @@ class CodeParser:
             for name in cls._bound_names(spec, child, nested=True)
         ]
 
-    @staticmethod
-    def _enclosing(node: Node, node_types: frozenset[str]) -> Node | None:
-        """Return the nearest node of these types that contains ``node``."""
-
-        parent = node.parent
-        while parent is not None and parent.type not in node_types:
-            parent = parent.parent
-        return parent
-
     @classmethod
-    def _capture_variables(
+    def _describe_variables(
         cls,
         spec: LanguageSpec,
-        queries: _LanguageQueries,
-        root_node: Node,
+        variables: list[dict[str, list[Node]]],
         source_code: bytes,
         functions: list[_CapturedDefinition],
+        symbols: SymbolReader,
     ) -> tuple[VariableDeclaration, ...]:
         """Describe every module-level variable and class attribute."""
 
         function_nodes = {function.node.id for function in functions}
-        groups: dict[int, Node] = {}
-        if queries.dependent_variables is not None:
-            for nodes in QueryCursor(queries.dependent_variables).captures(
-                root_node
-            ).values():
-                for node in nodes:
-                    group = cls._enclosing(node, spec.variable_group_node_types)
-                    if group is not None:
-                        groups[group.id] = group
-
-        bindings: dict[int, tuple[Node, str, Node, Node]] = {}
-        for _, captures in QueryCursor(queries.variables).matches(root_node):
+        bindings: dict[int, tuple[Node, str, Node, VariableContext]] = {}
+        for captures in variables:
             definition = captures["definition"][0]
             scope = captures.get("scope", captures["definition"])[0]
-            if (
-                definition.id in function_nodes
-                or cls._enclosing(scope, spec.local_scope_node_types) is not None
-            ):
+            context = symbols.variable_contexts.get(scope.id)
+            if definition.id in function_nodes or context is None:
                 continue
             for target in captures["target"]:
                 for node in cls._bound_names(spec, target):
@@ -363,45 +333,29 @@ class CodeParser:
                     else:
                         name = cls._text(node, source_code)
                     # A parameter may match both accessibility and readonly.
-                    bindings[node.id] = (node, name, definition, scope)
+                    bindings[node.id] = (node, name, definition, context)
 
-        variables: list[VariableDeclaration] = []
+        declarations: list[VariableDeclaration] = []
         occurrences: dict[str, int] = {}
         # A shared statement or enum can be large. Decode it only once.
         sources: dict[int, str] = {}
-        for _, name, definition, scope in sorted(
+        for _, name, definition, context in sorted(
             bindings.values(), key=lambda binding: binding[0].start_byte
         ):
-            qualified_name = ".".join(
-                [
-                    *cls._lexical_scope(
-                        spec,
-                        spec.scope_node_types | spec.variable_scope_node_types,
-                        scope,
-                        source_code,
-                    ),
-                    name,
-                ]
-            )
+            qualified_name = ".".join((*context.names, name))
             occurrences[qualified_name] = occurrences.get(qualified_name, 0) + 1
-            is_attribute = (
-                cls._enclosing(scope, spec.class_body_node_types) is not None
-            )
-            # ``a = b = 1`` nests one assignment in another; keep all of it.
-            while definition.parent.type == definition.type:
-                definition = definition.parent
-            if definition.parent.type in spec.variable_statement_node_types:
-                definition = definition.parent
-            group = cls._enclosing(definition, spec.variable_group_node_types)
-            if group is not None and group.id in groups:
-                definition = group
+            if context.group is not None and context.group.id in symbols.dependent_groups:
+                definition = context.group
+            else:
+                # A constructor parameter is inside a local scope, and stands alone.
+                definition = symbols.variable_statements.get(definition.id, definition)
             if definition.id not in sources:
                 sources[definition.id] = cls._text(definition, source_code)
-            variables.append(
+            declarations.append(
                 VariableDeclaration(
                     name=name,
                     qualified_name=qualified_name,
-                    kind="class attribute" if is_attribute else "constant",
+                    kind="class attribute" if context.is_attribute else "constant",
                     definition_discriminator=(
                         f"occurrence:{occurrences[qualified_name]}"
                     ),
@@ -412,7 +366,7 @@ class CodeParser:
                     raw_code=sources[definition.id],
                 )
             )
-        return tuple(variables)
+        return tuple(declarations)
 
     @classmethod
     def _capture_call_sites(
@@ -478,11 +432,19 @@ class CodeParser:
         if root_node.has_error:
             logger.warning("Tree-sitter found syntax errors while parsing %s", file_path)
 
+        variables = [
+            captures for _, captures in QueryCursor(queries.variables).matches(root_node)
+        ]
         definitions, symbols = self._capture_definitions_and_symbols(
             language.spec,
             queries.function_definitions,
             root_node,
             source_code,
+            variables,
+            [] if queries.dependent_variables is None
+            else QueryCursor(queries.dependent_variables)
+            .captures(root_node)
+            .get("dependent", []),
         )
         owned_calls, unattributed_calls = self._capture_call_sites(
             language.spec,
@@ -526,8 +488,8 @@ class CodeParser:
                 )
             ),
             symbols=symbols.symbols,
-            variables=self._capture_variables(
-                language.spec, queries, root_node, source_code, definitions
+            variables=self._describe_variables(
+                language.spec, variables, source_code, definitions, symbols
             ),
         )
 
