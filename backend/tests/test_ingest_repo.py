@@ -415,9 +415,9 @@ def test_downloaded_repository_is_removed_when_the_scope_fails() -> None:
     assert not extracted_roots[0].parent.exists()
 
 
-@pytest.mark.parametrize("cancel_scope", [False, True])
+@pytest.mark.parametrize("cancellation", ["task", "scope", "shutdown"])
 def test_cancelled_ingestion_drains_identification_before_removing_checkout(
-    cancel_scope: bool,
+    cancellation: str,
 ) -> None:
     source = "def example(): pass\n"
     client_context = _archive_client(("psf-requests-sha/src/example.py", source))
@@ -471,17 +471,25 @@ def test_cancelled_ingestion_drains_identification_before_removing_checkout(
             task = asyncio.create_task(consume())
             try:
                 await started.wait()
-                if cancel_scope:
+                if cancellation == "scope":
                     scope.cancel()
+                elif cancellation == "shutdown":
+                    # Loop shutdown cancels every task, including any worker task.
+                    for pending in asyncio.all_tasks() - {asyncio.current_task()}:
+                        pending.cancel("client disconnected")
                 else:
                     task.cancel("client disconnected")
                 await asyncio.sleep(0)
+                if cancellation == "shutdown":
+                    task.cancel("second cancellation")
+                    for _ in range(4):
+                        await asyncio.sleep(0)
                 assert roots[0].exists()
                 assert not task.done()
             finally:
                 release.set()
 
-            if cancel_scope:
+            if cancellation == "scope":
                 await task
                 assert scope.cancelled_caught
             else:

@@ -2,10 +2,13 @@
 
 import asyncio
 import io
+import logging
 import tempfile
 import zipfile
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from contextvars import copy_context
+from functools import partial
 from pathlib import Path
 from urllib.parse import quote
 
@@ -22,6 +25,7 @@ GITHUB_HEADERS = {
     "User-Agent": "code-knowledge-graph-agent",
     "X-GitHub-Api-Version": "2022-11-28",
 }
+logger = logging.getLogger(__name__)
 
 
 async def run_checkout_worker[**P, T](
@@ -29,19 +33,19 @@ async def run_checkout_worker[**P, T](
 ) -> T:
     """Wait for a checkout worker to finish before cancellation unwinds its scope."""
 
-    worker = asyncio.create_task(asyncio.to_thread(function, *args, **kwargs))
+    # An executor future can survive shutdown cancelling all asyncio tasks.
+    call = partial(copy_context().run, function, *args, **kwargs)
+    worker = asyncio.get_running_loop().run_in_executor(None, call)
     try:
         return await asyncio.shield(worker)
     except asyncio.CancelledError:
         # The thread can still use the checkout after its caller is cancelled.
         with CancelScope(shield=True):
             while not worker.done():
-                try:
+                with suppress(asyncio.CancelledError):
                     await asyncio.wait((worker,))
-                except asyncio.CancelledError:
-                    continue
-            if not worker.cancelled():
-                worker.exception()
+        if not worker.cancelled() and (error := worker.exception()) is not None:
+            logger.warning("Checkout worker failed during cancellation", exc_info=error)
         raise
 
 
