@@ -8,12 +8,18 @@ from uuid import uuid4
 from neo4j import Driver, Record
 
 from app.graph.queries import (
+    GRAPH_NODE_PROPERTIES,
     GRAPH_QUERY,
     GraphNode,
     RepositoryGraph,
     fetch_repository_graph,
 )
 from app.graph.view import serialize_node
+from app.graph.writer import (
+    MERGE_EXTERNAL_CALLS_QUERY,
+    MERGE_FILES_QUERY,
+    MERGE_FUNCTIONS_QUERY,
+)
 
 
 def _node(
@@ -40,18 +46,21 @@ def test_graph_read_returns_only_projected_columns_after_the_limit() -> None:
     )
     assert not re.search(r"\bproperties\s*\(\s*[nm]\s*\)", projection)
 
-    omitted = {"source_text", "raw_code", "embedding", "symbols"}
-    omitted_name = r"\b(?:source_text|raw_code|embedding|symbols)\b"
-    for node in ("n", "m"):
-        node_map = re.search(
-            rf"\b{node}\s*\{{([^}}]*)\}}\s+as\s+{node}_properties\b", projection
-        )
-        assert node_map is not None
-        null_keys = re.findall(rf"({omitted_name})\s*:\s*null\s*(?=,|$)", node_map[1])
-        assert set(null_keys) == omitted
+    # ``.*`` reads large properties from disk even when they are then dropped.
+    assert ".*" not in projection
+    assert not re.search(r"\b(?:source_text|raw_code|embedding|symbols)\b", projection)
 
-    returned_values = re.sub(rf"{omitted_name}\s*:\s*null\s*(?=[,}}])", "", projection)
-    assert not re.search(omitted_name, returned_values)
+
+def test_graph_read_names_every_small_stored_property() -> None:
+    stored = {"repo_name", "leiden_community"}
+    for query in (MERGE_FILES_QUERY, MERGE_FUNCTIONS_QUERY, MERGE_EXTERNAL_CALLS_QUERY):
+        stored |= set(re.findall(r"\b(?:f|fn|target)\.(\w+) =", query))
+        for keys in re.findall(r"MERGE \((?:f|fn|target):\w+ \{([^}]*)\}", query):
+            stored |= set(re.findall(r"(\w+):", keys))
+
+    large = {"source_text", "raw_code", "embedding", "symbols"}
+    assert large < stored
+    assert set(GRAPH_NODE_PROPERTIES) == stored - large
 
 
 def test_graph_read_preserves_file_first_rows_at_the_cap(live_neo4j: Driver) -> None:

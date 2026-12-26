@@ -14,10 +14,31 @@ from neo4j import Record
 from app.database.driver import get_neo4j_driver
 
 
-# The graph payload omits these large properties, so keep their values in Neo4j.
-_GRAPH_NODE_OMISSIONS = ", ".join(
-    f"{name}: null" for name in ("source_text", "raw_code", "embedding", "symbols")
+# Named one by one because ``.*`` reads every property from disk for each row,
+# even those it then drops: file sources, code, embeddings and symbols.
+GRAPH_NODE_PROPERTIES = (
+    "repo_name",
+    "name",
+    "path",
+    "updated_at",
+    "symbols_checked_format",
+    "entity_id",
+    "qualified_name",
+    "file",
+    "file_path",
+    "language",
+    "signature",
+    "definition_discriminator",
+    "start_line",
+    "end_line",
+    "start_column",
+    "end_column",
+    "ambiguous_calls",
+    "leiden_community",
+    "external",
+    "is_external",
 )
+_GRAPH_NODE_PROJECTION = ", ".join(f".{name}" for name in GRAPH_NODE_PROPERTIES)
 
 # UNION ALL streams the file branch before the distinct function branch.
 # OPTIONAL MATCH expands from files, preserving the order functions are first found.
@@ -43,13 +64,13 @@ WITH n, r, m, n_community, m_community
 LIMIT 200
 RETURN elementId(n) AS n_id,
        labels(n) AS n_labels,
-       n {{.*, {_GRAPH_NODE_OMISSIONS}}} AS n_properties,
+       n {{{_GRAPH_NODE_PROJECTION}}} AS n_properties,
        elementId(r) AS r_id,
        type(r) AS r_type,
        properties(r) AS r_properties,
        elementId(m) AS m_id,
        labels(m) AS m_labels,
-       m {{.*, {_GRAPH_NODE_OMISSIONS}}} AS m_properties,
+       m {{{_GRAPH_NODE_PROJECTION}}} AS m_properties,
        n_community.name AS n_community_name,
        n_community.description AS n_community_description,
        m_community.name AS m_community_name,
@@ -108,7 +129,7 @@ def _graph_node(record: Record, key: str) -> GraphNode:
     return GraphNode(
         element_id=record[f"{key}_id"],
         labels=frozenset(record[f"{key}_labels"]),
-        # Neo4j never stores nulls: these are the properties the query dropped.
+        # Neo4j never stores nulls: these are properties the node does not have.
         properties={
             name: value
             for name, value in record[f"{key}_properties"].items()
