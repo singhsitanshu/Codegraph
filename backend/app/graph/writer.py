@@ -6,11 +6,14 @@ lexical scopes remain separate graph nodes. Callers pass ready records; this
 module only runs repository-scoped queries.
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from time import monotonic
 from typing import Any
 
 from neo4j import AsyncSession
+from neo4j.exceptions import DriverError, Neo4jError
 
 from app.database.driver import get_neo4j_driver
 from app.graph.repository_lock import repository_write_lock
@@ -18,19 +21,21 @@ from app.graph.repository_lock import repository_write_lock
 
 # Cap records per transaction to limit transaction size and commit round trips.
 DEFAULT_BATCH_SIZE = 512
+DELETE_BATCH_SIZE = 1000
+DELETE_RETRY_WINDOW = 30.0
 
-DELETE_REPOSITORY_QUERY = """
+DELETE_REPOSITORY_QUERY = f"""
 MATCH (node)
 WHERE (node:Repository OR node:File OR node:Function OR node:ExternalFunction
        OR node:Community)
   AND node.repo_name = $repo_name
-DETACH DELETE node
+CALL (node) {{ DETACH DELETE node }} IN TRANSACTIONS OF {DELETE_BATCH_SIZE} ROWS
 """
 
-DELETE_ALL_REPOSITORY_GRAPHS_QUERY = """
-MATCH (n)
-WHERE n.repo_name IS NOT NULL
-DETACH DELETE n
+DELETE_ALL_REPOSITORY_GRAPHS_QUERY = f"""
+MATCH (node)
+WHERE node.repo_name IS NOT NULL
+CALL (node) {{ DETACH DELETE node }} IN TRANSACTIONS OF {DELETE_BATCH_SIZE} ROWS
 """
 
 FETCH_EXISTING_DEFINITIONS_QUERY = """
@@ -152,11 +157,36 @@ class _Batch(list[dict[str, Any]]):
         return f"<{len(self)} records>"
 
 
+async def _delete_in_batches(
+    session: AsyncSession, query: str, **parameters: Any
+) -> None:
+    # CALL ... IN TRANSACTIONS commits each batch and requires auto-commit.
+    deadline = None
+    delay = 0.1
+    while True:
+        try:
+            result = await session.run(query, **parameters)
+            await result.consume()
+            return
+        except (DriverError, Neo4jError) as exc:
+            if not exc.is_retryable():
+                raise
+            now = monotonic()
+            if deadline is None:
+                deadline = now + DELETE_RETRY_WINDOW
+            remaining = deadline - now
+            if remaining <= 0:
+                raise
+            # Committed batches are already gone, so the delete can safely run again.
+            await asyncio.sleep(min(delay, remaining))
+            delay = min(2 * delay, 5.0)
+
+
 class RepositoryGraphWriter:
     """Repository-scoped graph writes that share one Neo4j session.
 
-    Every method runs in its own transaction; batch methods write the records
-    they are given in one transaction, so callers choose the batch size.
+    Batch write methods write the records they are given in one transaction,
+    so callers choose the batch size. Repository deletion commits each batch.
     """
 
     def __init__(self, session: AsyncSession, repo_name: str) -> None:
@@ -182,7 +212,9 @@ class RepositoryGraphWriter:
     async def delete_repository(self) -> None:
         """Remove every node of the repository, including communities."""
 
-        await self._write(DELETE_REPOSITORY_QUERY)
+        await _delete_in_batches(
+            self._session, DELETE_REPOSITORY_QUERY, repo_name=self._repo_name
+        )
 
     async def fetch_definitions_outside(
         self,
@@ -299,9 +331,5 @@ async def delete_repository_graph(repo_name: str) -> None:
 async def delete_all_repository_graphs() -> None:
     """Delete repository-scoped nodes left behind by prior app sessions."""
 
-    async def delete(transaction: Any) -> None:
-        result = await transaction.run(DELETE_ALL_REPOSITORY_GRAPHS_QUERY)
-        await result.consume()
-
     async with get_neo4j_driver().session() as session:
-        await session.execute_write(delete)
+        await _delete_in_batches(session, DELETE_ALL_REPOSITORY_GRAPHS_QUERY)
