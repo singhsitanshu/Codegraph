@@ -3,10 +3,13 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 from unittest.mock import call as expected_call
+from uuid import uuid4
 
 import pytest
+from neo4j import Driver
 
 from app.agent.code_queries import (
+    CALLERS_QUERY,
     REPOSITORY_TOKEN_QUERY,
     fetch_repository_total_tokens,
 )
@@ -25,6 +28,7 @@ from app.graph.writer import (
     MERGE_FILES_QUERY,
     MERGE_FUNCTIONS_QUERY,
     MERGE_REPOSITORY_TOKENS_QUERY,
+    RepositoryGraphWriter,
 )
 from app.ingestion import ingestion_progress
 from app.ingestion.batching import chunk_data
@@ -183,6 +187,69 @@ def test_graph_read_starts_from_repository_scoped_files() -> None:
     assert "\nMATCH (n)\n" not in GRAPH_QUERY
 
 
+def test_callers_match_both_names_within_the_repository(live_neo4j: Driver) -> None:
+    repo_name = f"test/callers-{uuid4()}"
+    other_repo = f"{repo_name}-other"
+    with live_neo4j.session() as session:
+        try:
+            session.run(
+                """
+                CREATE (caller:Function {repo_name: $repo, name: 'caller',
+                                        file_path: 'caller.py'}),
+                       (target:Function {repo_name: $repo, name: 'run',
+                                        qualified_name: 'Worker.run', file_path: 'worker.py'}),
+                       (external:ExternalFunction {repo_name: $repo, name: 'run',
+                                                  is_external: true}),
+                       (same_name:Function {repo_name: $repo, name: 'prepare',
+                                           qualified_name: 'prepare', file_path: 'worker.py'}),
+                       (external_caller:Function {repo_name: $repo, name: 'external_caller',
+                                                 file_path: 'external.py'}),
+                       (other_caller:Function {repo_name: $other_repo, name: 'other_caller'}),
+                       (other_target:Function {repo_name: $other_repo, name: 'run',
+                                              qualified_name: 'Worker.run'}),
+                       (caller)-[:CALLS]->(target),
+                       (caller)-[:CALLS]->(same_name),
+                       (external_caller)-[:CALLS]->(external),
+                       (other_caller)-[:CALLS]->(target),
+                       (caller)-[:CALLS]->(other_target),
+                       (other_caller)-[:CALLS]->(other_target)
+                """,
+                repo=repo_name,
+                other_repo=other_repo,
+            ).consume()
+
+            worker_row = {
+                "caller": "caller",
+                "file_paths": ["caller.py"],
+                "target": "Worker.run",
+                "target_file": "worker.py",
+                "target_is_external": False,
+            }
+            expected_rows = {
+                "run": [
+                    worker_row,
+                    {
+                        "caller": "external_caller",
+                        "file_paths": ["external.py"],
+                        "target": "run",
+                        "target_file": None,
+                        "target_is_external": True,
+                    },
+                ],
+                "Worker.run": [worker_row],
+                "prepare": [dict(worker_row, target="prepare")],
+            }
+            for func_name, rows in expected_rows.items():
+                assert session.run(
+                    CALLERS_QUERY, repo_name=repo_name, func_name=func_name
+                ).data() == rows
+        finally:
+            session.run(
+                "MATCH (n) WHERE n.repo_name IN $repos DETACH DELETE n",
+                repos=[repo_name, other_repo],
+            ).consume()
+
+
 def test_function_write_merges_by_entity_id_not_simple_name() -> None:
     assert (
         "MERGE (fn:Function {entity_id: func.entity_id, repo_name: $repo_name})"
@@ -196,6 +263,18 @@ def test_function_write_merges_by_entity_id_not_simple_name() -> None:
     assert "entity_id: call.caller_id" in MERGE_EXTERNAL_CALLS_QUERY
 
 
+def test_function_batch_has_list_contents_and_short_repr() -> None:
+    _, session, transaction = _mock_driver()
+    records = [{"entity_id": "sample-function", "embedding": [0.125, 0.25]}]
+
+    asyncio.run(RepositoryGraphWriter(session, REPO).write_functions(records))
+
+    batch = transaction.run.await_args.kwargs["batch"]
+    assert isinstance(batch, list)
+    assert batch == records
+    assert repr(batch) == "<1 records>"
+
+
 def test_node_code_read_uses_graph_id_and_repository_scope() -> None:
     assert "elementId(function) = $node_id" in NODE_CODE_QUERY
     assert "repo_name: $repo_name" in NODE_CODE_QUERY
@@ -203,10 +282,11 @@ def test_node_code_read_uses_graph_id_and_repository_scope() -> None:
 
 
 def test_chunk_data_uses_bounded_slices() -> None:
-    chunks = list(chunk_data(list(range(205)), DEFAULT_BATCH_SIZE))
+    records = list(range(1029))
+    chunks = list(chunk_data(records, DEFAULT_BATCH_SIZE))
 
-    assert [len(chunk) for chunk in chunks] == [100, 100, 5]
-    assert [item for chunk in chunks for item in chunk] == list(range(205))
+    assert [len(chunk) for chunk in chunks] == [512, 512, 5]
+    assert [item for chunk in chunks for item in chunk] == records
 
 
 def test_three_pass_write_receives_repository_scope() -> None:
@@ -425,7 +505,7 @@ def test_large_repository_uses_one_transaction_per_micro_batch() -> None:
             (f"function_{index}",),
             repository="owner/large-repository",
         )
-        for index in range(205)
+        for index in range(1029)
     ]
 
     embed_batch, cluster_graph, label_communities = _rebuild(
@@ -445,19 +525,38 @@ def test_large_repository_uses_one_transaction_per_micro_batch() -> None:
         if "batch" in call.kwargs
     ]
     assert [len(call.kwargs["batch"]) for call in batch_calls] == [
-        100,
-        100,
+        512,
+        512,
         5,
-        100,
-        100,
+        512,
+        512,
         5,
     ]
     # Embedding requests are batched separately (up to 512 distinct inputs).
     assert [
         len(call.args[0]) for call in embed_batch.await_args_list
-    ] == [205]
+    ] == [512, 512, 5]
     cluster_graph.assert_awaited_once_with("owner/large-repository")
     label_communities.assert_awaited_once_with("owner/large-repository")
+
+
+def test_functions_sharing_one_embedding_input_still_write_in_bounded_batches() -> None:
+    driver, _, transaction = _mock_driver()
+    count = DEFAULT_BATCH_SIZE + 88
+    parsed_file = _parse("src/example.py", "def same():\n    pass\n" * count)
+
+    embed_batch, _, _ = _rebuild(driver, [parsed_file])
+
+    assert [len(call.args[0]) for call in embed_batch.await_args_list] == [1]
+    batches = [
+        call.kwargs["batch"]
+        for call in transaction.run.await_args_list
+        if call.args[0] == MERGE_FUNCTIONS_QUERY
+    ]
+    assert [len(batch) for batch in batches] == [DEFAULT_BATCH_SIZE, 88]
+    assert [
+        function["entity_id"] for batch in batches for function in batch
+    ] == [function.entity_id for function in parsed_file.functions]
 
 
 def test_incremental_write_replaces_only_affected_files() -> None:

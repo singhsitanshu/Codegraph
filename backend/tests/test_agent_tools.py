@@ -195,6 +195,7 @@ def test_blast_radius_surfaces_external_target_status() -> None:
         repo_name="owner/repository",
         func_name="Exception",
     )
+    assert CALLERS_QUERY.splitlines().count("  UNION") == 2
 
 
 def test_list_external_dependencies_formats_repository_boundary() -> None:
@@ -290,6 +291,9 @@ def test_analyze_architectural_subsystems_returns_scoped_communities() -> None:
     run_query.assert_awaited_once_with(
         ARCHITECTURAL_SUBSYSTEMS_QUERY,
         repo_name="owner/repository",
+    )
+    assert "COUNT { (c)<-[:IN_COMMUNITY]-() } AS function_count" in (
+        ARCHITECTURAL_SUBSYSTEMS_QUERY
     )
 
 
