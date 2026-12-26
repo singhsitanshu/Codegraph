@@ -25,8 +25,8 @@ import { fetchNodeCode } from "../../shared/api.js";
 
 // Import single files, not the package indexes: Vite's dev server would serve
 // every Prism grammar and theme. Registration order matters, because grammars
-// extend or copy the ones registered before them. This is refractor/all's order,
-// cut to the shown languages and the ones embedded in their strings and comments.
+// extend or copy the ones registered before them. Those that do so keep their order
+// from refractor/all, cut to the shown languages and the ones embedded in them.
 SyntaxHighlighter.registerLanguage("markup", markup);
 SyntaxHighlighter.registerLanguage("css", css);
 SyntaxHighlighter.registerLanguage("regex", regex);
