@@ -39,20 +39,60 @@ CALL (node) {{ DETACH DELETE node }} IN TRANSACTIONS OF {DELETE_BATCH_SIZE} ROWS
 """
 
 FETCH_EXISTING_DEFINITIONS_QUERY = """
-MATCH (fn:Function {repo_name: $repo_name})
+UNWIND $paths AS path
+MATCH (fn:Function {repo_name: $repo_name, file_path: path})
 WHERE fn.entity_id IS NOT NULL
-  AND NOT fn.file_path IN $paths
 RETURN fn.entity_id AS entity_id,
        fn.file_path AS file_path,
        fn.start_line AS start_line,
        fn.start_column AS start_column
 """
 
-FETCH_FILE_SYMBOLS_QUERY = """
+# A positive format marks readable symbols. Its negative marks a failed check.
+FETCH_FILE_PATHS_QUERY = """
 MATCH (file:File {repo_name: $repo_name})
 WHERE NOT file.path IN $paths
 RETURN file.path AS path,
+       file.symbols_checked_format = $symbols_format AND file.symbols IS NOT NULL AS readable,
+       CASE WHEN NOT coalesce(abs(file.symbols_checked_format) = $symbols_format, false)
+            THEN file.symbols END AS unchecked_symbols
+"""
+
+FETCH_FILE_SYMBOLS_QUERY = """
+UNWIND $paths AS path
+MATCH (file:File {repo_name: $repo_name, path: path})
+RETURN file.path AS path,
        file.symbols AS symbols
+"""
+
+STORE_SYMBOL_CHECKS_QUERY = """
+UNWIND $batch AS checked
+MATCH (file:File {repo_name: $repo_name, path: checked.path})
+SET file.symbols_checked_format = checked.format
+"""
+
+# What community detection sees of these files: their functions and whom they call.
+FETCH_CLUSTERED_STRUCTURE_QUERY = """
+UNWIND $paths AS path
+MATCH (fn:Function {repo_name: $repo_name, file_path: path})
+OPTIONAL MATCH (fn)-[:CALLS]->(target)
+WHERE target.repo_name = $repo_name
+RETURN fn.entity_id AS entity_id,
+       fn.qualified_name AS qualified_name,
+       [t IN collect(target) | [t:Function,
+           CASE WHEN t:Function THEN t.entity_id ELSE t.name END]] AS targets
+"""
+
+INVALIDATE_COMMUNITIES_QUERY = """
+MATCH (repository:Repository {repo_name: $repo_name})
+WITH repository, coalesce(repository.communities_current, false) AS was_current
+SET repository.communities_current = false
+RETURN was_current
+"""
+
+SET_COMMUNITIES_CURRENT_QUERY = """
+MATCH (repository:Repository {repo_name: $repo_name})
+SET repository.communities_current = $current
 """
 
 DELETE_FILES_QUERY = """
@@ -83,16 +123,18 @@ DETACH DELETE external
 MERGE_FILES_QUERY = """
 UNWIND $batch AS file
 MERGE (repository:Repository {repo_name: $repo_name})
-ON CREATE SET repository.name = $repo_name
+ON CREATE SET repository.name = $repo_name, repository.communities_current = false
 MERGE (f:File {path: file.path, repo_name: $repo_name})
 SET f.updated_at = datetime(),
-    f.symbols = file.symbols
+    f.symbols = file.symbols,
+    f.symbols_checked_format = file.symbols_checked_format
 MERGE (repository)-[:CONTAINS]->(f)
 """
 
 MERGE_REPOSITORY_TOKENS_QUERY = """
 MERGE (repository:Repository {repo_name: $repo_name})
 SET repository.name = $repo_name,
+    repository.communities_current = false,
     repository.total_tokens = $total_tokens,
     repository.tokenizer_model = $tokenizer_model,
     repository.tokens_updated_at = datetime()
@@ -216,35 +258,57 @@ class RepositoryGraphWriter:
             self._session, DELETE_REPOSITORY_QUERY, repo_name=self._repo_name
         )
 
-    async def fetch_definitions_outside(
-        self,
-        paths: list[str],
-    ) -> list[dict[str, Any]]:
-        """Return the identity and position of stored functions not in ``paths``."""
+    async def _read(self, query: str, **parameters: Any) -> list[dict[str, Any]]:
+        result = await self._session.run(query, repo_name=self._repo_name, **parameters)
+        return await result.data()
 
-        result = await self._session.run(
-            FETCH_EXISTING_DEFINITIONS_QUERY,
-            repo_name=self._repo_name,
-            paths=paths,
-        )
+    async def fetch_definitions(self, paths: list[str]) -> list[dict[str, Any]]:
+        """Return the identity and position of the stored functions in ``paths``."""
+
         return [
             record
-            for record in await result.data()
+            for record in await self._read(FETCH_EXISTING_DEFINITIONS_QUERY, paths=paths)
             if all(isinstance(record.get(key), str) for key in ("entity_id", "file_path"))
         ]
 
-    async def fetch_file_symbols_outside(self, paths: list[str]) -> list[dict[str, Any]]:
-        """Return the stored symbols of every file not in ``paths``.
+    async def fetch_file_paths_outside(
+        self, paths: list[str], symbols_format: int
+    ) -> list[dict[str, Any]]:
+        """Return the other files' paths and any symbols not yet format-checked."""
 
-        ``symbols`` is ``None`` for files written before symbols were stored.
-        """
-
-        result = await self._session.run(
-            FETCH_FILE_SYMBOLS_QUERY,
-            repo_name=self._repo_name,
-            paths=paths,
+        return await self._read(
+            FETCH_FILE_PATHS_QUERY, paths=paths, symbols_format=symbols_format
         )
-        return await result.data()
+
+    async def fetch_file_symbols(self, paths: list[str]) -> list[dict[str, Any]]:
+        """Return the stored symbols of ``paths``."""
+
+        return await self._read(FETCH_FILE_SYMBOLS_QUERY, paths=paths)
+
+    async def store_symbol_checks(self, batch: list[dict[str, Any]]) -> None:
+        """Record which stored symbols were readable for the requested format."""
+
+        await self._write(STORE_SYMBOL_CHECKS_QUERY, batch)
+
+    async def fetch_clustered_structure(self, paths: list[str]) -> list[dict[str, Any]]:
+        """Return the functions stored for ``paths`` and the targets each one calls."""
+
+        return await self._read(FETCH_CLUSTERED_STRUCTURE_QUERY, paths=paths)
+
+    async def invalidate_communities(self) -> bool:
+        """Clear the flag and return whether the communities were current."""
+
+        async def invalidate(transaction: Any) -> bool:
+            result = await transaction.run(INVALIDATE_COMMUNITIES_QUERY, repo_name=self._repo_name)
+            record = await result.single()
+            return record is not None and record["was_current"] is True
+
+        return await self._session.execute_write(invalidate)
+
+    async def set_communities_current(self, current: bool) -> None:
+        """Record whether the stored communities describe the stored graph."""
+
+        await self._write(SET_COMMUNITIES_CURRENT_QUERY, current=current)
 
     async def store_token_baseline(
         self,
@@ -325,6 +389,8 @@ async def delete_repository_graph(repo_name: str) -> None:
         repository_write_lock(repo_name),
         open_repository_graph_writer(repo_name) as graph,
     ):
+        # A delete can stop partway; the next push must then cluster again.
+        await graph.set_communities_current(False)
         await graph.delete_repository()
 
 
