@@ -112,7 +112,7 @@ This diagram represents the streamed request lifecycle; the backend does not per
 
 ### Replacement and failure semantics
 
-Full ingestion is **repository-scoped but not atomic as a whole**. Deletion, each file/function/call micro-batch, token storage, clustering, and community replacement use their own transactions. This bounds individual transaction size, but an embedding, database, GDS, or model failure after deletion can leave a partially rebuilt scope.
+Full ingestion is **repository-scoped but not atomic as a whole**. Deletion commits every 1,000 nodes. Each file/function/call micro-batch, token storage, clustering, and community replacement uses separate transactions. A failure can leave a partially deleted or rebuilt scope. Retrying deletion or restarting ingestion clears the remaining graph for that repository.
 
 The streaming endpoint reports operational failures in its NDJSON body because response headers may already have been sent. Clients must inspect progress records for an `error` field; an HTTP `200` alone does not prove that ingestion completed.
 
