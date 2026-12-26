@@ -77,11 +77,10 @@ ORDER BY score DESC
 
 ARCHITECTURAL_SUBSYSTEMS_QUERY = """
 MATCH (c:Community {repo_name: $repo_name})
-OPTIONAL MATCH (f:Function {repo_name: $repo_name})-[:IN_COMMUNITY]->(c)
 RETURN c.community_id AS id,
        c.name AS module_title,
        c.description AS module_description,
-       count(f) AS function_count
+       COUNT { (c)<-[:IN_COMMUNITY]-() } AS function_count
 ORDER BY function_count DESC
 """
 

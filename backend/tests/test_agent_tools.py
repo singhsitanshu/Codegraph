@@ -292,6 +292,9 @@ def test_analyze_architectural_subsystems_returns_scoped_communities() -> None:
         ARCHITECTURAL_SUBSYSTEMS_QUERY,
         repo_name="owner/repository",
     )
+    assert "COUNT { (c)<-[:IN_COMMUNITY]-() } AS function_count" in (
+        ARCHITECTURAL_SUBSYSTEMS_QUERY
+    )
 
 
 @pytest.mark.parametrize(
