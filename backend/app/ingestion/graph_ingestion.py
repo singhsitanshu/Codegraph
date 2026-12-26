@@ -160,6 +160,17 @@ def _resolve_records(
     )
 
 
+def _build_records(repo_name: str, files: list[IdentifiedFile]) -> _GraphRecords:
+    """Extract and resolve the records for a complete repository."""
+
+    return _resolve_records(
+        repo_name,
+        *extract_graph_records(files, repo_name),
+        existing_definitions=[],
+        existing_files=[],
+    )
+
+
 async def _write_records(
     graph: RepositoryGraphWriter,
     repo_name: str,
@@ -275,12 +286,7 @@ async def rebuild_repository_graph_with_progress(
     if batch_size <= 0:
         raise ValueError("batch_size must be greater than zero")
 
-    records = _resolve_records(
-        repo_name,
-        *extract_graph_records(files, repo_name),
-        existing_definitions=[],
-        existing_files=[],
-    )
+    records = await asyncio.to_thread(_build_records, repo_name, files)
     async with repository_write_lock(repo_name):
         async with open_repository_graph_writer(repo_name) as graph:
             await graph.delete_repository()
