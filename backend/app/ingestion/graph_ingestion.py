@@ -171,8 +171,6 @@ async def _is_clustered_structure_unchanged(
 ) -> bool:
     """Tell whether community detection and labeling would get the input they had."""
 
-    if not await graph.communities_are_current():
-        return False
     stored = {
         record["entity_id"]: (
             record["qualified_name"],
@@ -412,14 +410,14 @@ async def apply_repository_changes(
 
     async with repository_write_lock(repo_name):
         async with open_repository_graph_writer(repo_name) as graph:
+            # Even a skipped update rewrites calls across multiple transactions.
+            was_current = await graph.invalidate_communities()
             records = await _resolve_changes(
                 graph, repo_name, files, functions, function_calls, affected_paths
             )
-            unchanged = await _is_clustered_structure_unchanged(
+            unchanged = was_current and await _is_clustered_structure_unchanged(
                 graph, records, affected_paths
             )
-            # Calls are rewritten across transactions even when their targets are stable.
-            await graph.set_communities_current(False)
             if deleted_paths:
                 await graph.delete_files(deleted_paths)
             await graph.delete_stale_functions(

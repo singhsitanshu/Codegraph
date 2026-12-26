@@ -3,16 +3,18 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 from unittest.mock import call as expected_call
+from uuid import uuid4
 
 import pytest
+from neo4j import AsyncGraphDatabase
 
 from app.agent.code_queries import (
     REPOSITORY_TOKEN_QUERY,
     fetch_repository_total_tokens,
 )
+from app.config import settings
 from app.graph.queries import GRAPH_QUERY, NODE_CODE_QUERY
 from app.graph.writer import (
-    COMMUNITIES_CURRENT_QUERY,
     DEFAULT_BATCH_SIZE,
     DELETE_FILES_QUERY,
     DELETE_ORPHAN_EXTERNAL_FUNCTIONS_QUERY,
@@ -23,6 +25,7 @@ from app.graph.writer import (
     FETCH_EXISTING_DEFINITIONS_QUERY,
     FETCH_FILE_PATHS_QUERY,
     FETCH_FILE_SYMBOLS_QUERY,
+    INVALIDATE_COMMUNITIES_QUERY,
     MERGE_CALLS_QUERY,
     MERGE_EXTERNAL_CALLS_QUERY,
     MERGE_FILES_QUERY,
@@ -56,6 +59,10 @@ def _mock_driver(
 
     async def write(query, **parameters):
         nonlocal communities_current
+        if query == INVALIDATE_COMMUNITIES_QUERY:
+            was_current = communities_current is True
+            communities_current = False
+            return MagicMock(single=AsyncMock(return_value={"was_current": was_current}))
         if query == SET_COMMUNITIES_CURRENT_QUERY:
             communities_current = parameters["current"]
         return write_result
@@ -64,35 +71,29 @@ def _mock_driver(
     session = MagicMock()
 
     async def execute_write(callback):
-        await callback(transaction)
+        return await callback(transaction)
 
     session.execute_write = AsyncMock(side_effect=execute_write)
     async def run(query, *, repo_name, paths=(), symbols_format=None):
         assert repo_name == REPO
-        match query:
-            case _ if query == FETCH_EXISTING_DEFINITIONS_QUERY:
-                rows = [row for row in existing_definitions if row["file_path"] in paths]
-            case _ if query == FETCH_FILE_PATHS_QUERY:
-                rows = [
-                    {
-                        "path": file["path"],
-                        "readable": file.get("symbols_checked_format", STORED_FORMAT) == symbols_format
-                        and file["symbols"] is not None,
-                        "unchecked_symbols": file["symbols"]
-                        if file.get("symbols_checked_format", STORED_FORMAT) is None
-                        else None,
-                    }
-                    for file in existing_files
-                    if file["path"] not in paths
-                ]
-            case _ if query == FETCH_FILE_SYMBOLS_QUERY:
-                rows = [file for file in existing_files if file["path"] in paths]
-            case _ if query == FETCH_CLUSTERED_STRUCTURE_QUERY:
-                rows = [row for row in clustered_functions if row["file_path"] in paths]
-            case _ if query == COMMUNITIES_CURRENT_QUERY:
-                rows = [{"current": communities_current}] if communities_current is not None else [{}]
-            case _:
-                raise AssertionError(query)
+        if query == FETCH_EXISTING_DEFINITIONS_QUERY:
+            rows = [row for row in existing_definitions if row["file_path"] in paths]
+        elif query == FETCH_FILE_PATHS_QUERY:
+            rows = []
+            for file in existing_files:
+                if file["path"] in paths:
+                    continue
+                checked = file.get("symbols_checked_format", STORED_FORMAT)
+                rows.append({
+                    "path": file["path"],
+                    "readable": checked == symbols_format and file["symbols"] is not None,
+                    "unchecked_symbols": file["symbols"] if checked is None else None,
+                })
+        elif query == FETCH_FILE_SYMBOLS_QUERY:
+            rows = [file for file in existing_files if file["path"] in paths]
+        else:
+            assert query == FETCH_CLUSTERED_STRUCTURE_QUERY
+            rows = [row for row in clustered_functions if row["file_path"] in paths]
         return MagicMock(data=AsyncMock(return_value=rows))
 
     session.run = AsyncMock(side_effect=run)
@@ -155,7 +156,7 @@ def _identified_file(
     )
 
 
-def _run_ingestion(driver, ingestion):
+def _run_ingestion(driver, ingestion, *, label_side_effect=None):
     with (
         patch("app.graph.writer.get_neo4j_driver", return_value=driver),
         patch(
@@ -168,7 +169,7 @@ def _run_ingestion(driver, ingestion):
         ) as cluster_graph,
         patch(
             "app.ingestion.graph_ingestion.label_and_store_communities",
-            new=AsyncMock(),
+            new=AsyncMock(side_effect=label_side_effect),
         ) as label_communities,
     ):
         asyncio.run(ingestion)
@@ -182,10 +183,11 @@ def _rebuild(driver, files, repo_name=REPO, total_repo_tokens=50):
     )
 
 
-def _apply_changes(driver, changed_files, deleted_file_paths=()):
+def _apply_changes(driver, changed_files, deleted_file_paths=(), *, label_side_effect=None):
     return _run_ingestion(
         driver,
         apply_repository_changes(changed_files, REPO, list(deleted_file_paths)),
+        label_side_effect=label_side_effect,
     )
 
 
@@ -524,11 +526,10 @@ def test_incremental_write_replaces_only_affected_files() -> None:
         ),
         expected_call(FETCH_FILE_SYMBOLS_QUERY, repo_name=REPO, paths=["src/other.py"]),
         expected_call(FETCH_EXISTING_DEFINITIONS_QUERY, repo_name=REPO, paths=["src/other.py"]),
-        expected_call(COMMUNITIES_CURRENT_QUERY, repo_name=REPO),
     ]
     runs = transaction.run.await_args_list
     assert [call.args[0] for call in runs] == [
-        SET_COMMUNITIES_CURRENT_QUERY,
+        INVALIDATE_COMMUNITIES_QUERY,
         DELETE_FILES_QUERY,
         DELETE_STALE_FUNCTIONS_QUERY,
         DELETE_OUTGOING_CALLS_QUERY,
@@ -572,9 +573,307 @@ def test_unreadable_stored_symbols_are_skipped(
     assert "1 stored files" in caplog.text
 
 
+def _stored_file_records(*files: IdentifiedFile):
+    return [{"path": file.file_path, "symbols": encode_symbols(file.symbols)} for file in files]
+
+
+def _stored_definitions(*files: IdentifiedFile):
+    return [
+        {
+            "entity_id": function.entity_id,
+            "file_path": file.file_path,
+            "start_line": function.start_line,
+            "start_column": function.start_column,
+        }
+        for file in files
+        for function in file.functions
+    ]
+
+
+def test_incremental_calls_load_transitive_dependencies_only() -> None:
+    entry = _parse("pkg/__init__.py", "from .impl import run\n")
+    target = _parse("pkg/impl.py", "def run(): pass\n")
+    unused = _parse("unused.py", "def unused(): pass\n")
+    caller = _parse("app.py", "from pkg import run\ndef caller():\n    run()\n")
+    driver, session, transaction = _mock_driver(
+        _stored_definitions(target, unused), _stored_file_records(entry, target, unused)
+    )
+
+    _apply_changes(driver, [caller])
+
+    assert session.run.await_args_list[1:] == [
+        expected_call(query, repo_name=REPO, paths=[file.file_path])
+        for file in (entry, target)
+        for query in (FETCH_FILE_SYMBOLS_QUERY, FETCH_EXISTING_DEFINITIONS_QUERY)
+    ]
+    assert [call["target_id"] for call in _batches(transaction, MERGE_CALLS_QUERY)] == [
+        target.functions[0].entity_id
+    ]
+
+
+def test_unchecked_symbols_do_not_make_a_valid_import_ambiguous() -> None:
+    target = _parse("dep.ts", "export function run() {}")
+    caller = _parse("app.ts", "import {run} from './dep'; function caller() { run(); }")
+    driver, session, transaction = _mock_driver(
+        _stored_definitions(target),
+        [
+            {"path": "dep.js", "symbols": "[2,broken", "symbols_checked_format": None},
+            {**_stored_file_records(target)[0], "symbols_checked_format": None},
+        ],
+    )
+
+    _apply_changes(driver, [caller])
+
+    assert _batches(transaction, STORE_SYMBOL_CHECKS_QUERY) == [
+        {"path": "dep.js", "format": -STORED_FORMAT},
+        {"path": "dep.ts", "format": STORED_FORMAT},
+    ]
+    assert [call["target_id"] for call in _batches(transaction, MERGE_CALLS_QUERY)] == [
+        target.functions[0].entity_id
+    ]
+    assert session.run.await_args_list[-1] == expected_call(
+        FETCH_EXISTING_DEFINITIONS_QUERY, repo_name=REPO, paths=["dep.ts"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("path", "source", "target_path", "target_source"),
+    [
+        ("caller.go", "package p\nfunc caller() { work() }", "target.GO", "package p\nfunc work() {}"),
+        (
+            "Caller.java", "package p; class Caller extends Helper { void caller() { work(); } }",
+            "Helper.JAVA", "package p; class Helper { void work() {} }",
+        ),
+    ],
+)
+def test_incremental_resolution_loads_package_language_files(
+    path: str, source: str, target_path: str, target_source: str
+) -> None:
+    caller = _parse(path, source)
+    target = _parse(target_path, target_source)
+    unused = _parse("unused.py", "def unused(): pass")
+    driver, session, transaction = _mock_driver(
+        _stored_definitions(target, unused), _stored_file_records(target, unused)
+    )
+
+    _apply_changes(driver, [caller])
+
+    assert session.run.await_args_list[1:] == [
+        expected_call(query, repo_name=REPO, paths=[target_path])
+        for query in (FETCH_FILE_SYMBOLS_QUERY, FETCH_EXISTING_DEFINITIONS_QUERY)
+    ]
+    assert [call["target_id"] for call in _batches(transaction, MERGE_CALLS_QUERY)] == [
+        target.functions[0].entity_id
+    ]
+
+
+def _clustered_functions(file: IdentifiedFile, **targets_by_name):
+    return [
+        {
+            "entity_id": function.entity_id,
+            "qualified_name": function.qualified_name,
+            "file_path": file.file_path,
+            "targets": targets_by_name.get(function.name, []),
+        }
+        for function in file.functions
+    ]
+
+
+def _community_flag_writes(transaction) -> list[bool]:
+    return [
+        call.kwargs.get("current", False) for call in transaction.run.await_args_list
+        if call.args[0] in (INVALIDATE_COMMUNITIES_QUERY, SET_COMMUNITIES_CURRENT_QUERY)
+    ]
+
+
+@pytest.mark.parametrize(("extra_line", "call_count"), [("    # comment\n", 1), ("    remote()\n", 2)])
+def test_unchanged_call_targets_skip_communities_and_write_updated_records(
+    extra_line: str, call_count: int
+) -> None:
+    before = _parse("app.py", "def caller():\n    remote()\n")
+    after = _parse("app.py", f"# header\ndef caller():\n    remote()\n{extra_line}    pass\n")
+    driver, session, transaction = _mock_driver(
+        communities_current=True,
+        clustered_functions=_clustered_functions(before, caller=[[False, "remote"]]),
+    )
+
+    _, cluster, label = _apply_changes(driver, [after])
+
+    cluster.assert_not_awaited()
+    label.assert_not_awaited()
+    assert session.run.await_args_list[-1] == expected_call(
+        FETCH_CLUSTERED_STRUCTURE_QUERY, repo_name=REPO, paths=["app.py"]
+    )
+    assert _community_flag_writes(transaction) == [False, True]
+    (written_file,) = _batches(transaction, MERGE_FILES_QUERY)
+    assert written_file["symbols"] == encode_symbols(after.symbols)
+    assert written_file["symbols"] != encode_symbols(before.symbols)
+    (written_function,) = _batches(transaction, MERGE_FUNCTIONS_QUERY)
+    assert written_function["entity_id"] == before.functions[0].entity_id
+    assert written_function["raw_code"] == after.functions[0].raw_code
+    assert (written_function["start_line"], written_function["end_line"]) == (2, 5)
+    (written_call,) = _batches(transaction, MERGE_EXTERNAL_CALLS_QUERY)
+    assert written_call["call_count"] == call_count
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def caller():\n    remote()\n    extra()\ndef sibling(): pass\n",
+        "def caller():\n    remote()\n",
+        "def renamed():\n    remote()\ndef sibling(): pass\n",
+        "def caller():\n    other()\ndef sibling(): pass\n",
+        None,
+    ],
+    ids=["added-call", "removed-function", "renamed-function", "changed-target", "deleted-file"],
+)
+def test_changed_structure_rebuilds_communities(source: str | None) -> None:
+    before = _parse("app.py", "def caller():\n    remote()\ndef sibling(): pass\n")
+    driver, _, transaction = _mock_driver(
+        communities_current=True,
+        clustered_functions=_clustered_functions(before, caller=[[False, "remote"]]),
+    )
+    changed, deleted = ([], ["app.py"]) if source is None else ([_parse("app.py", source)], [])
+
+    _, cluster, label = _apply_changes(driver, changed, deleted_file_paths=deleted)
+
+    cluster.assert_awaited_once_with(REPO)
+    label.assert_awaited_once_with(REPO)
+    assert _community_flag_writes(transaction) == [False, True]
+    assert transaction.run.await_args_list[0] == expected_call(
+        INVALIDATE_COMMUNITIES_QUERY, repo_name=REPO
+    )
+
+
+@pytest.mark.parametrize("current", [False, None], ids=["false", "missing"])
+def test_outdated_communities_require_a_full_pass(current: bool | None) -> None:
+    file = _parse("app.py", "def caller(): pass\n")
+    driver, session, transaction = _mock_driver(
+        communities_current=current, clustered_functions=_clustered_functions(file)
+    )
+
+    _, cluster, label = _apply_changes(driver, [file])
+
+    cluster.assert_awaited_once_with(REPO)
+    label.assert_awaited_once_with(REPO)
+    assert _community_flag_writes(transaction) == [False, True]
+    assert expected_call(
+        FETCH_CLUSTERED_STRUCTURE_QUERY, repo_name=REPO, paths=["app.py"]
+    ) not in session.run.await_args_list
+
+
+@pytest.mark.parametrize("cancel", [False, True], ids=["labeling-error", "canceled-labeling"])
+def test_failed_labeling_leaves_communities_outdated_for_retry(cancel: bool) -> None:
+    before = _parse("app.py", "def caller(): pass\n")
+    after = _parse("app.py", "def caller():\n    remote()\n")
+    clustered = _clustered_functions(before)
+    driver, _, transaction = _mock_driver(communities_current=True, clustered_functions=clustered)
+
+    async def fail_labeling(repo_name: str) -> None:
+        assert repo_name == REPO
+        assert _community_flag_writes(transaction) == [False]
+        clustered[:] = _clustered_functions(after, caller=[[False, "remote"]])
+        if cancel:
+            asyncio.current_task().cancel()
+            await asyncio.sleep(0)
+        raise RuntimeError("labeling failed")
+
+    with pytest.raises(asyncio.CancelledError if cancel else RuntimeError):
+        _apply_changes(driver, [after], label_side_effect=fail_labeling)
+
+    assert _community_flag_writes(transaction) == [False]
+    _, cluster, label = _apply_changes(driver, [after])
+
+    cluster.assert_awaited_once_with(REPO)
+    label.assert_awaited_once_with(REPO)
+    assert _community_flag_writes(transaction) == [False, False, True]
+
+
+def test_failed_call_rewrite_invalidates_communities_even_on_the_skip_path() -> None:
+    file = _parse("app.py", "def caller():\n    remote()\n")
+    driver, _, transaction = _mock_driver(
+        communities_current=True,
+        clustered_functions=_clustered_functions(file, caller=[[False, "remote"]]),
+    )
+    write = transaction.run.side_effect
+
+    async def fail_call_write(query, **parameters):
+        if query == MERGE_EXTERNAL_CALLS_QUERY:
+            raise RuntimeError("call write failed")
+        return await write(query, **parameters)
+
+    transaction.run.side_effect = fail_call_write
+    with pytest.raises(RuntimeError, match="call write failed"):
+        _apply_changes(driver, [file])
+
+    assert _community_flag_writes(transaction) == [False]
+    transaction.run.side_effect = write
+    _, cluster, label = _apply_changes(driver, [file])
+
+    cluster.assert_awaited_once_with(REPO)
+    label.assert_awaited_once_with(REPO)
+    assert _community_flag_writes(transaction) == [False, False, True]
+
+
+def test_full_rebuild_marks_communities_current_after_labeling() -> None:
+    driver, _, transaction = _mock_driver(communities_current=True)
+    file = _parse("app.py", "def caller(): pass\n")
+
+    async def label(repo_name: str) -> None:
+        assert repo_name == REPO
+        assert _community_flag_writes(transaction) == [False]
+
+    _run_ingestion(
+        driver, rebuild_repository_graph([file], REPO, 50), label_side_effect=label,
+    )
+
+    assert transaction.run.await_args_list[-1] == expected_call(
+        SET_COMMUNITIES_CURRENT_QUERY, repo_name=REPO, current=True
+    )
+
+
+def test_repository_reuses_communities_for_a_comment_edit_in_neo4j(live_neo4j) -> None:
+    repo_name = f"integration/community-skip-{uuid4().hex}"
+    source = "from helper import work\ndef caller():\n    work()\n    remote()\n"
+    before = _parse("app.py", source, repo_name)
+    after = _parse("app.py", "# header\n" + source, repo_name)
+    target = _parse("helper.py", "def work(): pass\n", repo_name)
+
+    async def ingest() -> None:
+        async with AsyncGraphDatabase.driver(
+            settings.NEO4J_URI, auth=(settings.NEO4J_USER, settings.NEO4J_PASSWORD)
+        ) as driver:
+            with (
+                patch("app.graph.writer.get_neo4j_driver", return_value=driver),
+                patch("app.ingestion.graph_ingestion.generate_embeddings", side_effect=_fake_embeddings),
+                patch("app.ingestion.graph_ingestion.run_leiden_clustering", new_callable=AsyncMock) as cluster,
+                patch("app.ingestion.graph_ingestion.label_and_store_communities", new_callable=AsyncMock) as label,
+            ):
+                await rebuild_repository_graph([before, target], repo_name, 50)
+                await apply_repository_changes([after], repo_name, [])
+                cluster.assert_awaited_once_with(repo_name)
+                label.assert_awaited_once_with(repo_name)
+
+    with live_neo4j.session() as session:
+        try:
+            asyncio.run(ingest())
+            row = session.run(
+                "MATCH (r:Repository {repo_name: $repo_name}), "
+                "(f:Function {repo_name: $repo_name, name: 'caller'})-[:CALLS]->(target) "
+                "RETURN r.communities_current AS current, f.start_line AS line, "
+                "collect(target.name) AS callees",
+                repo_name=repo_name,
+            ).single(strict=True)
+            assert row["current"] is True
+            assert row["line"] == 3
+            assert set(row["callees"]) == {"work", "remote"}
+        finally:
+            session.run(DELETE_REPOSITORY_QUERY, repo_name=repo_name).consume()
+
+
 def test_incremental_cleanup_queries_stay_repository_scoped() -> None:
     for query in (
-        COMMUNITIES_CURRENT_QUERY,
+        INVALIDATE_COMMUNITIES_QUERY,
         FETCH_CLUSTERED_STRUCTURE_QUERY,
         FETCH_EXISTING_DEFINITIONS_QUERY,
         FETCH_FILE_PATHS_QUERY,

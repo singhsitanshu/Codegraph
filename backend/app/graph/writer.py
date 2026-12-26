@@ -43,6 +43,7 @@ RETURN fn.entity_id AS entity_id,
        fn.start_column AS start_column
 """
 
+# The signed format distinguishes readable and unreadable results of validation.
 FETCH_FILE_PATHS_QUERY = """
 MATCH (file:File {repo_name: $repo_name})
 WHERE NOT file.path IN $paths
@@ -77,9 +78,11 @@ RETURN fn.entity_id AS entity_id,
            CASE WHEN t:Function THEN t.entity_id ELSE t.name END]] AS targets
 """
 
-COMMUNITIES_CURRENT_QUERY = """
+INVALIDATE_COMMUNITIES_QUERY = """
 MATCH (repository:Repository {repo_name: $repo_name})
-RETURN coalesce(repository.communities_current, false) AS current
+WITH repository, coalesce(repository.communities_current, false) AS was_current
+SET repository.communities_current = false
+RETURN was_current
 """
 
 SET_COMMUNITIES_CURRENT_QUERY = """
@@ -249,11 +252,15 @@ class RepositoryGraphWriter:
 
         return await self._read(FETCH_CLUSTERED_STRUCTURE_QUERY, paths=paths)
 
-    async def communities_are_current(self) -> bool:
-        """Tell whether the last community update finished and nothing outdated it."""
+    async def invalidate_communities(self) -> bool:
+        """Clear the flag and return whether the communities were current."""
 
-        records = await self._read(COMMUNITIES_CURRENT_QUERY)
-        return bool(records) and records[0].get("current") is True
+        async def invalidate(transaction: Any) -> bool:
+            result = await transaction.run(INVALIDATE_COMMUNITIES_QUERY, repo_name=self._repo_name)
+            record = await result.single()
+            return record is not None and record["was_current"] is True
+
+        return await self._session.execute_write(invalidate)
 
     async def set_communities_current(self, current: bool) -> None:
         """Record whether the stored communities describe the stored graph."""
