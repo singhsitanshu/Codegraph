@@ -16,8 +16,7 @@ from app.database.driver import get_neo4j_driver
 from app.graph.repository_lock import repository_write_lock
 
 
-# Records written per transaction: one embedding request's worth, so each
-# transaction stays small without paying the commit round trips too often.
+# Cap records per transaction to limit transaction size and commit round trips.
 DEFAULT_BATCH_SIZE = 512
 
 DELETE_REPOSITORY_QUERY = """
@@ -145,8 +144,8 @@ SET relationship.resolution = 'external',
 class _Batch(list[dict[str, Any]]):
     """A query batch with a short ``repr``.
 
-    The driver formats every parameter for its debug log even when that log is
-    off, which for embeddings costs more than the database write itself.
+    The driver formats query parameters even when debug logging is disabled.
+    Show the count without formatting each record and its embedding.
     """
 
     def __repr__(self) -> str:
