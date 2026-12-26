@@ -463,6 +463,25 @@ def test_large_repository_uses_one_transaction_per_micro_batch() -> None:
     label_communities.assert_awaited_once_with("owner/large-repository")
 
 
+def test_functions_sharing_one_embedding_input_still_write_in_bounded_batches() -> None:
+    driver, _, transaction = _mock_driver()
+    count = DEFAULT_BATCH_SIZE + 88
+    parsed_file = _parse("src/example.py", "def same():\n    pass\n" * count)
+
+    embed_batch, _, _ = _rebuild(driver, [parsed_file])
+
+    assert [len(call.args[0]) for call in embed_batch.await_args_list] == [1]
+    batches = [
+        call.kwargs["batch"]
+        for call in transaction.run.await_args_list
+        if call.args[0] == MERGE_FUNCTIONS_QUERY
+    ]
+    assert [len(batch) for batch in batches] == [DEFAULT_BATCH_SIZE, 88]
+    assert [
+        function["entity_id"] for batch in batches for function in batch
+    ] == [function.entity_id for function in parsed_file.functions]
+
+
 def test_incremental_write_replaces_only_affected_files() -> None:
     other_file = _parse("src/other.py", "def shared():\n    pass\n")
     (shared,) = other_file.functions
