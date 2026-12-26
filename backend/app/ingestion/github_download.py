@@ -4,12 +4,13 @@ import asyncio
 import io
 import tempfile
 import zipfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote
 
 import httpx
+from anyio import CancelScope
 
 from app.config import settings
 
@@ -21,6 +22,27 @@ GITHUB_HEADERS = {
     "User-Agent": "code-knowledge-graph-agent",
     "X-GitHub-Api-Version": "2022-11-28",
 }
+
+
+async def run_checkout_worker[**P, T](
+    function: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs
+) -> T:
+    """Wait for a checkout worker to finish before cancellation unwinds its scope."""
+
+    worker = asyncio.create_task(asyncio.to_thread(function, *args, **kwargs))
+    try:
+        return await asyncio.shield(worker)
+    except asyncio.CancelledError:
+        # The thread can still use the checkout after its caller is cancelled.
+        with CancelScope(shield=True):
+            while not worker.done():
+                try:
+                    await asyncio.wait((worker,))
+                except asyncio.CancelledError:
+                    continue
+            if not worker.cancelled():
+                worker.exception()
+        raise
 
 
 def _github_headers(accept: str = "application/vnd.github+json") -> dict[str, str]:

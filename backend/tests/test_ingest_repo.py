@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from neo4j.exceptions import ServiceUnavailable
 
-from app.ingestion import graph_ingestion
+from app.ingestion import graph_ingestion, repository_ingestion
 from app.ingestion.github_download import download_and_extract_repo
 from app.ingestion.graph_ingestion import IngestionProgress
 from app.ingestion.source_discovery import discover_repository_source_files
@@ -97,8 +97,13 @@ def test_ingest_repository_uses_relative_paths_and_always_cleans_up(
     )
     released: list[tuple[str, str]] = []
     save_calls = []
+    loop_thread = None
+    identify_thread = None
+    identify_files = repository_ingestion.identify_repository_files
 
     async def parse_with_progress(_file_paths: list[str]):
+        nonlocal loop_thread
+        loop_thread = get_ident()
         yield ParsedFileProgress(
             index=0,
             processed=1,
@@ -106,6 +111,11 @@ def test_ingest_repository_uses_relative_paths_and_always_cleans_up(
             source_tokens=23,
             result=parsed_source,
         )
+
+    def identify(*args, **kwargs):
+        nonlocal identify_thread
+        identify_thread = get_ident()
+        return identify_files(*args, **kwargs)
 
     async def save_with_progress(*args, **kwargs):
         save_calls.append((args, kwargs))
@@ -131,6 +141,7 @@ def test_ingest_repository_uses_relative_paths_and_always_cleans_up(
             "app.ingestion.repository_ingestion.parse_changed_files_with_progress",
             new=parse_with_progress,
         ),
+        patch.object(repository_ingestion, "identify_repository_files", new=identify),
         patch(
             "app.ingestion.repository_ingestion.rebuild_repository_graph_with_progress",
             new=save_with_progress,
@@ -184,6 +195,8 @@ def test_ingest_repository_uses_relative_paths_and_always_cleans_up(
         )
     ]
     assert released == [("psf", "requests")]
+    assert loop_thread is not None
+    assert identify_thread is not None and identify_thread != loop_thread
 
 
 def test_ingest_repository_rejects_non_github_url() -> None:
@@ -274,6 +287,37 @@ def test_neo4j_failure_ends_the_stream_with_a_failure_record(tmp_path: Path) -> 
         "error": "Neo4j is unavailable during repository ingestion",
     }
     assert released == [("psf", "requests")]
+
+
+def test_identification_exception_reaches_ingestion_error_handler(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    error = ValueError("invalid repository path")
+    released: list[tuple[str, str]] = []
+    repository = GitHubRepository("psf", "requests")
+
+    async def ingest():
+        return [
+            event async for event in repository_ingestion.ingest_github_repository(repository)
+        ]
+
+    with (
+        patch.object(
+            repository_ingestion,
+            "download_and_extract_repo",
+            new=_fake_download(tmp_path, released),
+        ),
+        patch.object(repository_ingestion, "identify_repository_files", side_effect=error),
+        patch.object(repository_ingestion, "rebuild_repository_graph_with_progress") as rebuild,
+    ):
+        events = asyncio.run(ingest())
+
+    assert events[-1] == repository_ingestion.IngestionFailed(
+        events[-2].progress, "GitHub repository download or extraction failed"
+    )
+    assert any(record.args and record.args[-1] is error for record in caplog.records)
+    assert released == [("psf", "requests")]
+    rebuild.assert_not_called()
 
 
 def test_full_graph_record_build_runs_off_loop_and_preserves_exceptions() -> None:

@@ -18,7 +18,7 @@ import httpx
 
 from app.database.errors import NEO4J_ERRORS, Neo4jFailureDetails
 from app.ingestion import ingestion_progress
-from app.ingestion.github_download import download_and_extract_repo
+from app.ingestion.github_download import download_and_extract_repo, run_checkout_worker
 from app.ingestion.graph_ingestion import (
     IngestionProgress,
     rebuild_repository_graph_with_progress,
@@ -142,7 +142,8 @@ async def ingest_github_repository(
                 )
                 return
 
-            identified_files = identify_repository_files(
+            identified_files = await run_checkout_worker(
+                identify_repository_files,
                 [parsed_by_index[index] for index in range(len(source_files))],
                 extracted_root,
                 repository=canonical_repo_name,
