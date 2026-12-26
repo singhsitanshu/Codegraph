@@ -35,6 +35,13 @@ def test_initialize_database_creates_and_awaits_indexes() -> None:
     driver.session.assert_called_once_with()
 
 
+def test_function_qualified_name_index_is_scoped_to_repository() -> None:
+    assert (
+        "CREATE INDEX func_repo_qualified_name IF NOT EXISTS "
+        "FOR (fn:Function) ON (fn.repo_name, fn.qualified_name)"
+    ) in schema.DATABASE_INDEX_QUERIES
+
+
 def test_vector_index_matches_the_embedding_contract() -> None:
     vector_index_query = schema.DATABASE_INDEX_QUERIES[-1]
 
