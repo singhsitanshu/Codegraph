@@ -1,6 +1,5 @@
 """GitHub download and raw-content access used by ingestion pipelines."""
 
-import asyncio
 import io
 import tempfile
 import zipfile
@@ -12,6 +11,7 @@ from urllib.parse import quote
 import httpx
 
 from app.config import settings
+from app.workers import run_checkout_worker
 
 
 RAW_GITHUB_BASE_URL = "https://raw.githubusercontent.com"
@@ -54,6 +54,17 @@ def _extract_zip_safely(archive_bytes: bytes, destination: Path) -> Path:
 
 
 @asynccontextmanager
+async def _temporary_directory() -> AsyncIterator[str]:
+    """Own a temporary checkout and remove it off the event loop."""
+
+    directory = tempfile.TemporaryDirectory(prefix="github-repo-")
+    try:
+        yield directory.name
+    finally:
+        await run_checkout_worker(directory.cleanup)
+
+
+@asynccontextmanager
 async def download_and_extract_repo(
     repo_owner: str,
     repo_name: str,
@@ -69,7 +80,7 @@ async def download_and_extract_repo(
     encoded_owner = quote(repo_owner, safe="")
     encoded_repo = quote(repo_name, safe="")
 
-    with tempfile.TemporaryDirectory(prefix="github-repo-") as temporary_directory:
+    async with _temporary_directory() as temporary_directory:
         async with httpx.AsyncClient(
             follow_redirects=True,
             timeout=httpx.Timeout(60.0),
@@ -82,7 +93,7 @@ async def download_and_extract_repo(
             response = await client.get(archive_url)
             response.raise_for_status()
 
-        yield await asyncio.to_thread(
+        yield await run_checkout_worker(
             _extract_zip_safely,
             response.content,
             Path(temporary_directory),

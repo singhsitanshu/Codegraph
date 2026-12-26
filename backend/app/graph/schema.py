@@ -17,6 +17,8 @@ DATABASE_INDEX_QUERIES = (
     "FOR (f:File) ON (f.repo_name, f.path)",
     "CREATE INDEX func_repo_name IF NOT EXISTS "
     "FOR (fn:Function) ON (fn.repo_name, fn.name)",
+    "CREATE INDEX func_repo_qualified_name IF NOT EXISTS "
+    "FOR (fn:Function) ON (fn.repo_name, fn.qualified_name)",
     "CREATE INDEX func_repo_file IF NOT EXISTS "
     "FOR (fn:Function) ON (fn.repo_name, fn.file_path)",
     "CREATE CONSTRAINT variable_entity_id IF NOT EXISTS "

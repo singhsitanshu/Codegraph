@@ -9,7 +9,7 @@ A rebuild and an incremental update of one repository never overlap in a process
 import asyncio
 import logging
 from collections import deque
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import aclosing
 from dataclasses import dataclass
 from time import perf_counter
@@ -35,9 +35,10 @@ from app.ingestion.graph_records import (
     extract_variable_records,
     resolve_calls,
 )
+from app.ingestion.stored_symbols import StoredSymbols
 from app.parsing.entity_identity import normalize_repository_path
 from app.parsing.parse_results import CallSite, IdentifiedFile
-from app.parsing.symbols.records import decode_symbols, encode_symbols
+from app.parsing.symbols.records import STORED_FORMAT, FileSymbols, decode_symbols, encode_symbols
 from app.tokens import DEFAULT_TOKEN_MODEL
 
 
@@ -105,27 +106,95 @@ class _GraphRecords:
     external_calls: list[dict[str, Any]]
 
 
-def _decode_stored_files(
-    repo_name: str, stored_files: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """Read stored symbols, leaving out files whose symbols cannot be read.
+async def _resolve_changes(
+    graph: RepositoryGraphWriter,
+    repo_name: str,
+    files: list[dict[str, Any]],
+    functions: list[dict[str, Any]],
+    function_calls: dict[str, list[CallSite]],
+    variables: list[dict[str, Any]],
+    affected_paths: list[str],
+) -> _GraphRecords:
+    """Resolve changed files, reading only the stored files their calls lead to.
 
-    Calls into such a file stay unresolved until the repository is ingested
-    again, because nothing tells which of its functions a caller can reach.
+    Files without readable symbols are left out: calls into them stay unresolved
+    until the repository is ingested again.
     """
 
-    files = [
-        {"path": file["path"], "symbols": symbols}
-        for file in stored_files
-        if (symbols := decode_symbols(file["symbols"])) is not None
-    ]
-    if len(files) != len(stored_files):
-        logger.warning(
-            "%d of %d stored files of %s have no readable symbols; "
-            "ingest the repository again to link calls to them",
-            len(stored_files) - len(files), len(stored_files), repo_name,
+    stored = await graph.fetch_file_paths_outside(affected_paths, STORED_FORMAT)
+    readable_paths = {file["path"] for file in stored if file["readable"]}
+    # Older records need one validation before their paths can guide imports.
+    # Even an unreadable file that is never imported can affect path ambiguity.
+    loaded = {
+        file["path"]: decode_symbols(file["unchecked_symbols"])
+        for file in stored
+        if file["unchecked_symbols"] is not None
+    }
+    readable_paths.update(path for path, file in loaded.items() if file is not None)
+    for batch in chunk_data(
+        [
+            {"path": path, "format": STORED_FORMAT if file is not None else -STORED_FORMAT}
+            for path, file in loaded.items()
+        ],
+        DEFAULT_BATCH_SIZE,
+    ):
+        await graph.store_symbol_checks(batch)
+
+    unreadable = len(stored) - len(readable_paths)
+    symbols = StoredSymbols(
+        {file["path"]: file["symbols"] for file in files},
+        readable_paths,
+    )
+    definitions = list(functions)
+    while True:
+        if symbols.missing:
+            paths = sorted(symbols.missing)
+            unread = sorted(symbols.missing - loaded.keys())
+            if unread:
+                loaded.update(
+                    (file["path"], decode_symbols(file["symbols"]))
+                    for file in await graph.fetch_file_symbols(unread)
+                )
+            for path in paths:
+                file = loaded.pop(path, None)
+                symbols.load(path, file)
+                unreadable += file is None
+            definitions += await graph.fetch_definitions(paths)
+        records = _resolve_records(
+            repo_name, files, functions, function_calls, variables, definitions, symbols
         )
-    return files
+        if not symbols.missing:
+            break
+    if unreadable:
+        logger.warning(
+            "%d stored files of %s have no readable symbols; "
+            "ingest the repository again to link calls to them",
+            unreadable, repo_name,
+        )
+    return records
+
+
+async def _is_clustered_structure_unchanged(
+    graph: RepositoryGraphWriter, records: _GraphRecords, affected_paths: list[str]
+) -> bool:
+    """Tell whether community detection and labeling would get the input they had."""
+
+    stored = {
+        record["entity_id"]: (
+            record["qualified_name"],
+            {(is_function, key) for is_function, key in record["targets"]},
+        )
+        for record in await graph.fetch_clustered_structure(affected_paths)
+    }
+    resolved: dict[str, tuple[str, set[tuple[bool, str]]]] = {
+        function["entity_id"]: (function["qualified_name"], set())
+        for function in records.functions
+    }
+    for call in records.calls:
+        resolved[call["caller_id"]][1].add((True, call["target_id"]))
+    for call in records.external_calls:
+        resolved[call["caller_id"]][1].add((False, call["target_name"]))
+    return stored == resolved
 
 
 def _resolve_records(
@@ -134,17 +203,17 @@ def _resolve_records(
     functions: list[dict[str, Any]],
     function_calls: dict[str, list[CallSite]],
     variables: list[dict[str, Any]],
-    existing_definitions: list[dict[str, Any]],
-    existing_files: list[dict[str, Any]],
+    definitions: list[dict[str, Any]],
+    symbols: Mapping[str, FileSymbols],
 ) -> _GraphRecords:
-    """Resolve calls against the written and the already stored definitions."""
+    """Resolve calls against ``definitions`` and ``symbols`` of the repository."""
 
     stage_started = perf_counter()
     calls, external_calls, ambiguous_calls = resolve_calls(
         functions,
         function_calls,
-        [*existing_definitions, *functions],
-        [*existing_files, *files],
+        definitions,
+        symbols,
         repo_name,
     )
     logger.info(
@@ -153,7 +222,14 @@ def _resolve_records(
         perf_counter() - stage_started,
     )
     return _GraphRecords(
-        files=[{**file, "symbols": encode_symbols(file["symbols"])} for file in files],
+        files=[
+            {
+                **file,
+                "symbols": encode_symbols(file["symbols"]),
+                "symbols_checked_format": STORED_FORMAT,
+            }
+            for file in files
+        ],
         functions=[
             {
                 **function,
@@ -164,6 +240,21 @@ def _resolve_records(
         variables=variables,
         calls=calls,
         external_calls=external_calls,
+    )
+
+
+def _build_records(repo_name: str, files: list[IdentifiedFile]) -> _GraphRecords:
+    """Extract and resolve the records for a complete repository."""
+
+    file_records, functions, function_calls = extract_graph_records(files, repo_name)
+    return _resolve_records(
+        repo_name,
+        file_records,
+        functions,
+        function_calls,
+        extract_variable_records(files),
+        functions,
+        {file["path"]: file["symbols"] for file in file_records},
     )
 
 
@@ -256,6 +347,8 @@ async def _update_communities(repo_name: str) -> AsyncGenerator[IngestionProgres
     )
     stage_started = perf_counter()
     await label_and_store_communities(repo_name)
+    async with open_repository_graph_writer(repo_name) as graph:
+        await graph.set_communities_current(True)
     logger.info(
         "Ingestion %s: labeled communities in %.2fs",
         repo_name, perf_counter() - stage_started,
@@ -290,15 +383,10 @@ async def rebuild_repository_graph_with_progress(
     if batch_size <= 0:
         raise ValueError("batch_size must be greater than zero")
 
-    records = _resolve_records(
-        repo_name,
-        *extract_graph_records(files, repo_name),
-        variables=extract_variable_records(files),
-        existing_definitions=[],
-        existing_files=[],
-    )
+    records = await asyncio.to_thread(_build_records, repo_name, files)
     async with repository_write_lock(repo_name):
         async with open_repository_graph_writer(repo_name) as graph:
+            await graph.set_communities_current(False)
             await graph.delete_repository()
             await graph.store_token_baseline(total_repo_tokens, DEFAULT_TOKEN_MODEL)
             async with aclosing(
@@ -332,7 +420,9 @@ async def apply_repository_changes(
 
     Definitions that disappeared from those files are removed, surviving IDs
     keep their incoming edges, and outgoing calls from the changed files are
-    rebuilt. The stored token baseline still describes the last full rebuild.
+    rebuilt. Current communities are kept when the functions, their qualified
+    names and their call targets are unchanged.
+    The stored token baseline still describes the last full rebuild.
     """
 
     files, functions, function_calls = extract_graph_records(changed_files, repo_name)
@@ -346,18 +436,13 @@ async def apply_repository_changes(
 
     async with repository_write_lock(repo_name):
         async with open_repository_graph_writer(repo_name) as graph:
-            records = _resolve_records(
-                repo_name,
-                files,
-                functions,
-                function_calls,
-                variables,
-                existing_definitions=await graph.fetch_definitions_outside(
-                    affected_paths
-                ),
-                existing_files=_decode_stored_files(
-                    repo_name, await graph.fetch_file_symbols_outside(affected_paths)
-                ),
+            # Even a skipped update rewrites calls across multiple transactions.
+            was_current = await graph.invalidate_communities()
+            records = await _resolve_changes(
+                graph, repo_name, files, functions, function_calls, variables, affected_paths
+            )
+            unchanged = was_current and await _is_clustered_structure_unchanged(
+                graph, records, affected_paths
             )
             if deleted_paths:
                 await graph.delete_files(deleted_paths)
@@ -374,4 +459,8 @@ async def apply_repository_changes(
                 _write_records(graph, repo_name, records, DEFAULT_BATCH_SIZE)
             )
             await graph.delete_orphan_external_functions()
-        await _discard_progress(_update_communities(repo_name))
+            if unchanged:
+                await graph.set_communities_current(True)
+                logger.info("Ingestion %s: communities are unaffected", repo_name)
+        if not unchanged:
+            await _discard_progress(_update_communities(repo_name))

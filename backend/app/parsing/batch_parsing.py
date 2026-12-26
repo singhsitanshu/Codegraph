@@ -2,12 +2,13 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from pathlib import Path
 
 from app.parsing.parse_results import ParsedBatch, ParsedFileProgress, ParsedSource
 from app.parsing.parser import CodeParser
 from app.tokens import count_tokens
+from app.workers import drain, run_checkout_worker
 
 
 logger = logging.getLogger(__name__)
@@ -16,13 +17,14 @@ MAX_CONCURRENT_FILE_READS = 32
 
 async def parse_changed_files_with_progress(
     file_paths: list[str],
-) -> AsyncIterator[ParsedFileProgress]:
+) -> AsyncGenerator[ParsedFileProgress]:
     """Parse files concurrently and yield once whenever a file completes.
 
     Failed files yield a progress item whose ``result`` is ``None``. This lets
     streaming callers advance their progress bar without persisting bad input.
     The ``index`` field lets batch callers restore the input ordering even
-    though files can complete out of order.
+    though files can complete out of order. No file is read after the generator
+    is closed, so a caller that may stop early must close it.
     """
 
     total = len(file_paths)
@@ -40,7 +42,7 @@ async def parse_changed_files_with_progress(
         source_tokens = 0
         try:
             async with file_read_slots:
-                source_code = await asyncio.to_thread(path.read_bytes)
+                source_code = await run_checkout_worker(path.read_bytes)
                 source_text = source_code.decode("utf-8", errors="replace")
                 source_tokens = await asyncio.to_thread(
                     count_tokens,
@@ -84,7 +86,7 @@ async def parse_changed_files_with_progress(
         for task in tasks:
             if not task.done():
                 task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        await drain(tasks)
 
 
 async def parse_changed_files(file_paths: list[str]) -> ParsedBatch:
