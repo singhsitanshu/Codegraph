@@ -6,7 +6,6 @@ Each step is reported as an event; the last event is always either
 :class:`IngestionComplete` or :class:`IngestionFailed`.
 """
 
-import asyncio
 import logging
 import zipfile
 from collections.abc import AsyncIterator
@@ -28,6 +27,7 @@ from app.parsing.batch_parsing import parse_changed_files_with_progress
 from app.parsing.parse_results import IdentifiedFile, ParsedSource
 from app.parsing.source_identity import identify_parsed_source
 from app.repositories.names import GitHubRepository
+from app.workers import run_checkout_worker
 
 
 logger = logging.getLogger(__name__)
@@ -100,7 +100,7 @@ async def ingest_github_repository(
                 "Repository downloaded and extracted.",
                 current_progress,
             )
-            source_files = await asyncio.to_thread(
+            source_files = await run_checkout_worker(
                 discover_repository_source_files,
                 extracted_root,
             )
@@ -108,21 +108,22 @@ async def ingest_github_repository(
             total_repo_tokens = 0
             parsed_by_index: dict[int, ParsedSource] = {}
             if source_files:
-                async for file_progress in parse_changed_files_with_progress(
-                    source_files
-                ):
-                    total_repo_tokens += file_progress.source_tokens
-                    if file_progress.result is not None:
-                        parsed_by_index[file_progress.index] = file_progress.result
-                    current_progress = ingestion_progress.PARSING.at(
-                        file_progress.processed,
-                        file_progress.total,
-                    )
-                    yield IngestionProgress(
-                        f"Parsing files ({file_progress.processed}/"
-                        f"{file_progress.total})...",
-                        current_progress,
-                    )
+                async with aclosing(
+                    parse_changed_files_with_progress(source_files)
+                ) as parsed_files:
+                    async for file_progress in parsed_files:
+                        total_repo_tokens += file_progress.source_tokens
+                        if file_progress.result is not None:
+                            parsed_by_index[file_progress.index] = file_progress.result
+                        current_progress = ingestion_progress.PARSING.at(
+                            file_progress.processed,
+                            file_progress.total,
+                        )
+                        yield IngestionProgress(
+                            f"Parsing files ({file_progress.processed}/"
+                            f"{file_progress.total})...",
+                            current_progress,
+                        )
             else:
                 current_progress = ingestion_progress.PARSING.end
                 yield IngestionProgress(
@@ -142,7 +143,8 @@ async def ingest_github_repository(
                 )
                 return
 
-            identified_files = identify_repository_files(
+            identified_files = await run_checkout_worker(
+                identify_repository_files,
                 [parsed_by_index[index] for index in range(len(source_files))],
                 extracted_root,
                 repository=canonical_repo_name,
