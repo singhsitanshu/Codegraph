@@ -6,12 +6,14 @@ import json
 import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
+from threading import get_ident
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 from fastapi.testclient import TestClient
 from neo4j.exceptions import ServiceUnavailable
 
+from app.ingestion import graph_ingestion
 from app.ingestion.github_download import download_and_extract_repo
 from app.ingestion.graph_ingestion import IngestionProgress
 from app.ingestion.source_discovery import discover_repository_source_files
@@ -272,6 +274,35 @@ def test_neo4j_failure_ends_the_stream_with_a_failure_record(tmp_path: Path) -> 
         "error": "Neo4j is unavailable during repository ingestion",
     }
     assert released == [("psf", "requests")]
+
+
+def test_full_graph_record_build_runs_off_loop_and_preserves_exceptions() -> None:
+    extract_records = graph_ingestion.extract_graph_records
+    error = RuntimeError("call resolution failed")
+
+    async def rebuild() -> None:
+        loop_thread = get_ident()
+
+        def extract(*args):
+            assert get_ident() != loop_thread
+            return extract_records(*args)
+
+        def resolve(*_args):
+            assert get_ident() != loop_thread
+            raise error
+
+        with (
+            patch.object(graph_ingestion, "extract_graph_records", side_effect=extract),
+            patch.object(graph_ingestion, "resolve_calls", side_effect=resolve),
+            patch.object(graph_ingestion, "open_repository_graph_writer") as writer,
+            pytest.raises(RuntimeError) as caught,
+        ):
+            await graph_ingestion.rebuild_repository_graph([], "psf/requests", 0)
+
+        assert caught.value is error
+        writer.assert_not_called()
+
+    asyncio.run(rebuild())
 
 
 def _archive_client(*entries: tuple[str, str]) -> MagicMock:
