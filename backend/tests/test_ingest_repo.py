@@ -4,12 +4,13 @@ import asyncio
 import io
 import json
 import zipfile
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 from pathlib import Path
-from threading import get_ident
+from threading import Event, get_ident
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
+from anyio import CancelScope
 from fastapi.testclient import TestClient
 from neo4j.exceptions import ServiceUnavailable
 
@@ -394,18 +395,101 @@ def test_downloaded_repository_is_removed_when_the_scope_fails() -> None:
     )
     extracted_roots: list[Path] = []
 
+    error = RuntimeError("ingestion failed")
+
     async def download() -> None:
         async with download_and_extract_repo("psf", "requests") as extracted_root:
             extracted_roots.append(extracted_root)
-            raise RuntimeError("ingestion failed")
+            raise error
 
     with (
         patch(
             "app.ingestion.github_download.httpx.AsyncClient",
             return_value=client_context,
         ),
-        pytest.raises(RuntimeError),
+        pytest.raises(RuntimeError) as caught,
     ):
         asyncio.run(download())
 
+    assert caught.value is error
     assert not extracted_roots[0].parent.exists()
+
+
+@pytest.mark.parametrize("cancel_scope", [False, True])
+def test_cancelled_ingestion_drains_identification_before_removing_checkout(
+    cancel_scope: bool,
+) -> None:
+    source = "def example(): pass\n"
+    client_context = _archive_client(("psf-requests-sha/src/example.py", source))
+    repository = GitHubRepository("psf", "requests")
+
+    async def parse(file_paths: list[str]):
+        yield ParsedFileProgress(
+            index=0, processed=1, total=1, source_tokens=4,
+            result=ParsedSource(
+                file_path=file_paths[0],
+                language="python",
+                defined_classes=(),
+                functions=(),
+                declarations=(),
+                unattributed_calls=(),
+                outgoing_calls=(),
+            ),
+        )
+
+    async def scenario() -> None:
+        loop = asyncio.get_running_loop()
+        loop_thread = get_ident()
+        started = asyncio.Event()
+        release = Event()
+        roots: list[Path] = []
+        read_source: list[str] = []
+        scope = CancelScope()
+
+        def identify(_sources, root, *, repository):
+            roots.append(root)
+            loop.call_soon_threadsafe(started.set)
+            assert get_ident() != loop_thread
+            release.wait()
+            read_source.append((root / "src" / "example.py").read_text(encoding="utf-8"))
+            return []
+
+        async def consume() -> None:
+            with scope:
+                async with aclosing(
+                    repository_ingestion.ingest_github_repository(repository)
+                ) as events:
+                    async for _ in events:
+                        pass
+
+        with (
+            patch("app.ingestion.github_download.httpx.AsyncClient", return_value=client_context),
+            patch.object(repository_ingestion, "parse_changed_files_with_progress", new=parse),
+            patch.object(repository_ingestion, "identify_repository_files", new=identify),
+            patch.object(repository_ingestion, "rebuild_repository_graph_with_progress") as rebuild,
+        ):
+            task = asyncio.create_task(consume())
+            try:
+                await started.wait()
+                if cancel_scope:
+                    scope.cancel()
+                else:
+                    task.cancel("client disconnected")
+                await asyncio.sleep(0)
+                assert roots[0].exists()
+                assert not task.done()
+            finally:
+                release.set()
+
+            if cancel_scope:
+                await task
+                assert scope.cancelled_caught
+            else:
+                with pytest.raises(asyncio.CancelledError, match="client disconnected"):
+                    await task
+
+        assert read_source == [source]
+        assert not roots[0].parent.exists()
+        rebuild.assert_not_called()
+
+    asyncio.run(scenario())
