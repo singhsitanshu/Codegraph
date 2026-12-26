@@ -130,6 +130,151 @@ def test_every_language_meets_the_parser_contract(spec: LanguageSpec) -> None:
 
 
 @pytest.mark.parametrize(
+    ("extension", "source", "qualified_name"),
+    [
+        (".py", "def outer():\n    {}\n", "outer"),
+        (".js", "function outer() {{ {}; }}", "outer"),
+        (".ts", "function outer(): void {{ {}; }}", "outer"),
+        (".go", "package demo\nfunc outer() {{ {} }}", "outer"),
+        (".java", "class Client {{ void outer() {{ {}; }} }}", "Client.outer"),
+    ],
+)
+def test_deeply_nested_calls_keep_their_owner(
+    extension: str, source: str, qualified_name: str
+) -> None:
+    depth = 320
+    expression = "wrap(" * depth + "leaf()" + ")" * depth
+
+    result = asyncio.run(
+        CodeParser().parse_file(f"module{extension}", source.format(expression).encode())
+    )
+
+    [outer] = result.functions
+    assert outer.qualified_name == qualified_name
+    assert tuple(call.name for call in outer.calls) == ("wrap",) * depth + ("leaf",)
+    assert result.unattributed_calls == ()
+
+
+@pytest.mark.parametrize(
+    ("extension", "source", "owned", "unattributed"),
+    [
+        (
+            ".py",
+            """
+module_call()
+class Client:
+    @method_decorator()
+    def run(self):
+        @nested_decorator()
+        def nested(value=default_value()):
+            nested_body()
+        invoke(lambda: hidden())
+        after()
+""",
+            [
+                ("Client.run", ["nested_decorator", "default_value", "invoke", "after"]),
+                ("Client.run.nested", ["nested_body"]),
+            ],
+            ["module_call", "method_decorator", "hidden"],
+        ),
+        (
+            ".js",
+            """
+moduleCall();
+class Client {
+  run() {
+    function nested(value = defaultValue()) { nestedBody(); }
+    const assigned = () => assignedBody();
+    const factory = () => () => hidden();
+    invoke(() => callback());
+    after();
+  }
+}
+""",
+            [
+                ("Client.run", ["defaultValue", "invoke", "after"]),
+                ("Client.run.nested", ["nestedBody"]),
+                ("Client.run.assigned", ["assignedBody"]),
+                ("Client.run.factory", []),
+            ],
+            ["moduleCall", "hidden", "callback"],
+        ),
+        (
+            ".ts",
+            """
+moduleCall();
+class Client {
+  @decorate()
+  run(): void {
+    const assigned = (): void => {
+      function nested(): void { nestedBody(); }
+      assignedBody();
+    };
+    invoke(() => hidden());
+    after();
+  }
+}
+""",
+            [
+                ("Client.run", ["invoke", "after"]),
+                ("Client.run.assigned", ["assignedBody"]),
+                ("Client.run.assigned.nested", ["nestedBody"]),
+            ],
+            ["moduleCall", "decorate", "hidden"],
+        ),
+        (
+            ".go",
+            """
+package demo
+var initial = moduleCall()
+type Client struct{}
+func (c *Client) Run() {
+    invoke(func() {
+        hidden()
+        invokeNested(func() { nestedHidden() })
+    })
+    after()
+}
+func top() { topBody() }
+""",
+            [("Client.Run", ["invoke", "after"]), ("top", ["topBody"])],
+            ["moduleCall", "hidden", "invokeNested", "nestedHidden"],
+        ),
+        (
+            ".java",
+            """
+class Client {
+  static int initial = moduleCall();
+  void run() {
+    invoke(() -> {
+      hidden();
+      class Local { void nested() { nestedBody(); } }
+    });
+    after();
+  }
+}
+""",
+            [("Client.run", ["invoke", "after"]), ("Client.run.Local.nested", ["nestedBody"])],
+            ["moduleCall", "hidden"],
+        ),
+    ],
+)
+def test_call_owners_respect_lexical_body_boundaries(
+    extension: str,
+    source: str,
+    owned: list[tuple[str, list[str]]],
+    unattributed: list[str],
+) -> None:
+    result = asyncio.run(CodeParser().parse_file(f"module{extension}", source.encode()))
+
+    assert [
+        (function.qualified_name, [call.name for call in function.calls])
+        for function in result.functions
+    ] == owned
+    assert [call.name for call in result.unattributed_calls] == unattributed
+
+
+@pytest.mark.parametrize(
     ("file_path", "source", "functions", "calls", "classes"),
     [
         (
