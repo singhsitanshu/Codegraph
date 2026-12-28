@@ -288,7 +288,10 @@ def test_port_is_held_before_the_secret_is_sent(backend: Backend) -> None:
 
     assert process.poll() is None
     with socket.socket() as other, pytest.raises(OSError):
-        other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        # On macOS not even this option lets another program take the port. Linux
+        # allows that until the backend listens, so there the plain bind is tested.
+        if sys.platform == "darwin":
+            other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         other.bind(("127.0.0.1", backend.port))
     assert not (backend.data / "neo4j.pid").exists()
     process.stdin.write(f"{SESSION}\n".encode())
