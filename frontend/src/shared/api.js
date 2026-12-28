@@ -1,4 +1,5 @@
 import { resolveApiBase } from "./apiBase.js";
+import { isDesktop } from "./desktop.js";
 
 // import.meta.env is undefined outside Vite (for example under node --test).
 export const API_BASE = resolveApiBase(import.meta.env);
@@ -160,7 +161,9 @@ export async function deleteRepository(repoName, fetchImpl = fetch) {
   return response.json();
 }
 
+// The desktop app keeps repositories, so there it does nothing.
 export function cleanupRepositoryOnUnload(repoName, fetchImpl = fetch) {
+  if (isDesktop()) return null;
   const normalizedRepoName = repoName?.trim();
   if (!normalizedRepoName) return null;
 
