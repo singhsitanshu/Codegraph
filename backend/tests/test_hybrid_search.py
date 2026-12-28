@@ -11,6 +11,7 @@ from neo4j import Driver
 
 from app.agent import hybrid
 from app.agent.source_reading import SourceReading
+from app.config import settings
 from app.database.driver import close_neo4j_driver
 from app.embeddings.constants import EMBEDDING_DIMENSIONS
 from app.graph.schema import initialize_database
@@ -83,9 +84,16 @@ async def _embed(texts: list[str]) -> list[list[float]]:
     return [_vector(text) for text in texts]
 
 
-@pytest.fixture
-def run_search(live_neo4j: Driver) -> Iterator[Callable[..., None]]:
-    """Return a runner that ingests repositories and passes a search to a test body."""
+@pytest.fixture(params=["words", "meaning"])
+def run_search(
+    live_neo4j: Driver, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Callable[..., None]]:
+    """Return a runner that ingests repositories and passes a search to a test body.
+
+    Runs each test with the default search and with faked paid embeddings.
+    """
+
+    monkeypatch.setattr(settings, "ENABLE_PAID_API", request.param == "meaning")
 
     def run(body: Callable[[Search], Awaitable[None]], *repositories: Files) -> None:
         async def execute() -> None:
@@ -237,6 +245,25 @@ def test_literals_and_settings_in_any_case_are_found(run_search) -> None:
     run_search(body, SHOP)
 
 
+@pytest.mark.parametrize("run_search", ["words"], indirect=True)
+def test_a_phrase_is_found_by_its_words_without_embeddings(run_search) -> None:
+    async def body(search: Search) -> None:
+        with patch("app.agent.hybrid.generate_embeddings", new=AsyncMock()) as embed:
+            text = await search("what happens when the cart gets full")
+            elsewhere = await search("what happens when the cart gets full", path="shop/base.py")
+            unknown = await search("quantum chromodynamics lattice")
+        embed.assert_not_awaited()
+
+        assert "def check_limit(cart, item):" in text
+        assert '"what happens when the cart gets full" has no exact match' in text
+        assert "test_add" not in text
+        assert "check_limit" not in elsewhere
+        assert 'Nothing matches "quantum chromodynamics lattice".' in unknown
+
+    run_search(body, SHOP)
+
+
+@pytest.mark.parametrize("run_search", ["meaning"], indirect=True)
 def test_only_what_is_not_in_the_source_is_searched_by_meaning(run_search) -> None:
     async def body(search: Search) -> None:
         embed = AsyncMock(side_effect=_embed)

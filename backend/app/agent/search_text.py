@@ -32,6 +32,20 @@ _QUOTED = re.compile(r"([\"'`])(.+)\1", re.DOTALL)
 _DOCSTRING = re.compile(r"\s*[rRuU]?(\"\"\"|''')")
 _WORD = re.compile(r"[a-z]{4,}")
 
+_WORD_OR_NUMBER = re.compile(r"[^\W_]{3,}")
+_SUFFIX = re.compile(
+    r"(?<=.{4})(?:ations?|ions?|ings?|ments?|ies|ied|ers?|ors?|ed|es|s|e|y)$"
+)
+# Words of a question that say nothing about the code it asks for.
+_STOP_WORDS = frozenset(
+    "about after all and any are before between both but can code does done during each"
+    " every find for from function get gets given goes happen happens has have how into"
+    " its made make makes method not off one only other out over place same should show"
+    " some such than that the their them then there these they this those through under"
+    " until use used uses using very via was way were what when where whether which while"
+    " who why will with without work works you your".split()
+)
+
 # A line that only imports or lists a name says nothing about what it does.
 _NAMES_ONLY = re.compile(
     r"(?:from|import|#include)\b.*"
@@ -192,6 +206,20 @@ def words(text: str) -> set[str]:
 
     split = re.sub(r"(?<=[a-z])(?=[A-Z])|_", " ", text).lower()
     return set(_WORD.findall(split))
+
+
+def word_stems(text: str) -> set[str]:
+    """Return the telling words of ``text`` in lower case, without their endings.
+
+    A stem is also part of the related words: ``cach`` is in cached and caching.
+    """
+
+    split = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|_", " ", text).lower()
+    return {
+        _SUFFIX.sub("", word)
+        for word in _WORD_OR_NUMBER.findall(split)
+        if word not in _STOP_WORDS
+    }
 
 
 def constant_names(code: str) -> list[str]:
