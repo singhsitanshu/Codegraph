@@ -26,11 +26,15 @@ logging.basicConfig(
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """Initialize Neo4j, clear stale session graphs, and release the driver."""
+    """Initialize Neo4j, clear stale session graphs, and release the driver.
+
+    The desktop app keeps its graphs, so a restart can restore them.
+    """
 
     try:
         await initialize_database()
-        await delete_all_repository_graphs()
+        if not graph_routes.is_desktop():
+            await delete_all_repository_graphs()
         yield
     finally:
         await close_neo4j_driver()

@@ -12,6 +12,7 @@ from typing import Any
 from neo4j import Record
 
 from app.database.driver import get_neo4j_driver
+from app.repositories.names import MAX_REPOSITORY_NAME_LENGTH, normalize_repository_name
 
 
 # Named one by one because ``.*`` reads every property from disk for each row,
@@ -75,6 +76,17 @@ RETURN elementId(n) AS n_id,
        n_community.description AS n_community_description,
        m_community.name AS m_community_name,
        m_community.description AS m_community_description
+"""
+
+# An ingestion marks its communities current as its last step. Until then the
+# graph may be partial, for example because the app quit midway.
+REPOSITORY_NAMES_QUERY = """
+MATCH (repository:Repository)
+WHERE repository.communities_current = true
+RETURN repository.repo_name AS repo_name
+ORDER BY repository.tokens_updated_at IS NULL,
+         repository.tokens_updated_at DESC,
+         repo_name
 """
 
 NODE_CODE_QUERY = """
@@ -171,6 +183,27 @@ async def fetch_repository_graph(repo_name: str) -> RepositoryGraph:
         nodes=list(nodes.values()),
         relationships=list(relationships.values()),
     )
+
+
+def _is_canonical_name(repo_name: object) -> bool:
+    if not isinstance(repo_name, str) or len(repo_name) > MAX_REPOSITORY_NAME_LENGTH:
+        return False
+    try:
+        return normalize_repository_name(repo_name) == repo_name
+    except ValueError:
+        return False
+
+
+async def fetch_repository_names() -> list[str]:
+    """Name each fully ingested repository once, most recently built first.
+
+    Names no request could address are left out.
+    """
+
+    async with get_neo4j_driver().session() as session:
+        result = await session.run(REPOSITORY_NAMES_QUERY)
+        names = [record["repo_name"] async for record in result]
+    return list(dict.fromkeys(filter(_is_canonical_name, names)))
 
 
 async def fetch_node_code(
