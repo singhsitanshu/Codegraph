@@ -7,7 +7,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from neo4j import Driver
 
 from app.database.driver import close_neo4j_driver
-from app.embeddings.constants import EMBEDDING_DIMENSIONS, FUNCTION_EMBEDDING_INDEX
+from app.embeddings.constants import (
+    EMBEDDING_DIMENSIONS,
+    FUNCTION_EMBEDDING_INDEX,
+    LOCAL_FUNCTION_EMBEDDING_INDEX,
+)
 from app.graph import schema
 
 
@@ -86,7 +90,7 @@ def test_initialize_database_replaces_the_unfiltered_vector_index(
         vector_indexes = session.run(
             "SHOW INDEXES YIELD name, type, state, labelsOrTypes, properties "
             "WHERE type = 'VECTOR' AND labelsOrTypes = ['Function'] "
-            "RETURN name, state, properties"
+            "RETURN name, state, properties ORDER BY name"
         ).data()
 
     assert vector_indexes == [
@@ -94,5 +98,10 @@ def test_initialize_database_replaces_the_unfiltered_vector_index(
             "name": FUNCTION_EMBEDDING_INDEX,
             "state": "ONLINE",
             "properties": ["embedding", "repo_name"],
-        }
+        },
+        {
+            "name": LOCAL_FUNCTION_EMBEDDING_INDEX,
+            "state": "ONLINE",
+            "properties": ["local_embedding", "repo_name", "local_embedding_version"],
+        },
     ]

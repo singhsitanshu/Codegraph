@@ -1,7 +1,8 @@
 """One search over names, exact text and meaning that returns source code.
 
 A batch of queries is looked up together. Exact names and literal matches are
-ranked jointly, embeddings help only the queries those leave open, and the best
+ranked jointly. Queries those leave open are matched by their words together with
+local embeddings, or by paid embeddings when those are enabled, and the best
 matches are opened within a budget: small definitions whole, large ones as
 excerpts around what matched. Everything else is named by location only, so the
 model can choose what to read next.
@@ -30,6 +31,8 @@ from app.agent.search_result import Result, within
 from app.agent.search_sources import Sources, load_sources
 from app.agent.search_text import parse_queries, words
 from app.agent.source_reading import SourceReading
+from app.config import settings
+from app.embeddings import local
 from app.embeddings.generation import generate_embeddings
 
 
@@ -172,7 +175,11 @@ async def search_code(
     if path is not None and (is_test_path(path) or is_test_path(f"{path}/file")):
         include_tests = True
     search = Search(repo_name, kept, terms, path, include_tests)
-    await find_candidates(search, generate_embeddings)
+    await find_candidates(
+        search,
+        generate_embeddings if settings.ENABLE_PAID_API else None,
+        local.get_local_embedder if settings.use_local_embeddings else None,
+    )
     if graph_ranking.get():
         await rank_by_calls(search)
     plan = choose(search)

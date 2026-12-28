@@ -184,6 +184,7 @@ def test_deletion_waits_for_a_running_rebuild(gds_database: Driver) -> None:
 
 def test_different_repositories_are_rebuilt_in_parallel(
     gds_database: Driver,
+    paid_api: None,
 ) -> None:
     async def scenario() -> None:
         files = await _version("v")
@@ -208,7 +209,9 @@ def test_different_repositories_are_rebuilt_in_parallel(
     assert _stored_files(gds_database, OTHER_REPO) == {"src/v.py": 40}
 
 
-def test_cancelled_rebuild_releases_the_repository(gds_database: Driver) -> None:
+def test_cancelled_rebuild_releases_the_repository(
+    gds_database: Driver, paid_api: None
+) -> None:
     async def scenario() -> None:
         embedding_started = asyncio.Event()
 

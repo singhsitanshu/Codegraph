@@ -1,8 +1,11 @@
 """Turn identified source files into a repository's stored code graph.
 
-One ingestion extracts File, Function and Variable records, resolves calls, embeds every
-function, writes the records in bounded transactions, then clusters the graph
-and labels its communities. Progress is reported on the shared ingestion scale.
+One ingestion extracts File, Function and Variable records, resolves calls, writes
+the records in bounded transactions, then clusters the graph and labels its
+communities. With paid APIs enabled it also embeds every function while storing it;
+otherwise a local model embeds the stored functions, if one is available. Search
+uses embeddings only while every function of the repository has one.
+Progress is reported on the shared ingestion scale.
 A rebuild and an incremental update of one repository never overlap in a process.
 """
 
@@ -17,6 +20,8 @@ from typing import Any
 
 from app.communities.clustering import run_leiden_clustering
 from app.communities.summarizer import label_and_store_communities
+from app.config import settings
+from app.embeddings import local
 from app.embeddings.generation import (
     EMBEDDING_REQUEST_BATCH_SIZE,
     MAX_CONCURRENT_EMBEDDING_REQUESTS,
@@ -43,6 +48,9 @@ from app.tokens import DEFAULT_TOKEN_MODEL
 
 
 logger = logging.getLogger(__name__)
+
+LOCAL_EMBEDDING_BATCH_SIZE = 32
+"""Functions embedded per request, which is also how often progress is reported."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +101,15 @@ async def _embedded_function_batches(
             if not task.done():
                 task.cancel()
         await asyncio.gather(*(task for _, task in pending), return_exceptions=True)
+
+
+async def _plain_function_batches(
+    functions: list[dict[str, Any]],
+) -> AsyncGenerator[list[dict[str, Any]]]:
+    """Yield the functions as they are, for a graph without embeddings."""
+
+    if functions:
+        yield functions
 
 
 @dataclass(frozen=True, slots=True)
@@ -263,6 +280,8 @@ async def _write_records(
     repo_name: str,
     records: _GraphRecords,
     batch_size: int,
+    *,
+    embed: bool,
 ) -> AsyncGenerator[IngestionProgress]:
     """Store records through bounded file, definition, and call passes."""
 
@@ -273,27 +292,27 @@ async def _write_records(
     for batch in chunk_data(records.files, batch_size):
         await graph.write_files(batch)
 
+    function_pass = f"Pass 2: {'Embedding and ' if embed else ''}Creating Functions"
     yield IngestionProgress(
-        "Pass 2: Embedding and Creating Functions...",
+        f"{function_pass}...",
         ingestion_progress.FUNCTIONS.start,
     )
     stage_started = perf_counter()
     function_count = 0
     total_functions = len(records.functions)
-    async with aclosing(
-        _embedded_function_batches(records.functions)
-    ) as embedded_batches:
-        async for embedded_group in embedded_batches:
-            for embedded_batch in chunk_data(embedded_group, batch_size):
-                await graph.write_functions(embedded_batch)
-                function_count += len(embedded_batch)
+    batches = _embedded_function_batches if embed else _plain_function_batches
+    async with aclosing(batches(records.functions)) as function_groups:
+        async for function_group in function_groups:
+            for function_batch in chunk_data(function_group, batch_size):
+                await graph.write_functions(function_batch)
+                function_count += len(function_batch)
                 yield IngestionProgress(
-                    f"Pass 2: Embedding and Creating Functions ({function_count}/{total_functions})...",
+                    f"{function_pass} ({function_count}/{total_functions})...",
                     ingestion_progress.FUNCTIONS.at(function_count, total_functions),
                 )
     logger.info(
-        "Ingestion %s: embedded and stored functions in %.2fs",
-        repo_name, perf_counter() - stage_started,
+        "Ingestion %s: %sstored functions in %.2fs",
+        repo_name, "embedded and " if embed else "", perf_counter() - stage_started,
     )
 
     stage_started = perf_counter()
@@ -325,6 +344,69 @@ async def _write_records(
     logger.info(
         "Ingestion %s: stored dependencies in %.2fs",
         repo_name, perf_counter() - stage_started,
+    )
+
+
+async def _embed_locally(
+    graph: RepositoryGraphWriter, repo_name: str
+) -> AsyncGenerator[IngestionProgress]:
+    """Embed the stored functions that the current local model has not embedded yet.
+
+    Search by words works without this, so a missing or failing model ends the
+    stage instead of the ingestion. What was embedded so far is kept for the next
+    ingestion, but is not searched.
+    """
+
+    if not settings.use_local_embeddings:
+        return
+    stage_started = perf_counter()
+    embedder = await local.get_local_embedder()
+    if embedder is None:
+        logger.info("Ingestion %s: no local embedding model is available", repo_name)
+        yield IngestionProgress(
+            "Local embeddings are unavailable; search will match words only.",
+            ingestion_progress.LOCAL_EMBEDDING.start,
+        )
+        return
+
+    node_ids = await graph.fetch_locally_unembedded(embedder.version)
+    total, completed = len(node_ids), 0
+    yield IngestionProgress(
+        f"Embedding functions locally (0/{total})...",
+        ingestion_progress.LOCAL_EMBEDDING.start,
+    )
+    for batch in chunk_data(node_ids, LOCAL_EMBEDDING_BATCH_SIZE):
+        functions = await graph.fetch_function_sources(batch)
+        try:
+            vectors = await embedder.documents(
+                [local.document_text(function) for function in functions]
+            )
+        except local.LocalEmbeddingError as exc:
+            logger.warning(
+                "Ingestion %s: local embedding stopped after %d of %d functions: %s",
+                repo_name, completed, total, exc,
+            )
+            yield IngestionProgress(
+                f"Local embedding stopped ({completed}/{total}); search will match words only.",
+                ingestion_progress.LOCAL_EMBEDDING.at(completed, total),
+            )
+            return
+        await graph.store_local_embeddings(
+            [
+                {"node_id": function["node_id"], "embedding": vector}
+                for function, vector in zip(functions, vectors, strict=True)
+            ],
+            embedder.version,
+        )
+        completed += len(batch)
+        yield IngestionProgress(
+            f"Embedding functions locally ({completed}/{total})...",
+            ingestion_progress.LOCAL_EMBEDDING.at(completed, total),
+        )
+    await graph.activate_local_embeddings(embedder.version)
+    logger.info(
+        "Ingestion %s: embedded %d functions locally in %.2fs",
+        repo_name, total, perf_counter() - stage_started,
     )
 
 
@@ -390,8 +472,13 @@ async def rebuild_repository_graph_with_progress(
             await graph.delete_repository()
             await graph.store_token_baseline(total_repo_tokens, DEFAULT_TOKEN_MODEL)
             async with aclosing(
-                _write_records(graph, repo_name, records, batch_size)
+                _write_records(
+                    graph, repo_name, records, batch_size, embed=settings.ENABLE_PAID_API
+                )
             ) as updates:
+                async for update in updates:
+                    yield update
+            async with aclosing(_embed_locally(graph, repo_name)) as updates:
                 async for update in updates:
                     yield update
         async with aclosing(_update_communities(repo_name)) as updates:
@@ -409,6 +496,26 @@ async def rebuild_repository_graph(
     await _discard_progress(
         rebuild_repository_graph_with_progress(files, repo_name, total_repo_tokens)
     )
+
+
+async def _prepare_embeddings(
+    graph: RepositoryGraphWriter, repo_name: str, affected_paths: list[str]
+) -> bool:
+    """Decide whether an update embeds its functions, dropping outdated embeddings.
+
+    Search by meaning would silently miss the functions that have no embedding,
+    so an update never leaves a repository with only some of them.
+    """
+
+    if settings.ENABLE_PAID_API:
+        if not await graph.has_functions_without_embedding(affected_paths):
+            return True
+        logger.warning(
+            "%s was stored without embeddings; ingest it again to search it by meaning",
+            repo_name,
+        )
+    await graph.clear_embeddings()
+    return False
 
 
 async def apply_repository_changes(
@@ -438,6 +545,7 @@ async def apply_repository_changes(
         async with open_repository_graph_writer(repo_name) as graph:
             # Even a skipped update rewrites calls across multiple transactions.
             was_current = await graph.invalidate_communities()
+            embed = await _prepare_embeddings(graph, repo_name, affected_paths)
             records = await _resolve_changes(
                 graph, repo_name, files, functions, function_calls, variables, affected_paths
             )
@@ -456,11 +564,12 @@ async def apply_repository_changes(
             )
             await graph.delete_outgoing_calls(changed_paths)
             await _discard_progress(
-                _write_records(graph, repo_name, records, DEFAULT_BATCH_SIZE)
+                _write_records(graph, repo_name, records, DEFAULT_BATCH_SIZE, embed=embed)
             )
             await graph.delete_orphan_external_functions()
             if unchanged:
                 await graph.set_communities_current(True)
                 logger.info("Ingestion %s: communities are unaffected", repo_name)
+            await _discard_progress(_embed_locally(graph, repo_name))
         if not unchanged:
             await _discard_progress(_update_communities(repo_name))

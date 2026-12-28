@@ -12,6 +12,7 @@ from app.agent.code_queries import CALLERS_QUERY
 from app.config import settings
 from app.graph.queries import FILE_SOURCE_QUERY, GRAPH_QUERY, NODE_CODE_QUERY
 from app.graph.writer import (
+    CLEAR_EMBEDDINGS_QUERY,
     DEFAULT_BATCH_SIZE,
     DELETE_FILES_QUERY,
     DELETE_ORPHAN_EXTERNAL_FUNCTIONS_QUERY,
@@ -23,6 +24,7 @@ from app.graph.writer import (
     FETCH_EXISTING_DEFINITIONS_QUERY,
     FETCH_FILE_PATHS_QUERY,
     FETCH_FILE_SYMBOLS_QUERY,
+    HAS_FUNCTIONS_WITHOUT_EMBEDDING_QUERY,
     INVALIDATE_COMMUNITIES_QUERY,
     MERGE_CALLS_QUERY,
     MERGE_EXTERNAL_CALLS_QUERY,
@@ -52,7 +54,12 @@ REPO = "owner/repository-a"
 
 
 def _mock_driver(
-    existing_definitions=(), existing_files=(), *, communities_current=None, clustered_functions=()
+    existing_definitions=(),
+    existing_files=(),
+    *,
+    communities_current=None,
+    clustered_functions=(),
+    has_functions_without_embedding=False,
 ):
     transaction = MagicMock()
     write_result = MagicMock(consume=AsyncMock())
@@ -77,10 +84,12 @@ def _mock_driver(
     session.attach_mock(transaction.run, "transaction_run")
 
     async def run(query, *, repo_name, paths=(), symbols_format=None):
-        if query == DELETE_REPOSITORY_QUERY:
+        if query in (DELETE_REPOSITORY_QUERY, CLEAR_EMBEDDINGS_QUERY):
             return MagicMock(consume=AsyncMock())
         assert repo_name == REPO
-        if query == FETCH_EXISTING_DEFINITIONS_QUERY:
+        if query == HAS_FUNCTIONS_WITHOUT_EMBEDDING_QUERY:
+            rows = [{"found": has_functions_without_embedding}]
+        elif query == FETCH_EXISTING_DEFINITIONS_QUERY:
             rows = [row for row in existing_definitions if row["file_path"] in paths]
         elif query == FETCH_FILE_PATHS_QUERY:
             rows = []
@@ -333,7 +342,7 @@ def test_chunk_data_uses_bounded_slices() -> None:
     assert [item for chunk in chunks for item in chunk] == records
 
 
-def test_three_pass_write_receives_repository_scope() -> None:
+def test_three_pass_write_receives_repository_scope(paid_api: None) -> None:
     driver, session, transaction = _mock_driver()
     parsed_file = _parse(
         "src/example.py",
@@ -548,7 +557,7 @@ def test_entity_id_scoped_to_another_repository_is_rejected() -> None:
     session.execute_write.assert_not_awaited()
 
 
-def test_large_repository_uses_one_transaction_per_micro_batch() -> None:
+def test_large_repository_uses_one_transaction_per_micro_batch(paid_api: None) -> None:
     driver, session, transaction = _mock_driver()
     parsed_data = [
         _identified_file(
@@ -592,7 +601,9 @@ def test_large_repository_uses_one_transaction_per_micro_batch() -> None:
     label_communities.assert_awaited_once_with("owner/large-repository")
 
 
-def test_functions_sharing_one_embedding_input_still_write_in_bounded_batches() -> None:
+def test_functions_sharing_one_embedding_input_still_write_in_bounded_batches(
+    paid_api: None,
+) -> None:
     driver, _, transaction = _mock_driver()
     count = DEFAULT_BATCH_SIZE + 88
     parsed_file = _parse("src/example.py", "def same():\n    pass\n" * count)
@@ -638,6 +649,7 @@ def test_incremental_write_replaces_only_affected_files() -> None:
     )
 
     assert session.run.await_args_list == [
+        expected_call(CLEAR_EMBEDDINGS_QUERY, repo_name=REPO),
         expected_call(
             FETCH_FILE_PATHS_QUERY,
             repo_name=REPO,
@@ -715,6 +727,26 @@ def _stored_definitions(*files: IdentifiedFile):
     ]
 
 
+@pytest.mark.parametrize("others_lack_embeddings", [False, True])
+def test_a_paid_update_never_leaves_some_functions_without_embeddings(
+    paid_api: None, others_lack_embeddings: bool
+) -> None:
+    driver, session, transaction = _mock_driver(
+        has_functions_without_embedding=others_lack_embeddings
+    )
+
+    embed, _, _ = _apply_changes(driver, [_parse("a.py", "def f(): pass\n")])
+
+    session.run.assert_any_await(
+        HAS_FUNCTIONS_WITHOUT_EMBEDDING_QUERY, repo_name=REPO, paths=["a.py"]
+    )
+    cleared = expected_call(CLEAR_EMBEDDINGS_QUERY, repo_name=REPO)
+    (written,) = _batches(transaction, MERGE_FUNCTIONS_QUERY)
+    assert (cleared in session.run.await_args_list) is others_lack_embeddings
+    assert ("embedding" not in written) is others_lack_embeddings
+    assert embed.await_count == (0 if others_lack_embeddings else 1)
+
+
 def test_incremental_calls_load_transitive_dependencies_only() -> None:
     entry = _parse("pkg/__init__.py", "from .impl import run\n")
     target = _parse("pkg/impl.py", "def run(): pass\n")
@@ -726,7 +758,7 @@ def test_incremental_calls_load_transitive_dependencies_only() -> None:
 
     _apply_changes(driver, [caller])
 
-    assert session.run.await_args_list[1:] == [
+    assert session.run.await_args_list[2:] == [
         expected_call(query, repo_name=REPO, paths=[file.file_path])
         for file in (entry, target)
         for query in (FETCH_FILE_SYMBOLS_QUERY, FETCH_EXISTING_DEFINITIONS_QUERY)
@@ -783,7 +815,7 @@ def test_incremental_resolution_loads_package_language_files(
 
     _apply_changes(driver, [caller])
 
-    assert session.run.await_args_list[1:] == [
+    assert session.run.await_args_list[2:] == [
         expected_call(query, repo_name=REPO, paths=[target_path])
         for query in (FETCH_FILE_SYMBOLS_QUERY, FETCH_EXISTING_DEFINITIONS_QUERY)
     ]
@@ -1048,6 +1080,8 @@ def test_repository_reuses_communities_for_a_constant_edit_in_neo4j(live_neo4j) 
 
 def test_incremental_cleanup_queries_stay_repository_scoped() -> None:
     for query in (
+        CLEAR_EMBEDDINGS_QUERY,
+        HAS_FUNCTIONS_WITHOUT_EMBEDDING_QUERY,
         INVALIDATE_COMMUNITIES_QUERY,
         FETCH_CLUSTERED_STRUCTURE_QUERY,
         FETCH_EXISTING_DEFINITIONS_QUERY,
@@ -1153,7 +1187,7 @@ def test_database_progress_fills_its_stages_on_the_ingestion_scale() -> None:
 
     progress = _progress_values(driver, parsed_data, batch_size=1)
 
-    assert progress == [86, 90, 91, 93, 94, 95, 96, 97, 98, 99]
+    assert progress == [86, 87, 87, 88, 88, 88, 89, 97, 98, 99]
     assert progress[0] > ingestion_progress.DATABASE_STARTED
     assert progress[-1] < ingestion_progress.COMPLETE
 
@@ -1163,7 +1197,7 @@ def test_database_progress_skips_empty_passes_without_dividing_by_zero() -> None
 
     progress = _progress_values(driver, [_identified_file("src/empty.py")])
 
-    assert progress == [86, 90, 94, 97, 98, 99]
+    assert progress == [86, 87, 88, 97, 98, 99]
 
 
 def test_ingestion_progress_stages_are_ordered() -> None:
@@ -1178,6 +1212,8 @@ def test_ingestion_progress_stages_are_ordered() -> None:
         ingestion_progress.FUNCTIONS.end,
         ingestion_progress.DEPENDENCIES.start,
         ingestion_progress.DEPENDENCIES.end,
+        ingestion_progress.LOCAL_EMBEDDING.start,
+        ingestion_progress.LOCAL_EMBEDDING.end,
         ingestion_progress.COMMUNITY_DETECTION_STARTED,
         ingestion_progress.COMMUNITY_LABELING_STARTED,
         ingestion_progress.COMMITTING,
@@ -1190,7 +1226,7 @@ def test_ingestion_progress_stages_are_ordered() -> None:
     assert ingestion_progress.PARSING.at(0, 0) == ingestion_progress.PARSING.end
 
 
-def test_variables_are_batched_without_embeddings_and_identified_by_scope() -> None:
+def test_variables_are_batched_without_embeddings_and_identified_by_scope(paid_api: None) -> None:
     driver, _, transaction = _mock_driver()
     source = "value = 1\nvalue = 2\nclass C:\n    value = 3\n"
     parsed = _parse("config.py", source)

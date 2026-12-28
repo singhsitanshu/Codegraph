@@ -43,6 +43,8 @@ def serialize_node(node: GraphNode) -> dict[str, Any]:
     properties.pop("source_text", None)
     properties.pop("raw_code", None)
     properties.pop("embedding", None)
+    properties.pop("local_embedding", None)
+    properties.pop("local_embedding_version", None)
     properties.pop("symbols", None)
     label = (
         properties.get("qualified_name")

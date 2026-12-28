@@ -88,7 +88,8 @@ RETURN fn.entity_id AS entity_id,
 INVALIDATE_COMMUNITIES_QUERY = """
 MATCH (repository:Repository {repo_name: $repo_name})
 WITH repository, coalesce(repository.communities_current, false) AS was_current
-SET repository.communities_current = false
+SET repository.communities_current = false,
+    repository.local_embedding_version = null
 RETURN was_current
 """
 
@@ -168,9 +169,62 @@ SET fn.name = func.name,
     fn.raw_code = func.raw_code,
     fn.ambiguous_calls = func.ambiguous_calls,
     fn.embedding = func.embedding,
+    fn.local_embedding = null,
+    fn.local_embedding_version = null,
     fn.external = false,
     fn.is_external = false
 MERGE (f)-[:DEFINES]->(fn)
+"""
+
+HAS_FUNCTIONS_WITHOUT_EMBEDDING_QUERY = """
+RETURN EXISTS {
+    MATCH (fn:Function {repo_name: $repo_name})
+    WHERE fn.embedding IS NULL AND NOT fn.file_path IN $paths
+} AS found
+"""
+
+FETCH_LOCALLY_UNEMBEDDED_QUERY = """
+MATCH (fn:Function {repo_name: $repo_name})
+WHERE fn.local_embedding IS NULL OR coalesce(fn.local_embedding_version, '') <> $version
+RETURN elementId(fn) AS node_id
+ORDER BY fn.file_path, fn.start_line, fn.start_column
+"""
+
+FETCH_FUNCTION_SOURCES_QUERY = """
+MATCH (fn:Function)
+WHERE elementId(fn) IN $node_ids AND fn.repo_name = $repo_name
+RETURN elementId(fn) AS node_id,
+       fn.name AS name,
+       coalesce(fn.qualified_name, fn.name) AS qualified_name,
+       fn.file_path AS file_path,
+       fn.language AS language,
+       coalesce(fn.signature, '') AS signature,
+       coalesce(fn.raw_code, '') AS raw_code
+"""
+
+STORE_LOCAL_EMBEDDINGS_QUERY = """
+UNWIND $batch AS item
+MATCH (fn:Function)
+WHERE elementId(fn) = item.node_id AND fn.repo_name = $repo_name
+SET fn.local_embedding = item.embedding,
+    fn.local_embedding_version = $version
+"""
+
+# Search uses local embeddings only while the repository names their version, so
+# that must never be set while a function is missing or was embedded differently.
+ACTIVATE_LOCAL_EMBEDDINGS_QUERY = """
+MATCH (repository:Repository {repo_name: $repo_name})
+WHERE NOT EXISTS {
+    MATCH (fn:Function {repo_name: $repo_name})
+    WHERE fn.local_embedding IS NULL OR coalesce(fn.local_embedding_version, '') <> $version
+}
+SET repository.local_embedding_version = $version
+"""
+
+CLEAR_EMBEDDINGS_QUERY = f"""
+MATCH (fn:Function {{repo_name: $repo_name}})
+WHERE fn.embedding IS NOT NULL
+CALL (fn) {{ REMOVE fn.embedding }} IN TRANSACTIONS OF {DELETE_BATCH_SIZE} ROWS
 """
 
 MERGE_VARIABLES_QUERY = """
@@ -323,7 +377,10 @@ class RepositoryGraphWriter:
         return await self._read(FETCH_CLUSTERED_STRUCTURE_QUERY, paths=paths)
 
     async def invalidate_communities(self) -> bool:
-        """Clear the flag and return whether the communities were current."""
+        """Clear the flag and return whether the communities were current.
+
+        Local embeddings stop being searched as well, until they are complete again.
+        """
 
         async def invalidate(transaction: Any) -> bool:
             result = await transaction.run(INVALIDATE_COMMUNITIES_QUERY, repo_name=self._repo_name)
@@ -392,9 +449,46 @@ class RepositoryGraphWriter:
         await self._write(MERGE_FILES_QUERY, batch)
 
     async def write_functions(self, batch: list[dict[str, Any]]) -> None:
-        """Merge embedded Function records under their defining files."""
+        """Merge Function records under their defining files.
+
+        A record without an ``embedding`` leaves its function without one.
+        """
 
         await self._write(MERGE_FUNCTIONS_QUERY, batch)
+
+    async def has_functions_without_embedding(self, outside_paths: list[str]) -> bool:
+        """Tell whether a stored function outside these files has no embedding."""
+
+        rows = await self._read(HAS_FUNCTIONS_WITHOUT_EMBEDDING_QUERY, paths=outside_paths)
+        return any(row["found"] for row in rows)
+
+    async def clear_embeddings(self) -> None:
+        """Remove the paid provider's embedding of every function of the repository."""
+
+        await _delete_in_batches(
+            self._session, CLEAR_EMBEDDINGS_QUERY, repo_name=self._repo_name
+        )
+
+    async def fetch_locally_unembedded(self, version: str) -> list[str]:
+        """Return the node IDs of functions without a local embedding of ``version``."""
+
+        rows = await self._read(FETCH_LOCALLY_UNEMBEDDED_QUERY, version=version)
+        return [row["node_id"] for row in rows]
+
+    async def fetch_function_sources(self, node_ids: list[str]) -> list[dict[str, Any]]:
+        """Return what an embedding can describe of these functions."""
+
+        return await self._read(FETCH_FUNCTION_SOURCES_QUERY, node_ids=node_ids)
+
+    async def store_local_embeddings(self, batch: list[dict[str, Any]], version: str) -> None:
+        """Store the ``embedding`` that ``version`` gave each ``node_id``."""
+
+        await self._write(STORE_LOCAL_EMBEDDINGS_QUERY, batch, version=version)
+
+    async def activate_local_embeddings(self, version: str) -> None:
+        """Let search use ``version`` if every function was embedded with it."""
+
+        await self._write(ACTIVATE_LOCAL_EMBEDDINGS_QUERY, version=version)
 
     async def write_variables(self, batch: list[dict[str, Any]]) -> None:
         """Merge Variable records under their declaring files."""

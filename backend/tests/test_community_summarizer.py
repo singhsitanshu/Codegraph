@@ -48,7 +48,7 @@ def _driver_for_records(records):
     return driver, session, transaction
 
 
-def test_label_and_store_communities_replaces_repository_labels_atomically():
+def test_label_and_store_communities_replaces_repository_labels_atomically(paid_api):
     records = [
         dict(comm_id=2, func_names=["get", "post", "put"], file_paths=["api.py"], function_count=3),
         dict(comm_id=7, func_names=["extract_cookies", "store", "load"], file_paths=["cookies.py"], function_count=3),
@@ -73,7 +73,7 @@ def test_label_and_store_communities_replaces_repository_labels_atomically():
     session.execute_write.assert_awaited_once()
 
 
-def test_generate_community_labels_uses_structured_ids_and_restores_order():
+def test_generate_community_labels_uses_structured_ids_and_restores_order(paid_api):
     parsed = SimpleNamespace(
         community_7=CommunityLabel(name="Cookies", description="Manages cookies."),
         community_2=CommunityLabel(name="Transport", description="Sends HTTP requests."),
@@ -93,7 +93,7 @@ def test_generate_community_labels_uses_structured_ids_and_restores_order():
 
 
 @pytest.mark.parametrize("ids", [[2], [2, 2], [2, 99]])
-def test_label_response_rejects_missing_duplicate_or_foreign_ids(ids):
+def test_label_response_rejects_missing_duplicate_or_foreign_ids(paid_api, ids):
     parsed = SimpleNamespace(**{f"community_{i}": CommunityLabel(name="Name", description="Description") for i in ids})
     client = MagicMock()
     client.beta.chat.completions.parse = AsyncMock(return_value=SimpleNamespace(
@@ -104,7 +104,7 @@ def test_label_response_rejects_missing_duplicate_or_foreign_ids(ids):
             asyncio.run(_generate_community_labels([dict(comm_id=2), dict(comm_id=7)]))
 
 
-def test_small_communities_are_grouped_without_model_requests():
+def test_small_communities_are_grouped_without_model_requests(paid_api):
     records = [
         dict(comm_id=1, function_count=5, func_names=["a"], file_paths=["a.py"]),
         dict(comm_id=4, function_count=2, func_names=["b", "c"], file_paths=["b.py"]),
@@ -134,7 +134,7 @@ def test_small_communities_are_grouped_without_model_requests():
     ]
 
 
-def test_community_requests_are_batched_bounded_and_keep_order():
+def test_community_requests_are_batched_bounded_and_keep_order(paid_api):
     count = COMMUNITY_LABEL_BATCH_SIZE * MAX_CONCURRENT_COMMUNITY_LABELS + 3
     records = [dict(comm_id=i, function_count=3, func_names=[str(i)], file_paths=["a.py"]) for i in range(count)]
     driver, _, _ = _driver_for_records(records)
@@ -159,7 +159,7 @@ def test_community_requests_are_batched_bounded_and_keep_order():
     assert [label["name"] for label in labels] == [str(i) for i in range(count)]
 
 
-def test_label_failure_cancels_other_requests_without_replacing_stored_labels():
+def test_label_failure_cancels_other_requests_without_replacing_stored_labels(paid_api):
     count = COMMUNITY_LABEL_BATCH_SIZE * MAX_CONCURRENT_COMMUNITY_LABELS
     records = [dict(comm_id=i, function_count=3, func_names=[str(i)], file_paths=["a.py"]) for i in range(count)]
     driver, session, _ = _driver_for_records(records)

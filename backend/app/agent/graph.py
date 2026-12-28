@@ -40,6 +40,7 @@ from app.agent.source_reading import (
 )
 from app.config import settings
 from app.embeddings.generation import generate_embedding
+from app.paid_api import PaidApiDisabledError, require_paid_api
 from app.repositories.names import RepositoryName
 from app.tokens import count_tokens
 
@@ -362,7 +363,10 @@ def build_repository_tools(
     ) -> str:
         """Find functions related to a natural-language query in the repository."""
 
-        query_vector = await generate_embedding(query)
+        try:
+            query_vector = await generate_embedding(query)
+        except PaidApiDisabledError as exc:
+            return str(exc)
         records = await code_queries.search_functions_by_embedding(
             repo_name,
             query_vector,
@@ -509,7 +513,7 @@ def build_agent_tools(
         path: ToolText | None = None,
         include_tests: bool = False,
     ) -> str:
-        """Search by name, exact text or meaning, and open the best matches.
+        """Search by name, exact text or a description, and open the best matches.
 
         Quote a query to find that exact text. path limits the search to one file
         or directory. Tests are opened only with include_tests or a test path.
@@ -549,13 +553,15 @@ def build_agent_tools(
 
 
 @lru_cache(maxsize=1)
+def _create_code_model(api_key: str) -> BaseChatModel:
+    return ChatAnthropic(model="claude-sonnet-5", api_key=api_key)
+
+
 def _get_code_model() -> BaseChatModel:
     """Create and cache the Sonnet 5 chat model on first chat request."""
 
-    return ChatAnthropic(
-        model="claude-sonnet-5",
-        api_key=settings.ANTHROPIC_API_KEY,
-    )
+    require_paid_api("Chat")
+    return _create_code_model(settings.ANTHROPIC_API_KEY)
 
 
 def _message_text(content: object) -> str:

@@ -9,6 +9,7 @@ from openai import AsyncOpenAI
 from app.config import settings
 from app.embeddings.cache import read_embeddings, write_embeddings
 from app.embeddings.constants import EMBEDDING_DIMENSIONS, EMBEDDING_MODEL
+from app.paid_api import require_paid_api
 
 
 logger = logging.getLogger(__name__)
@@ -18,18 +19,24 @@ MAX_CONCURRENT_EMBEDDING_REQUESTS = 4
 
 
 @lru_cache(maxsize=1)
+def _create_embedding_client(api_key: str) -> AsyncOpenAI:
+    return AsyncOpenAI(api_key=api_key)
+
+
 def _get_embedding_client() -> AsyncOpenAI:
     """Create the async client lazily after configuration is loaded."""
 
+    require_paid_api("Generating embeddings")
     api_key = settings.OPENAI_API_KEY.strip()
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY is required to generate embeddings")
-    return AsyncOpenAI(api_key=api_key)
+    return _create_embedding_client(api_key)
 
 
 async def generate_embeddings(texts: list[str]) -> list[list[float]]:
     """Embed a non-empty text batch in the same order it was supplied."""
 
+    require_paid_api("Generating embeddings")
     normalized_texts = [text.strip() for text in texts]
     if not normalized_texts:
         return []

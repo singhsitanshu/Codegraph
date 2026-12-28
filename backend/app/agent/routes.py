@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 
 from app.agent.graph import ask_code_agent
+from app.paid_api import PaidApiDisabledError, require_paid_api
 from app.repositories.names import RepositoryName
 
 
@@ -33,8 +34,15 @@ class ChatRequest(BaseModel):
 
 @router.post("/chat")
 async def chat(request: ChatRequest) -> dict[str, Any]:
-    """Answer a code-graph question with the LangGraph Claude agent."""
+    """Answer a code-graph question with the LangGraph Claude agent, if paid APIs are enabled."""
 
+    try:
+        require_paid_api("Chat")
+    except PaidApiDisabledError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
     try:
         agent_result = await ask_code_agent(
             request.message,

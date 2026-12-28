@@ -7,7 +7,7 @@ repository once (as the agent's tools do) cannot read another one's graph.
 from typing import Any
 
 from app.database.driver import get_neo4j_driver
-from app.embeddings.constants import FUNCTION_EMBEDDING_INDEX
+from app.embeddings.constants import FUNCTION_EMBEDDING_INDEX, LOCAL_FUNCTION_EMBEDDING_INDEX
 
 
 # A definition is a Function, or a Variable with its ``kind``. Repositories
@@ -447,6 +447,52 @@ RETURN score, {_LOCATED_DEFINITION}
 ORDER BY score DESC
 """
 
+LOCAL_EMBEDDING_VERSION_QUERY = """
+MATCH (repository:Repository {repo_name: $repo_name})
+RETURN repository.local_embedding_version AS version
+"""
+
+# The repository names a version only while all of its functions have it.
+LOCALLY_SIMILAR_FUNCTIONS_QUERY = f"""
+MATCH (:Repository {{repo_name: $repo_name, local_embedding_version: $version}})
+MATCH (definition:Function)
+  SEARCH definition IN (
+    VECTOR INDEX {LOCAL_FUNCTION_EMBEDDING_INDEX}
+    FOR $query_vector
+    WHERE definition.repo_name = $repo_name
+      AND definition.local_embedding_version = $version
+    LIMIT $top_k
+  ) SCORE AS score
+WITH definition, score
+WHERE {_IN_PATH.format('definition.file_path')}
+RETURN score, {_LOCATED_DEFINITION}
+ORDER BY score DESC
+"""
+
+# Says where each function contains the words, which are given in lower case.
+WORD_MATCHES_QUERY = f"""
+MATCH (definition:Function {{repo_name: $repo_name}})
+WHERE {_IN_PATH.format('definition.file_path')}
+  AND ($excluded_paths IS NULL OR NOT definition.file_path =~ $excluded_paths)
+WITH definition,
+     toLower(coalesce(definition.qualified_name, definition.name)) AS name,
+     toLower(definition.file_path) AS path,
+     toLower(coalesce(definition.raw_code, '')) AS code
+WITH definition,
+     [word IN $words WHERE name CONTAINS word] AS in_name,
+     [word IN $words WHERE path CONTAINS word] AS in_path,
+     [word IN $words WHERE code CONTAINS word] AS in_code
+WHERE size(in_name) + size(in_path) + size(in_code) > 0
+RETURN elementId(definition) AS node_id, in_name, in_path, in_code
+ORDER BY definition.file_path, definition.start_line, definition.start_column
+"""
+
+LOCATED_FUNCTIONS_QUERY = f"""
+MATCH (definition:Function)
+WHERE elementId(definition) IN $node_ids AND definition.repo_name = $repo_name
+RETURN {_LOCATED_DEFINITION}
+"""
+
 # A class is stored only in the symbols of its file. This text can match
 # something else, so the decoded symbols have the last word.
 CLASS_FILES_QUERY = f"""
@@ -632,6 +678,48 @@ async def fetch_similar_functions(
     return await _read_records(
         SIMILAR_FUNCTIONS_QUERY,
         repo_name=repo_name, query_vector=query_vector, path=path, top_k=top_k,
+    )
+
+
+async def fetch_local_embedding_version(repo_name: str) -> str | None:
+    """Return the version of the repository's local embeddings, if they are complete."""
+
+    rows = await _read_records(LOCAL_EMBEDDING_VERSION_QUERY, repo_name=repo_name)
+    return rows[0]["version"] if rows else None
+
+
+async def fetch_locally_similar_functions(
+    repo_name: str, query_vector: list[float], version: str, path: str | None, top_k: int
+) -> list[dict[str, Any]]:
+    """Return those of the ``top_k`` nearest functions that are in ``path``.
+
+    Compares only local embeddings of ``version``.
+    """
+
+    return await _read_records(
+        LOCALLY_SIMILAR_FUNCTIONS_QUERY,
+        repo_name=repo_name, query_vector=query_vector, version=version, path=path, top_k=top_k,
+    )
+
+
+async def fetch_word_matches(
+    repo_name: str, words: list[str], path: str | None, excluded_paths: str | None
+) -> list[dict[str, Any]]:
+    """Return every function whose name, path or code contains one of ``words``."""
+
+    return await _read_records(
+        WORD_MATCHES_QUERY,
+        repo_name=repo_name, words=words, path=path, excluded_paths=excluded_paths,
+    )
+
+
+async def fetch_located_functions(
+    repo_name: str, node_ids: list[str]
+) -> list[dict[str, Any]]:
+    """Return the location of each of these functions, in no particular order."""
+
+    return await _read_records(
+        LOCATED_FUNCTIONS_QUERY, repo_name=repo_name, node_ids=node_ids
     )
 
 

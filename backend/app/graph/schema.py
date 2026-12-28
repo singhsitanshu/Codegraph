@@ -3,7 +3,12 @@
 import logging
 
 from app.database.driver import get_neo4j_driver
-from app.embeddings.constants import EMBEDDING_DIMENSIONS, FUNCTION_EMBEDDING_INDEX
+from app.embeddings.constants import (
+    EMBEDDING_DIMENSIONS,
+    FUNCTION_EMBEDDING_INDEX,
+    LOCAL_EMBEDDING_DIMENSIONS,
+    LOCAL_FUNCTION_EMBEDDING_INDEX,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -33,6 +38,13 @@ DATABASE_INDEX_QUERIES = (
     "FOR (c:Community) ON (c.repo_name, c.community_id)",
     "CREATE INDEX func_repo_community IF NOT EXISTS "
     "FOR (fn:Function) ON (fn.repo_name, fn.leiden_community)",
+    f"CREATE VECTOR INDEX `{LOCAL_FUNCTION_EMBEDDING_INDEX}` IF NOT EXISTS "
+    "FOR (fn:Function) ON (fn.local_embedding) "
+    "WITH [fn.repo_name, fn.local_embedding_version] "
+    "OPTIONS {indexConfig: {"
+    f"`vector.dimensions`: {LOCAL_EMBEDDING_DIMENSIONS}, "
+    "`vector.similarity_function`: 'cosine'"
+    "}}",
     f"CREATE VECTOR INDEX `{FUNCTION_EMBEDDING_INDEX}` IF NOT EXISTS "
     "FOR (fn:Function) ON (fn.embedding) WITH [fn.repo_name] "
     "OPTIONS {indexConfig: {"

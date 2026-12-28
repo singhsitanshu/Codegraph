@@ -29,8 +29,10 @@ DOWNLOADED = 20
 PARSING = ProgressSpan(DOWNLOADED, 80)
 DATABASE_STARTED = 85
 FILES_STARTED = 86
-FUNCTIONS = ProgressSpan(90, 93)
-DEPENDENCIES = ProgressSpan(94, 96)
+FUNCTIONS = ProgressSpan(87, 88)
+DEPENDENCIES = ProgressSpan(88, 89)
+# By far the slowest database stage when a local model is used.
+LOCAL_EMBEDDING = ProgressSpan(90, 96)
 COMMUNITY_DETECTION_STARTED = 97
 COMMUNITY_LABELING_STARTED = 98
 COMMITTING = 99

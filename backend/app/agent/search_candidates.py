@@ -1,11 +1,12 @@
 """Find what a batch of queries points at, and choose what to open.
 
-Exact names and literal matches are ranked jointly. Embeddings, and matches that
-ignore case, help only the queries those leave open.
+Exact names and literal matches are ranked jointly. Matches that ignore case, and
+matches by meaning or by single words, help only the queries those leave open.
 """
 
 import asyncio
 import logging
+import math
 import re
 from collections import Counter
 from collections.abc import Awaitable, Callable
@@ -23,21 +24,30 @@ from app.agent.search_text import (
     line_pattern,
     mapping_entry_pattern,
     only_names,
+    word_stems,
 )
 from app.agent.source_reading import CHARACTERS_PER_TOKEN
+from app.embeddings.local import LocalEmbedder, LocalEmbeddingError
 from app.parsing.symbols.records import decode_symbols
 
 
 logger = logging.getLogger(__name__)
 
 Embed = Callable[[list[str]], Awaitable[list[list[float]]]]
+GetLocalEmbedder = Callable[[], Awaitable[LocalEmbedder | None]]
 
 MAX_NAME_MATCHES = 40
 MAX_CLASS_FILES = 8
 MAX_LITERAL_FILES = 15
 MAX_LITERAL_LINES = 30
 SIMILAR_FUNCTIONS = 15
+LOCALLY_SIMILAR_FUNCTIONS = 60
+"""Read more of these, because path and test files are filtered afterwards."""
 MAX_SIMILAR_CANDIDATES = 6
+RANK_OFFSET = 60
+"""Softens the lead of a first place when two rankings are joined."""
+MIN_WORDS_FOUND = 0.5
+"""Smallest share of a query's words that a function must contain."""
 MAX_SHORTLIST = 14
 MAX_RANKED_FUNCTIONS = 80
 MAX_OPENED_NAMESAKES = 3
@@ -58,6 +68,11 @@ SIMILAR_TO_NAME = 38.0
 LOOSE_TEXT = 35.0
 STRONG = 50.0
 """A query with a match at least this good is not looked up more loosely."""
+
+# How much a word counts for where it is found, times how rare it is.
+WORD_IN_NAME = 3.0
+WORD_IN_PATH = 1.5
+WORD_IN_CODE = 1.0
 
 ALSO_MATCHED = 10.0
 CALL_LINK = 4.0
@@ -450,22 +465,156 @@ async def _find_similar(search: Search, queries: list[int], embed: Embed) -> Non
             for vector in vectors
         )
     )
-    names = {term.query for term in search.terms if term.is_name and term.is_whole}
     for query, records in zip(queries, results, strict=True):
-        signal = SIMILAR_TO_NAME if query in names else SIMILAR
-        kept = [
-            record
-            for record in records
-            if not record["is_stub"] and (search.include_tests or not is_test_path(record["file_path"]))
+        _add_similar(search, query, _wanted(search, records))
+
+
+def _wanted(search: Search, records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        record
+        for record in records
+        if not record["is_stub"] and (search.include_tests or not is_test_path(record["file_path"]))
+    ]
+
+
+def _add_similar(search: Search, query: int, records: list[dict[str, Any]]) -> None:
+    """Add the first of ``records``, which are the closest to a query, best first."""
+
+    is_name = any(
+        term.query == query and term.is_name and term.is_whole for term in search.terms
+    )
+    signal = SIMILAR_TO_NAME if is_name else SIMILAR
+    for rank, record in enumerate(records[:MAX_SIMILAR_CANDIDATES]):
+        search.definition(record).add(query, signal - 2 * rank)
+
+
+async def _rank_by_meaning(
+    search: Search, queries: list[int], get_embedder: GetLocalEmbedder
+) -> dict[int, list[dict[str, Any]]]:
+    """Return the functions nearest to each query by local embeddings, best first.
+
+    Returns nothing if the model is unavailable or did not embed the whole repository.
+    """
+
+    def only_words(reason: str) -> dict[int, list[dict[str, Any]]]:
+        search.notes.append(
+            f"Search by meaning is unavailable: {reason}. Only names and words were searched."
+        )
+        return {}
+
+    stored = await code_queries.fetch_local_embedding_version(search.repo_name)
+    if stored is None:
+        return only_words("this repository has no complete local embeddings")
+    embedder = await get_embedder()
+    if embedder is None:
+        return only_words("the local model cannot be used now")
+    if embedder.version != stored:
+        return only_words("this repository was embedded by another version of the local model")
+    try:
+        vectors = await embedder.queries([search.queries[query] for query in queries])
+    except LocalEmbeddingError:
+        logger.warning("Searching without local embeddings", exc_info=True)
+        return only_words("the local model failed")
+    results = await asyncio.gather(
+        *(
+            code_queries.fetch_locally_similar_functions(
+                search.repo_name, vector, stored, search.path, LOCALLY_SIMILAR_FUNCTIONS
+            )
+            for vector in vectors
+        )
+    )
+    return {
+        query: _wanted(search, records)[:SIMILAR_FUNCTIONS]
+        for query, records in zip(queries, results, strict=True)
+    }
+
+
+async def _find_locally(
+    search: Search, queries: list[int], get_embedder: GetLocalEmbedder | None
+) -> None:
+    """Add the functions closest to these queries by words and, if possible, meaning."""
+
+    if not queries:
+        return
+    rankings = [await _rank_by_words(search, queries)]
+    if get_embedder is not None:
+        rankings.append(await _rank_by_meaning(search, queries, get_embedder))
+    for query in queries:
+        records: dict[str, dict[str, Any]] = {}
+        scores: Counter[str] = Counter()
+        for ranking in rankings:
+            for rank, record in enumerate(ranking.get(query, [])):
+                records[record["node_id"]] = record
+                scores[record["node_id"]] += 1 / (RANK_OFFSET + rank)
+        # Equal places keep the match by words first.
+        _add_similar(search, query, [records[node_id] for node_id, _ in scores.most_common()])
+
+
+async def _rank_by_words(
+    search: Search, queries: list[int]
+) -> dict[int, list[dict[str, Any]]]:
+    """Return the functions with most of the telling words of each query, best first."""
+
+    stems = {query: word_stems(search.queries[query]) for query in queries}
+    wanted = sorted(set().union(*stems.values()))
+    if not wanted:
+        return {}
+    matches = await code_queries.fetch_word_matches(
+        search.repo_name, wanted, search.path, None if search.include_tests else TEST_PATHS
+    )
+    found = {
+        match["node_id"]: {*match["in_name"], *match["in_path"], *match["in_code"]}
+        for match in matches
+    }
+    frequency = Counter(stem for stems_found in found.values() for stem in stems_found)
+    weights = {
+        stem: math.log(1 + len(matches) / count) for stem, count in frequency.items()
+    }
+
+    def score(match: dict[str, Any], words: set[str]) -> float:
+        return sum(
+            weight * sum(weights[stem] for stem in match[place] if stem in words)
+            for place, weight in (
+                ("in_name", WORD_IN_NAME),
+                ("in_path", WORD_IN_PATH),
+                ("in_code", WORD_IN_CODE),
+            )
+        )
+
+    best: dict[int, list[str]] = {}
+    for query, words in stems.items():
+        scores = {
+            match["node_id"]: score(match, words)
+            for match in matches
+            if words and len(found[match["node_id"]] & words) >= MIN_WORDS_FOUND * len(words)
+        }
+        # Matches arrive in source order, which decides between equal scores.
+        best[query] = sorted(scores, key=lambda node_id: -scores[node_id])[:SIMILAR_FUNCTIONS]
+    node_ids = sorted(set().union(*best.values()))
+    if not node_ids:
+        return {}
+    records = {
+        record["node_id"]: record
+        for record in await code_queries.fetch_located_functions(search.repo_name, node_ids)
+    }
+    return {
+        query: [
+            records[node_id]
+            for node_id in ranked
+            if node_id in records and not records[node_id]["is_stub"]
         ]
-        for rank, record in enumerate(kept[:MAX_SIMILAR_CANDIDATES]):
-            search.definition(record).add(query, signal - 2 * rank)
+        for query, ranked in best.items()
+    }
 
 
-async def find_candidates(search: Search, embed: Embed) -> None:
+async def find_candidates(
+    search: Search, embed: Embed | None, get_local_embedder: GetLocalEmbedder | None = None
+) -> None:
     """Look every query up by name and exact text, then the weak ones loosely.
 
     ``embed`` turns texts into vectors, for the queries searched by meaning.
+    Without it those queries are matched by the words they contain, joined with
+    local embeddings if ``get_local_embedder`` is given and finds a usable model.
     """
 
     await _find_names(search)
@@ -509,6 +658,8 @@ async def find_candidates(search: Search, embed: Embed) -> None:
             for item in search.candidates.values()
         )
     }
+    # Quotes ask for exact text.
+    open_queries = sorted((by_meaning | set(weak)) - quoted)
     await asyncio.gather(
         _find_literals(
             search,
@@ -524,8 +675,9 @@ async def find_candidates(search: Search, embed: Embed) -> None:
                 if term.query in weak and term.is_whole and len(term.simple_name) > 2
             ],
         ),
-        # Quotes ask for exact text.
-        _find_similar(search, sorted((by_meaning | set(weak)) - quoted), embed),
+        _find_similar(search, open_queries, embed)
+        if embed is not None
+        else _find_locally(search, open_queries, get_local_embedder),
     )
 
 

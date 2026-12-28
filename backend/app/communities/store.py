@@ -16,6 +16,16 @@ RETURN comm_id, function_count, func_names, file_paths
 ORDER BY comm_id
 """
 
+FETCH_COMMUNITY_MEMBERS_QUERY = """
+MATCH (f:Function {repo_name: $repo_name})
+WHERE f.leiden_community IS NOT NULL
+RETURN f.leiden_community AS comm_id,
+       coalesce(f.qualified_name, f.name) AS name,
+       f.file_path AS file_path,
+       COUNT { (f)<-[:CALLS]-(:Function {repo_name: $repo_name}) } AS callers
+ORDER BY comm_id, file_path, name
+"""
+
 UNGROUP_SMALL_COMMUNITIES_QUERY = """
 MATCH (f:Function {repo_name: $repo_name})
 WHERE f.leiden_community IN $community_ids
@@ -47,6 +57,17 @@ async def fetch_community_samples(repo_name: str) -> list[dict[str, Any]]:
     async with get_neo4j_driver().session() as session:
         result = await session.run(
             FETCH_COMMUNITIES_QUERY,
+            repo_name=repo_name,
+        )
+        return await result.data()
+
+
+async def fetch_community_members(repo_name: str) -> list[dict[str, Any]]:
+    """Return every clustered function with its community and number of callers."""
+
+    async with get_neo4j_driver().session() as session:
+        result = await session.run(
+            FETCH_COMMUNITY_MEMBERS_QUERY,
             repo_name=repo_name,
         )
         return await result.data()

@@ -65,10 +65,11 @@ source-code checks. One pre-existing dependency deprecation warning remains.
 
 Use a disposable Neo4j instance with GDS; the command replaces the requested
 repository's graph. Set `NEO4J_PASSWORD` for that instance and `OPENAI_API_KEY` in
-the environment or backend configuration. From `backend/`:
+the environment or backend configuration. The backend refuses paid requests by
+default, so this billed run also needs `ENABLE_PAID_API=true`. From `backend/`:
 
 ```bash
-python -u benchmarks/ingestion.py \
+ENABLE_PAID_API=true python -u benchmarks/ingestion.py \
   --repo tiangolo/fastapi \
   --neo4j-uri bolt://127.0.0.1:17687 \
   --cache-path /tmp/fastapi-embedding-cache.sqlite3 \

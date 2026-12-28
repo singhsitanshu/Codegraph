@@ -343,7 +343,7 @@ def test_api_node_code_rejects_blank_node_id() -> None:
     source_fetch.assert_not_awaited()
 
 
-def test_api_chat_endpoint() -> None:
+def test_api_chat_endpoint(paid_api: None) -> None:
     """Return the mocked LangGraph result without calling Claude."""
     client = TestClient(app)
 
