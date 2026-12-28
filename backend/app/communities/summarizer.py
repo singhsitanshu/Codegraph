@@ -1,4 +1,8 @@
-"""LLM-generated architectural labels for Leiden communities."""
+"""Architectural labels for Leiden communities.
+
+Labels come from the stored code itself, or from a model when paid APIs are
+enabled.
+"""
 
 import asyncio
 import json
@@ -9,8 +13,14 @@ from typing import Any
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field, create_model, field_validator
 
-from app.communities.store import fetch_community_samples, replace_communities
+from app.communities.local_labels import CommunityMember, label_communities
+from app.communities.store import (
+    fetch_community_members,
+    fetch_community_samples,
+    replace_communities,
+)
 from app.config import settings
+from app.paid_api import require_paid_api
 
 
 logger = logging.getLogger(__name__)
@@ -48,11 +58,16 @@ class CommunityLabel(BaseModel):
 
 
 @lru_cache(maxsize=1)
+def _create_community_label_client(api_key: str) -> AsyncOpenAI:
+    return AsyncOpenAI(api_key=api_key)
+
+
 def _get_community_label_client() -> AsyncOpenAI:
+    require_paid_api("Labeling communities with a model")
     api_key = settings.OPENAI_API_KEY.strip()
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY is required to label communities")
-    return AsyncOpenAI(api_key=api_key)
+    return _create_community_label_client(api_key)
 
 
 def _string_list(value: object) -> list[str]:
@@ -115,25 +130,9 @@ async def _generate_community_labels(
     return labels
 
 
-async def label_and_store_communities(
-    repo_name: str,
-) -> list[dict[str, Any]]:
-    """Generate and atomically persist labels for one repository's clusters."""
+async def _label_with_model(model_records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Label communities in bounded batches; one failure cancels the rest."""
 
-    records = [
-        record
-        for record in await fetch_community_samples(repo_name)
-        if isinstance(record.get("comm_id"), int)
-    ]
-    # Tiny clusters carry no architectural signal and would each cost model
-    # tokens, so they are pooled into one unlabeled community.
-    small_community_ids = [
-        record["comm_id"]
-        for record in records
-        if _community_size(record) < MIN_LABELED_COMMUNITY_SIZE
-    ]
-    small_ids = set(small_community_ids)
-    model_records = [record for record in records if record["comm_id"] not in small_ids]
     batches = [
         model_records[offset:offset + COMMUNITY_LABEL_BATCH_SIZE]
         for offset in range(0, len(model_records), COMMUNITY_LABEL_BATCH_SIZE)
@@ -153,7 +152,53 @@ async def label_and_store_communities(
                     task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
 
-    communities = [labels_by_id[record["comm_id"]] for record in model_records]
+    return [labels_by_id[record["comm_id"]] for record in model_records]
+
+
+def _group_members(functions: list[dict[str, Any]]) -> dict[int, list[CommunityMember]]:
+    communities: dict[int, list[CommunityMember]] = {}
+    for function in functions:
+        communities.setdefault(function["comm_id"], []).append(
+            CommunityMember(function["name"], function["file_path"], function["callers"])
+        )
+    return communities
+
+
+async def label_and_store_communities(
+    repo_name: str,
+) -> list[dict[str, Any]]:
+    """Generate and atomically persist labels for one repository's clusters."""
+
+    # Tiny clusters carry no architectural signal, and a model would cost tokens
+    # for each, so they are pooled into one unlabeled community.
+    if settings.ENABLE_PAID_API:
+        records = [
+            record
+            for record in await fetch_community_samples(repo_name)
+            if isinstance(record.get("comm_id"), int)
+        ]
+        sizes = {record["comm_id"]: _community_size(record) for record in records}
+        communities = await _label_with_model(
+            [
+                record
+                for record in records
+                if sizes[record["comm_id"]] >= MIN_LABELED_COMMUNITY_SIZE
+            ]
+        )
+    else:
+        members = _group_members(await fetch_community_members(repo_name))
+        sizes = {community: len(functions) for community, functions in members.items()}
+        communities = label_communities(
+            {
+                community: functions
+                for community, functions in members.items()
+                if sizes[community] >= MIN_LABELED_COMMUNITY_SIZE
+            }
+        )
+    labeled_count = len(communities)
+    small_community_ids = [
+        community for community, size in sizes.items() if size < MIN_LABELED_COMMUNITY_SIZE
+    ]
     if small_community_ids:
         communities.append(
             {
@@ -173,9 +218,9 @@ async def label_and_store_communities(
     logger.info(
         "Stored %d architectural community label(s) for %s with %s; "
         "%d community(ies) under %d functions grouped as %s",
-        len(model_records),
+        labeled_count,
         repo_name,
-        COMMUNITY_LABEL_MODEL,
+        COMMUNITY_LABEL_MODEL if settings.ENABLE_PAID_API else "names from the code",
         len(small_community_ids),
         MIN_LABELED_COMMUNITY_SIZE,
         UNGROUPED_COMMUNITY_NAME,
