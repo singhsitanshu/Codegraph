@@ -213,3 +213,110 @@ export async function requestChat(
   }
   return response;
 }
+
+async function requestHandoff(
+  path,
+  body,
+  fallback,
+  { signal, keepalive, fetchImpl = fetch } = {},
+) {
+  const response = await fetchImpl(`${API_BASE}/api/handoff${path}`, {
+    method: body ? "POST" : "GET",
+    headers: {
+      Accept: "application/json",
+      ...(body && { "Content-Type": "application/json" }),
+    },
+    ...(body && { body: JSON.stringify(body) }),
+    signal,
+    keepalive,
+  });
+  if (!response.ok) {
+    // The status tells a poll whether trying again can help.
+    throw Object.assign(new Error(await responseError(response, fallback)), {
+      status: response.status,
+    });
+  }
+  return response;
+}
+
+const SEMANTIC_MODES = ["openai", "local"];
+
+// Which clients are paired with CodeGraph, whether the server's paid API
+// features are on, and what search can compare meaning with ("lexical" for
+// nothing). Anything the server does not clearly confirm counts as off.
+export async function fetchHandoffStatus(options) {
+  const response = await requestHandoff(
+    "/status",
+    null,
+    "Could not check pairing",
+    options,
+  );
+  const payload = await response.json();
+  return {
+    paired: {
+      codex: payload?.paired?.codex === true,
+      claude: payload?.paired?.claude === true,
+    },
+    paidApi: payload?.paid_api === true,
+    embeddingMode: SEMANTIC_MODES.includes(payload?.embedding_mode)
+      ? payload.embedding_mode
+      : "lexical",
+  };
+}
+
+// Trades the code the companion printed for the token that lets this page open
+// the client. The token is a secret: keep it in memory only.
+export async function connectCompanion({ client, code }, options) {
+  const response = await requestHandoff(
+    "/connect",
+    { client, code },
+    "Could not connect",
+    options,
+  );
+  const token = (await response.json())?.launch_token;
+  if (typeof token !== "string" || !token) {
+    throw new Error("The server did not confirm the connection");
+  }
+  return token;
+}
+
+// Always sends the launch token. Without one the server would wait for a client
+// that nothing opens.
+export async function createHandoff(
+  { client, repoName, message, launchToken },
+  options,
+) {
+  if (!repoName?.trim()) {
+    throw new Error("Ingest a repository before starting a chat");
+  }
+  if (!launchToken) {
+    throw new Error("Connect the client before asking a question");
+  }
+  const response = await requestHandoff(
+    "",
+    { client, repo_name: repoName, message, launch_token: launchToken },
+    "Could not create the question",
+    options,
+  );
+  return response.json();
+}
+
+export async function pollHandoff({ questionId, pollToken }, options) {
+  const response = await requestHandoff(
+    "/poll",
+    { question_id: questionId, poll_token: pollToken },
+    "Could not check for an answer",
+    options,
+  );
+  return response.json();
+}
+
+// Kept alive so that closing the page can still cancel the question.
+export async function cancelHandoff({ questionId, pollToken }, options) {
+  await requestHandoff(
+    "/cancel",
+    { question_id: questionId, poll_token: pollToken },
+    "Could not cancel the question",
+    { keepalive: true, ...options },
+  );
+}
