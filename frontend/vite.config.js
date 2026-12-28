@@ -7,8 +7,10 @@ export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
+    // Only the unload cleanup is same-origin. Proxying more, above all
+    // /api/handoff, would pass any request on to the backend as a local one.
     proxy: {
-      "/api": resolveApiBase(loadEnv(mode, process.cwd())),
+      "^/api/repo$": resolveApiBase(loadEnv(mode, process.cwd())),
     },
   },
 }));
