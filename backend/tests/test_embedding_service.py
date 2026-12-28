@@ -15,6 +15,10 @@ from app.embeddings.generation import (
 )
 
 
+# Everything here is the paid provider's client code, run against fakes.
+pytestmark = pytest.mark.usefixtures("paid_api")
+
+
 @pytest.fixture(autouse=True)
 def isolated_embedding_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "EMBEDDING_CACHE_PATH", str(tmp_path / "embeddings.sqlite3"))
