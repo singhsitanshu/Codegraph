@@ -4,11 +4,12 @@ httpx==0.28.1
 langchain-anthropic==1.5.6
 langchain-core==1.5.5
 langgraph==1.2.11
+mcp==2.4.1
 # Bump the Neo4j driver and Rust extension together.
 neo4j==5.28.2
 neo4j-rust-ext==5.28.2.1
 openai==1.109.1
-pydantic==2.11.7
+pydantic==2.14.4
 pydantic-settings==2.10.1
 tiktoken==0.14.0
 tree-sitter==0.25.1
