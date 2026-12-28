@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import ChatPanel from "./features/chat/ChatPanel.jsx";
 import CodePanel from "./features/code/CodePanel.tsx";
@@ -8,22 +8,19 @@ import useCodeGraph from "./features/graph/useCodeGraph.js";
 import useRepository from "./features/repository/useRepository.js";
 
 function App() {
-  // One in-flight request slot shared by ingestion and chat: starting or
-  // deleting a repository aborts a streaming answer, and unmounting aborts
-  // whichever request is running.
-  const abortRef = useRef(null);
   const graph = useCodeGraph();
-  const chat = useChat(abortRef);
+  const chat = useChat();
   const repository = useRepository({
-    abortRef,
-    onIngestionStarted: () => {
+    onClosed: () => {
+      chat.stopStreaming();
       chat.clearChatError();
       graph.clearGraph();
     },
-    onIngested: async (repoName) => {
+    onReady: async (repoName) => {
       chat.announceRepository(repoName);
       await graph.loadGraph(repoName);
     },
+    onDeletionStarted: chat.stopStreaming,
     onDeleted: () => {
       graph.clearGraph();
       chat.resetChat();
@@ -33,8 +30,6 @@ function App() {
   // The definition, or the lines of a file, whose code is shown.
   const [selectedSource, setSelectedSource] = useState(null);
   const [isGraphMaximized, setIsGraphMaximized] = useState(false);
-
-  useEffect(() => () => abortRef.current?.abort(), []);
 
   useEffect(() => {
     setSelectedSource(null);

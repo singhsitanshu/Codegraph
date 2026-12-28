@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 
 import {
   cleanupRepositoryOnUnload,
@@ -12,14 +12,16 @@ import {
 } from "./repositoryState.js";
 
 // Owns the repository the app is scoped to: ingesting it, deleting it and the
-// best-effort cleanup when the page unloads. Callers react to its lifecycle
-// through onIngestionStarted, onIngested(repoName) and onDeleted.
+// best-effort cleanup when the page unloads. Callers react to the lifecycle through
+// onClosed (another repository is about to replace the active one),
+// onReady(repoName), onDeletionStarted and onDeleted.
 export default function useRepository({
-  abortRef,
-  onIngestionStarted,
-  onIngested,
+  onClosed,
+  onReady,
+  onDeletionStarted,
   onDeleted,
 }) {
+  const abortRef = useRef(null);
   const [repositoryInput, setRepositoryInput] = useState("");
   const [repository, dispatchRepository] = useReducer(
     repositoryReducer,
@@ -41,6 +43,8 @@ export default function useRepository({
     return () => window.removeEventListener("beforeunload", handleUnload);
   }, [activeRepo]);
 
+  useEffect(() => () => abortRef.current?.abort(), []);
+
   const deleteActiveRepository = async () => {
     if (repository.phase !== "ready") return;
     const { repoName } = repository;
@@ -49,8 +53,8 @@ export default function useRepository({
     );
     if (!confirmed) return;
 
-    abortRef.current?.abort();
     dispatchRepository({ type: "deletionStarted" });
+    onDeletionStarted();
     try {
       await deleteRepository(repoName);
       dispatchRepository({ type: "deleted" });
@@ -71,7 +75,7 @@ export default function useRepository({
 
     abortRef.current?.abort();
     dispatchRepository({ type: "ingestionStarted" });
-    onIngestionStarted();
+    onClosed();
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -89,7 +93,7 @@ export default function useRepository({
         type: "ingestionSucceeded",
         repoName: result.repo_name,
       });
-      await onIngested(result.repo_name);
+      await onReady(result.repo_name);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       dispatchRepository({

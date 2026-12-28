@@ -12,18 +12,20 @@ const starterMessages = [
   },
 ];
 
-// Owns the conversation with the code agent. `abortRef` is the request slot
-// shared with repository ingestion, so either side can cancel the other.
-export default function useChat(abortRef) {
+// Owns the conversation with the code agent and the request it waits for.
+export default function useChat() {
   const [messages, setMessages] = useState(starterMessages);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [chatError, setChatError] = useState("");
+  const abortRef = useRef(null);
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const stopStreaming = () => abortRef.current?.abort();
 
