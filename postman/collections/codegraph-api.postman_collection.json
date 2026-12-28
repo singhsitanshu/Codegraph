@@ -37,7 +37,7 @@
     },
     {
       "name": "01 - Repository Workflow",
-      "description": "Automated seven-request lifecycle for one repository. Set repository_url, then run this folder serially with one iteration in Collection Runner. Ingestion calls external services and deletion permanently removes the ingested graph. Run only against an isolated local CodeGraph instance; do not run this folder in parallel.",
+      "description": "Automated seven-request lifecycle for one repository. Set repository_url, then run this folder serially with one iteration in Collection Runner. Ingestion calls GitHub, and OpenAI only if ENABLE_PAID_API=true, and deletion permanently removes the ingested graph. Run only against an isolated local CodeGraph instance; do not run this folder in parallel.",
       "item": [
         {
           "name": "Check API health",
@@ -79,7 +79,7 @@
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{base_url}}/api/ingest-repo",
-            "description": "Downloads a GitHub repository, replaces its Neo4j graph, and calls OpenAI for embeddings/community labels; this mutates state and depends on GitHub, Neo4j/GDS, and OpenAI. The response is newline-delimited JSON (NDJSON), not one JSON object. HTTP 200 alone does not prove success; the test script validates every record and captures the canonical repo_name. Repeated or concurrent ingestion of the same scope can replace or partially rebuild data."
+            "description": "Downloads a GitHub repository, replaces its Neo4j graph, and mutates state; it depends on GitHub and Neo4j/GDS. It makes no model-provider calls unless ENABLE_PAID_API=true, when it calls OpenAI for embeddings/community labels. The response is newline-delimited JSON (NDJSON), not one JSON object. HTTP 200 alone does not prove success; the test script validates every record and captures the canonical repo_name. Repeated or concurrent ingestion of the same scope can replace or partially rebuild data."
           },
           "event": [
             {
@@ -219,56 +219,6 @@
           ]
         },
         {
-          "name": "Ask Graph-RAG question",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Accept", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"message\": \"{{chat_question}}\",\n  \"repo_name\": \"{{active_repo_name}}\"\n}",
-              "options": { "raw": { "language": "json" } }
-            },
-            "url": "{{base_url}}/api/chat",
-            "description": "Asks a repository-scoped LangGraph/Claude agent and returns an answer plus the definitions and file excerpts whose source was opened. An excerpt's node_id is its File node; pass its start_line and end_line to the code endpoint to read it. It does not change the graph, but depends on Neo4j and Anthropic; semantic search may also call OpenAI. The test checks that the source report is consistent, not model-generated wording, tool calls, community names, or latency. Chat is not streamed by the active backend."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Chat returns an answer and a consistent source report', function () {",
-                  "    pm.response.to.have.status(200);",
-                  "    const body = pm.response.json();",
-                  "    pm.expect(body.response).to.be.a('string');",
-                  "    pm.expect(body.response.trim(), 'nonempty model answer').not.to.be.empty;",
-                  "    const source = body.source;",
-                  "    pm.expect(source).to.be.an('object');",
-                  "    pm.expect(source.definitions).to.be.an('array');",
-                  "    pm.expect(source.limit_reached).to.be.a('boolean');",
-                  "    pm.expect(source.turn_limit_reached).to.be.a('boolean');",
-                  "    source.definitions.forEach(function (item) {",
-                  "        pm.expect(item.kind).to.be.oneOf(['function', 'constant', 'class attribute', 'excerpt']);",
-                  "        ['node_id', 'name', 'file_path'].forEach(function (key) { pm.expect(item[key], key).to.be.a('string').and.not.empty; });",
-                  "        ['start_line', 'end_line', 'tokens'].forEach(function (key) { pm.expect(Number.isInteger(item[key]) && item[key] > 0, 'positive integer ' + key).to.be.true; });",
-                  "        pm.expect(item.end_line, 'end_line').to.be.at.least(item.start_line);",
-                  "    });",
-                  "    const excerpts = source.definitions.filter(function (item) { return item.kind === 'excerpt'; });",
-                  "    const ranges = excerpts.map(function (item) { return [item.node_id, item.start_line, item.end_line].join('|'); });",
-                  "    pm.expect(new Set(ranges).size, 'each excerpt is a distinct range').to.eql(ranges.length);",
-                  "    const total = source.definitions.reduce(function (sum, item) { return sum + item.tokens; }, 0);",
-                  "    pm.expect(source.tokens_used).to.eql(total);",
-                  "    pm.expect(source.tokens_used).to.be.at.most(source.token_limit);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Delete repository graph (preferred)",
           "request": {
             "method": "DELETE",
@@ -325,7 +275,7 @@
     },
     {
       "name": "02 - Validation and Failure Cases",
-      "description": "Focused negative API contracts. Run the first six requests individually or serially; the two repeated-delete requests must run in order and use a freshly generated test-only scope. The browser-lifecycle compatibility delete is manual-only and should be excluded from a folder run.",
+      "description": "Focused negative API contracts. Run the first eight requests individually or serially; the two repeated-delete requests must run in order and use a freshly generated test-only scope. The browser-lifecycle compatibility delete is manual-only and should be excluded from a folder run.",
       "item": [
         {
           "name": "Reject insecure GitHub URL",
@@ -442,38 +392,6 @@
                   "    });",
                   "    pm.expect(records.some(function (record) { return Object.prototype.hasOwnProperty.call(record, 'error') && typeof record.error === 'string' && record.error.trim(); }), 'at least one error record').to.be.true;",
                   "    pm.expect(records.some(function (record) { return record.progress === 100 && !Object.prototype.hasOwnProperty.call(record, 'error'); }), 'no successful terminal record').to.be.false;",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Reject chat without repository scope",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"message\": \"Summarize this repository.\"\n}",
-              "options": { "raw": { "language": "json" } }
-            },
-            "url": "{{base_url}}/api/chat",
-            "description": "A chat request without repo_name is rejected by FastAPI validation before the agent or model providers run; it does not mutate graph state."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Missing chat scope returns a FastAPI validation error', function () {",
-                  "    pm.response.to.have.status(422);",
-                  "    const detail = pm.response.json().detail;",
-                  "    pm.expect(detail).to.be.an('array').that.is.not.empty;",
-                  "    pm.expect(detail.some(function (item) { return Array.isArray(item.loc) && item.loc.includes('repo_name'); }), 'repo_name is required').to.be.true;",
                   "});"
                 ]
               }
@@ -817,6 +735,329 @@
           ]
         }
       ]
+    },
+    {
+      "name": "04 - Native Client Handoff",
+      "description": "Manual test of the question flow with a paired Codex or Claude Code client. Pair the client, start its companion with python -m app.pairing connect, and ingest a repository so active_repo_name is set. Then send these requests individually. Launch question followed by Poll question opens a real client session that uses your own provider plan. Exclude this folder from automated runs.",
+      "item": [
+        {
+          "name": "Handoff status",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/handoff/status",
+            "description": "Reports which native clients are paired and whether paid API mode is on. Read-only; calls no model provider."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status reports paired clients and paid API mode', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.paired.codex).to.be.a('boolean');",
+                  "    pm.expect(body.paired.claude).to.be.a('boolean');",
+                  "    pm.expect(body.paid_api).to.be.a('boolean');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Connect companion",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client\": \"{{handoff_client}}\",\n  \"code\": \"{{handoff_setup_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/handoff/connect",
+            "description": "Exchanges the setup code printed by python -m app.pairing connect for a launch token. The code works once, within five minutes, and the token is returned once. Stores the token and clears the code."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Connect returns a launch token', function () {",
+                  "    pm.expect(pm.response.code).to.be.within(200, 299);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.launch_token).to.be.a('string').and.not.empty;",
+                  "    pm.collectionVariables.set('handoff_launch_token', body.launch_token);",
+                  "    pm.collectionVariables.unset('handoff_setup_code');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Launch question",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client\": \"{{handoff_client}}\",\n  \"repo_name\": \"{{active_repo_name}}\",\n  \"message\": \"{{chat_question}}\",\n  \"launch_token\": \"{{handoff_launch_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/handoff",
+            "description": "Creates a question about active_repo_name for the connected companion. Only one launched question per client can be active. Stores the question ID and poll token. Send Poll question within 30 seconds: the first poll allows the companion to open the native client, and without it the question expires."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Create returns a question ID, poll token, and expiry', function () {",
+                  "    pm.expect(pm.response.code).to.be.within(200, 299);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.question_id).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.poll_token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.expires_in, 'seconds until expiry').to.be.a('number').and.above(0);",
+                  "    pm.collectionVariables.set('handoff_question_id', body.question_id);",
+                  "    pm.collectionVariables.set('handoff_poll_token', body.poll_token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Poll question",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question_id\": \"{{handoff_question_id}}\",\n  \"poll_token\": \"{{handoff_poll_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/handoff/poll",
+            "description": "The first poll of a launched question allows the companion to open the native client; answer its permission prompts in its terminal. Returns pending until the client calls submit_answer, then the answer and its sources. Send it again while the question is pending. HTTP 409 means the question failed, for example because the client exited without answering: the test fails, and polling again does not help."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Poll returns pending or a submitted answer', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.be.oneOf(['pending', 'answered']);",
+                  "    if (body.status === 'answered') {",
+                  "        pm.expect(body.response).to.be.a('string').and.not.empty;",
+                  "        pm.expect(body).to.have.property('source');",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel question",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question_id\": \"{{handoff_question_id}}\",\n  \"poll_token\": \"{{handoff_poll_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/handoff/cancel",
+            "description": "Cancels the stored question and clears its ID and poll token. The companion then closes the session it opened. For a manual question the client keeps running, but can no longer read or answer the question."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cancel succeeds', function () {",
+                  "    pm.expect(pm.response.code).to.be.within(200, 299);",
+                  "    pm.collectionVariables.unset('handoff_question_id');",
+                  "    pm.collectionVariables.unset('handoff_poll_token');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create manual question (API only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client\": \"{{handoff_client}}\",\n  \"repo_name\": \"{{active_repo_name}}\",\n  \"message\": \"{{chat_question}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/handoff",
+            "description": "Creates a question without a launch token, so nothing is started. The dashboard never does this. Ask a client opened with python -m app.pairing run to answer the question ID through MCP. Keep the poll token out of the prompt."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Create returns a question ID, poll token, and expiry', function () {",
+                  "    pm.expect(pm.response.code).to.be.within(200, 299);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.question_id).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.poll_token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.expires_in, 'seconds until expiry').to.be.a('number').and.above(0);",
+                  "    pm.collectionVariables.set('handoff_question_id', body.question_id);",
+                  "    pm.collectionVariables.set('handoff_poll_token', body.poll_token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 - Legacy Paid API (opt-in)",
+      "description": "Requests for the in-process chat agent. They require ENABLE_PAID_API=true on the backend; otherwise the endpoint returns 503, even if provider keys are set. The question request makes billed provider calls and needs active_repo_name.",
+      "item": [
+        {
+          "name": "Ask Graph-RAG question",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"{{chat_question}}\",\n  \"repo_name\": \"{{active_repo_name}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/api/chat",
+            "description": "Requires ENABLE_PAID_API=true and makes billed Anthropic calls; the default disables this endpoint. Asks a repository-scoped LangGraph/Claude agent and returns an answer plus the definitions and file excerpts whose source was opened. An excerpt's node_id is its File node; pass its start_line and end_line to the code endpoint to read it. It does not change the graph, but depends on Neo4j and Anthropic; semantic search may also call OpenAI. The test checks that the source report is consistent, not model-generated wording, tool calls, community names, or latency. Chat is not streamed by the active backend."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chat returns an answer and a consistent source report', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.response).to.be.a('string');",
+                  "    pm.expect(body.response.trim(), 'nonempty model answer').not.to.be.empty;",
+                  "    const source = body.source;",
+                  "    pm.expect(source).to.be.an('object');",
+                  "    pm.expect(source.definitions).to.be.an('array');",
+                  "    pm.expect(source.limit_reached).to.be.a('boolean');",
+                  "    pm.expect(source.turn_limit_reached).to.be.a('boolean');",
+                  "    source.definitions.forEach(function (item) {",
+                  "        pm.expect(item.kind).to.be.oneOf(['function', 'constant', 'class attribute', 'excerpt']);",
+                  "        ['node_id', 'name', 'file_path'].forEach(function (key) { pm.expect(item[key], key).to.be.a('string').and.not.empty; });",
+                  "        ['start_line', 'end_line', 'tokens'].forEach(function (key) { pm.expect(Number.isInteger(item[key]) && item[key] > 0, 'positive integer ' + key).to.be.true; });",
+                  "        pm.expect(item.end_line, 'end_line').to.be.at.least(item.start_line);",
+                  "    });",
+                  "    const excerpts = source.definitions.filter(function (item) { return item.kind === 'excerpt'; });",
+                  "    const ranges = excerpts.map(function (item) { return [item.node_id, item.start_line, item.end_line].join('|'); });",
+                  "    pm.expect(new Set(ranges).size, 'each excerpt is a distinct range').to.eql(ranges.length);",
+                  "    const total = source.definitions.reduce(function (sum, item) { return sum + item.tokens; }, 0);",
+                  "    pm.expect(source.tokens_used).to.eql(total);",
+                  "    pm.expect(source.tokens_used).to.be.at.most(source.token_limit);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject chat without repository scope",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Summarize this repository.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/api/chat",
+            "description": "Requires ENABLE_PAID_API=true. A chat request without repo_name is rejected by FastAPI validation before the agent or model providers run; it does not mutate graph state."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Missing chat scope returns a FastAPI validation error', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "    const detail = pm.response.json().detail;",
+                  "    pm.expect(detail).to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(detail.some(function (item) { return Array.isArray(item.loc) && item.loc.includes('repo_name'); }), 'repo_name is required').to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "variable": [
@@ -827,6 +1068,11 @@
     { "key": "file_path", "value": "" },
     { "key": "negative_delete_repo_name", "value": "" },
     { "key": "chat_question", "value": "What are the major components of this repository and how do they interact?" },
+    { "key": "handoff_client", "value": "codex" },
+    { "key": "handoff_setup_code", "value": "" },
+    { "key": "handoff_launch_token", "value": "" },
+    { "key": "handoff_question_id", "value": "" },
+    { "key": "handoff_poll_token", "value": "" },
     { "key": "webhook_raw_body", "value": "{\"zen\":\"CodeGraph Postman HMAC check\"}" },
     { "key": "webhook_signature", "value": "" }
   ]
