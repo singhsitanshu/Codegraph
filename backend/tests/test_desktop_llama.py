@@ -155,54 +155,62 @@ def test_server_ends_with_a_killed_backend(fake) -> None:
 
 REAL_RESOURCES = os.environ.get("CODEGRAPH_LLAMA_RESOURCES")
 
-# Not skipped but left out, since CI reports every skipped test as a failure.
-if REAL_RESOURCES:
+staged = pytest.mark.staged_app("CODEGRAPH_LLAMA_RESOURCES")
 
-    @pytest.fixture(scope="module")
-    def real(tmp_path_factory: pytest.TempPathFactory):
-        server = desktop_llama.start(Path(REAL_RESOURCES), tmp_path_factory.mktemp("data"))
-        yield server
-        server.stop()
 
-    def _post(server, inputs: list[str], token: str | None = None) -> httpx.Response:
-        return httpx.post(
-            f"{server.url}/v1/embeddings",
-            headers={"Authorization": f"Bearer {token or server.token}"},
-            json={"model": "qwen", "input": inputs},
-            timeout=120,
-        )
+@pytest.fixture(scope="module")
+def real(tmp_path_factory: pytest.TempPathFactory):
+    server = desktop_llama.start(Path(REAL_RESOURCES), tmp_path_factory.mktemp("data"))
+    yield server
+    server.stop()
 
-    def _embed(server, inputs: list[str]) -> list[list[float]]:
-        response = _post(server, inputs)
-        assert response.status_code == 200, response.text
-        data = response.json()["data"]
-        assert [item["index"] for item in data] == list(range(len(inputs)))
-        return [item["embedding"] for item in data]
 
-    def test_real_embeddings_rank_the_matching_code_first(real) -> None:
-        query = (
-            "Instruct: Given a question about a codebase, retrieve the functions whose "
-            "code answers it\nQuery:How do we check a user's password?"
-        )
-        functions = [
-            "def render_chart(points):\n    return Svg(polyline(points))",
-            "def verify(user, secret):\n    return bcrypt.checkpw(secret, user.hash)",
-            "def parse_csv(path):\n    return [row.split(',') for row in open(path)]",
-        ]
-        asked, *vectors = _embed(real, [query, *functions])
-        assert all(len(vector) == 1024 for vector in (asked, *vectors))
-        assert all(math.isclose(math.hypot(*v), 1, abs_tol=1e-3) for v in vectors)
-        scores = [math.sumprod(asked, vector) for vector in vectors]
-        assert max(scores) == scores[1]
-        # A text gets the same vector alone as in a batch.
-        assert math.sumprod(_embed(real, [functions[1]])[0], vectors[1]) > 0.9999
+def _post(server, inputs: list[str], token: str | None = None) -> httpx.Response:
+    return httpx.post(
+        f"{server.url}/v1/embeddings",
+        headers={"Authorization": f"Bearer {token or server.token}"},
+        json={"model": "qwen", "input": inputs},
+        timeout=120,
+    )
 
-    def test_real_server_takes_long_inputs_and_refuses_longer(real) -> None:
-        # Each of these is close to one token.
-        assert len(_embed(real, [" x" * 8000] * 2)) == 2
-        assert _post(real, [" x" * 9000]).status_code == 400
-        assert len(_embed(real, ["still works"])) == 1
 
-    def test_real_server_needs_its_token(real) -> None:
-        assert _post(real, ["x"], token="wrong").status_code == 401
-        assert httpx.post(f"{real.url}/v1/embeddings", json={"input": "x"}).status_code == 401
+def _embed(server, inputs: list[str]) -> list[list[float]]:
+    response = _post(server, inputs)
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert [item["index"] for item in data] == list(range(len(inputs)))
+    return [item["embedding"] for item in data]
+
+
+@staged
+def test_real_embeddings_rank_the_matching_code_first(real) -> None:
+    query = (
+        "Instruct: Given a question about a codebase, retrieve the functions whose "
+        "code answers it\nQuery:How do we check a user's password?"
+    )
+    functions = [
+        "def render_chart(points):\n    return Svg(polyline(points))",
+        "def verify(user, secret):\n    return bcrypt.checkpw(secret, user.hash)",
+        "def parse_csv(path):\n    return [row.split(',') for row in open(path)]",
+    ]
+    asked, *vectors = _embed(real, [query, *functions])
+    assert all(len(vector) == 1024 for vector in (asked, *vectors))
+    assert all(math.isclose(math.hypot(*v), 1, abs_tol=1e-3) for v in vectors)
+    scores = [math.sumprod(asked, vector) for vector in vectors]
+    assert max(scores) == scores[1]
+    # A text gets the same vector alone as in a batch.
+    assert math.sumprod(_embed(real, [functions[1]])[0], vectors[1]) > 0.9999
+
+
+@staged
+def test_real_server_takes_long_inputs_and_refuses_longer(real) -> None:
+    # Each of these is close to one token.
+    assert len(_embed(real, [" x" * 8000] * 2)) == 2
+    assert _post(real, [" x" * 9000]).status_code == 400
+    assert len(_embed(real, ["still works"])) == 1
+
+
+@staged
+def test_real_server_needs_its_token(real) -> None:
+    assert _post(real, ["x"], token="wrong").status_code == 401
+    assert httpx.post(f"{real.url}/v1/embeddings", json={"input": "x"}).status_code == 401

@@ -1,6 +1,9 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = [
+    "staged_app(variable): needs macOS programs staged by desktop/prepare-*.sh, in the folder that the environment variable names",
+]
 
 [tool.ruff]
 target-version = "py313"

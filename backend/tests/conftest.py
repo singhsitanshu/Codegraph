@@ -3,7 +3,9 @@
 Tests never read ``backend/.env``. Those that need a database use the ``NEO4J_*``
 environment variables, which default to an address nothing listens on, and skip
 when it is unreachable. Set ``REQUIRE_LIVE_NEO4J=1``, as CI does, to report every
-skipped test as a failure instead.
+skipped test as a failure instead. The one exception is a test marked
+``staged_app``, which runs the macOS app's own programs and skips when the
+environment variable it names is unset.
 """
 
 import os
@@ -29,13 +31,33 @@ os.environ.setdefault("NEO4J_PASSWORD", "")
 from app.config import settings
 
 
+def _missing_staged_app(item: pytest.Item) -> str | None:
+    """Return the unset variable that a ``staged_app`` test needs, if any."""
+
+    marker = item.get_closest_marker("staged_app")
+    if marker is None:
+        return None
+    [variable] = marker.args
+    return None if os.getenv(variable) else variable
+
+
+# First, so that no fixture starts a program that is not there.
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    if variable := _missing_staged_app(item):
+        pytest.skip(f"{variable} is not set; it names the staged macOS programs")
+
+
 @pytest.hookimpl(wrapper=True)
-def pytest_runtest_makereport() -> Generator[None, pytest.TestReport, pytest.TestReport]:
+def pytest_runtest_makereport(
+    item: pytest.Item,
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
     report = yield
     if (
         os.getenv("REQUIRE_LIVE_NEO4J") == "1"
         and report.skipped
         and not hasattr(report, "wasxfail")
+        and not _missing_staged_app(item)
     ):
         report.outcome = "failed"
         report.longrepr = f"Skipped although REQUIRE_LIVE_NEO4J=1: {report.longrepr}"

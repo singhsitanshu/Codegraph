@@ -1,6 +1,6 @@
 """The macOS app's private Neo4j, run from the staged files.
 
-The live tests need ``desktop/prepare-neo4j.sh`` to have run and
+The staged tests need ``desktop/prepare-neo4j.sh`` to have run and
 ``CODEGRAPH_TEST_RESOURCES`` to name the staged ``resources`` folder. They keep
 all data in pytest's temporary folder.
 """
@@ -23,7 +23,7 @@ from desktop_neo4j import Neo4jError
 
 
 RESOURCES = os.environ.get("CODEGRAPH_TEST_RESOURCES")
-live = pytest.mark.skipif(not RESOURCES, reason="CODEGRAPH_TEST_RESOURCES is not set")
+staged = pytest.mark.staged_app("CODEGRAPH_TEST_RESOURCES")
 
 
 def _query(server: desktop_neo4j.Neo4jServer, query: str) -> list[dict]:
@@ -134,7 +134,7 @@ def test_watchdog_spares_a_process_that_reused_the_id() -> None:
         other.kill()
 
 
-@live
+@staged
 def test_server_is_private_and_keeps_its_data(tmp_path: Path) -> None:
     # A space, as in the real "Application Support".
     data = tmp_path / "Application Support" / "v1"
@@ -214,7 +214,7 @@ def test_server_is_private_and_keeps_its_data(tmp_path: Path) -> None:
     assert leaks == []
 
 
-@live
+@staged
 def test_a_taken_port_is_replaced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     free_address = desktop_neo4j._free_address
     with socket.create_server(("127.0.0.1", 0)) as other:
@@ -231,7 +231,7 @@ def test_a_taken_port_is_replaced(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
             server.stop()
 
 
-@live
+@staged
 def test_server_left_by_a_killed_app_is_replaced(tmp_path: Path) -> None:
     abandoned = desktop_neo4j.start(Path(RESOURCES), tmp_path)
     # A killed app loses its lock but leaves the server running.
@@ -246,7 +246,7 @@ def test_server_left_by_a_killed_app_is_replaced(tmp_path: Path) -> None:
         replacement.stop()
 
 
-@live
+@staged
 def test_real_server_ends_with_a_killed_backend(tmp_path: Path) -> None:
     code = (
         "import sys, time, pathlib, desktop_neo4j\n"
