@@ -98,6 +98,14 @@ class Backend:
         return f"http://127.0.0.1:{self.port}"
 
     def start(self, session: str = SESSION, **environment: str) -> subprocess.Popen[bytes]:
+        process = self.launch(**environment)
+        process.stdin.write(f"{session}\n".encode())
+        process.stdin.flush()
+        return process
+
+    def launch(self, **environment: str) -> subprocess.Popen[bytes]:
+        """Start the backend without sending it a secret."""
+
         process = subprocess.Popen(
             [
                 sys.executable, "-c", DRIVER, str(self.fakes), str(BACKEND), "serve",
@@ -111,8 +119,6 @@ class Backend:
             env={"PATH": os.environ["PATH"], "HOME": str(self.data), **environment},
         )  # fmt: skip
         self.processes.append(process)
-        process.stdin.write(f"{session}\n".encode())
-        process.stdin.flush()
         return process
 
     def ready(self) -> None:
@@ -270,6 +276,35 @@ def test_used_port_is_found_before_the_sidecars_start(backend: Backend) -> None:
 
     assert code == 1
     assert "already in use" in output
+    assert "port-held" not in output
+    assert not (backend.data / "neo4j.pid").exists()
+
+
+def test_port_is_held_before_the_secret_is_sent(backend: Backend) -> None:
+    process = backend.launch()
+
+    # Reads to the end: the pipe must close although the backend runs on.
+    assert process.stdout.read() == b"port-held\n"
+
+    assert process.poll() is None
+    with socket.socket() as other, pytest.raises(OSError):
+        other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        other.bind(("127.0.0.1", backend.port))
+    assert not (backend.data / "neo4j.pid").exists()
+    process.stdin.write(f"{SESSION}\n".encode())
+    process.stdin.flush()
+    backend.ready()
+
+
+def test_app_that_quits_before_sending_the_secret_stops_the_backend(backend: Backend) -> None:
+    process = backend.launch()
+    assert process.stdout.readline() == b"port-held\n"
+
+    process.stdin.close()
+
+    code, output = finish(process)
+    assert code == 1
+    assert "valid session secret" in output
     assert not (backend.data / "neo4j.pid").exists()
 
 
