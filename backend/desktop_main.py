@@ -5,9 +5,10 @@
 
 ``serve`` holds the port, says so on stdout, and only then reads the app's session
 secret from the first line of stdin. It starts the bundled database and embedding
-model, and serves the dashboard and API on 127.0.0.1. It stops them all on SIGTERM, or when stdin closes because the app
-quit or crashed. ``pairing`` is the command line of ``app.pairing``, run by the
-user in Terminal; it needs none of that and loads no settings.
+model, and serves the dashboard and API on 127.0.0.1. It stops them all on
+SIGTERM, or when stdin closes because the app quit or crashed. ``pairing`` is the
+command line of ``app.pairing``, run by the user in Terminal; it needs none of that
+and loads no settings.
 """
 
 import argparse
