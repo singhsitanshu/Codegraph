@@ -4,8 +4,109 @@ Run this backend from the `backend` directory so Python resolves the intended
 `app` package:
 
 ```bash
-uvicorn app.main:app --reload
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
+
+The backend serves one local user from one worker process. Keep it on the loopback
+address. Each restart clears the stored graphs and waiting questions, so `--reload` suits backend
+development only. The [macOS app](../desktop/README.md) runs this backend itself and keeps
+its graphs.
+
+## Pair Codex or Claude Code
+
+Questions are answered by the user's own Codex or Claude Code through the MCP server
+at `http://127.0.0.1:8000/mcp`. The backend has no provider login and does not choose
+the model. With the virtual environment activated, run from this directory:
+
+```bash
+python -m app.pairing pair codex      # or claude: authorize the client, once
+python -m app.pairing connect codex   # or claude: open it for each launched question
+python -m app.pairing run codex       # or claude: open it yourself, to sign in or for API-only questions
+python -m app.pairing revoke codex    # or claude: remove its access
+```
+
+`pair` keeps the client's token in a private file under `~/.config/codegraph` and
+registers a `codegraph` MCP server through the client's own CLI. `pair` and `connect`
+take `--port` if the API does not use 8000.
+
+`connect` runs a companion in the foreground and prints a random 128-bit setup code
+once. The user enters the code in the dashboard, which exchanges it for a launch token
+held only in memory. The code works once, within five minutes. Each client can
+have one connected companion. After that:
+
+1. Each question the user launches opens one interactive client session in the
+   companion's terminal, but only after the page's first `POST /api/handoff/poll`. That
+   poll shows that the page received the question. Without it the question expires after
+   30 seconds and frees the companion.
+   Manual questions need no such poll. A fixed prompt, passed as an argument, names the
+   question ID.
+2. The client calls `get_question`, `search_code`, `read`, `relations`, and
+   `submit_answer`. The user answers its permission prompts in the terminal.
+3. The companion closes the session when the question is answered, cancelled, or
+   expired, when it loses the API, or on Ctrl-C. A client that exits without answering
+   fails the question.
+
+Only one launched question per client can be active. The dashboard always sends a launch
+token and never shows a prompt to copy. Only API clients such as Postman can omit the
+token; the user then opens the client with `run` and gives it the question ID. A failed
+launch never becomes such a manual question or a paid API call.
+
+The dashboard uses these requests:
+
+| Request | JSON body | Response |
+| --- | --- | --- |
+| `GET /api/handoff/status` | none | `{"paired":{"codex":bool,"claude":bool},"paid_api":bool,"embedding_mode":"local"\|"openai"\|"lexical"}` |
+| `POST /api/handoff/connect` | `client`, `code` | `launch_token`, once |
+| `POST /api/handoff` | `client` (`codex` or `claude`), `repo_name`, `message`, optional `launch_token` | `question_id`, `poll_token`, `expires_in` (seconds) |
+| `POST /api/handoff/poll` | `question_id`, `poll_token` | `{"status":"pending"}`, or `status` `answered` with `response` and `source`; `409` with a `detail` if the question failed, which is final |
+| `POST /api/handoff/cancel` | `question_id`, `poll_token` | Cancels the question |
+
+`embedding_mode` names what can currently compare code by meaning: the local model,
+OpenAI in paid API mode, or nothing (`lexical`). It does not say whether a repository
+was ingested with embeddings.
+
+The companion sends the pairing token as `Authorization: Bearer` with these:
+
+| Request | JSON body | Response |
+| --- | --- | --- |
+| `POST /api/handoff/companion/start` | `code` | `companion_token` |
+| `POST /api/handoff/companion/tick`, every second | `companion_token`, optional `exited_id` | `question_id` of the active question once it was polled, or `null` |
+| `POST /api/handoff/companion/stop` | `companion_token` | Ends the connection |
+
+`exited_id` reports that the session for that question ended. Handoff routes and `/mcp`
+answer only requests from this computer. Never log setup codes or tokens.
+
+Provider plan limits and charges apply to the client's work, and the source it reads
+goes to its provider. The client starts with shell access
+off and approval prompts on, but these are its own options, not a sandbox that the
+backend enforces. See
+[limits, privacy, hosting terms, and the reasons for this design](../README.md#asking-questions-with-codex-or-claude-code).
+
+## Local embeddings
+
+`ENABLE_LOCAL_EMBEDDINGS` defaults to `true`. While `ENABLE_PAID_API` is `false`,
+ingestion, webhooks, and search embed text with Qwen3-Embedding-0.6B (1,024
+dimensions) through Ollama at the fixed address `http://127.0.0.1:11434`:
+
+```bash
+ollama pull qwen3-embedding:0.6b
+```
+
+The backend never downloads the model. If Ollama or the model is unavailable, or a
+request fails, ingestion and search continue with names, text, and the graph, and
+never use a paid API. Ingest again after installing or updating the model. Set the
+variable to `false`, restart, and re-ingest for lexical and graph search only. The
+code is in `app/embeddings/local.py`. See
+[setup, privacy, and limitations](../README.md#local-semantic-search).
+
+## Paid API mode
+
+`ENABLE_PAID_API` defaults to `false`. The backend then makes no OpenAI or Anthropic
+calls, even if keys are set: embeddings are local or absent, community labels are
+deterministic, and `/api/chat` returns `503`. Set it to `true` in `.env`, with both
+provider keys, to use OpenAI embeddings for ingestion and search, LLM labels, and the
+chat agent. Those calls are billed to your keys, and the local model is not used.
+Restart and re-ingest after changing it.
 
 ## Ingest or re-ingest a repository
 
@@ -25,10 +126,11 @@ curl -X POST http://localhost:8000/api/ingest-repo \
 The downloader reads the repository's current `default_branch` from GitHub,
 so the endpoint works with `main`, `master`, or another configured branch.
 Set `GITHUB_TOKEN` in `.env` for private repositories and higher API limits.
-Set `OPENAI_API_KEY` as well; ingestion batches function metadata through
-`text-embedding-3-small` and stores the resulting vectors for semantic search.
-Repositories ingested before this feature must be re-ingested to populate their
-function embeddings.
+No model-provider key is needed. Functions are embedded by the
+[local model](#local-embeddings) if it is available. In [paid API mode](#paid-api-mode),
+ingestion instead batches function metadata through `text-embedding-3-small`, using
+`OPENAI_API_KEY`. Repositories ingested without embeddings must be re-ingested to
+search them by meaning.
 
 Each `File` node stores the whole decoded file as `source_text`. Full ingestion
 writes it for every file, and a webhook for the files it changes. Re-ingest
@@ -54,6 +156,9 @@ remembers what each name resolved to. Unresolved calls use separate indexed Func
 and File lookups in Neo4j. These paths preserve the identity and ambiguity rules
 without repeatedly scanning every definition or node.
 
+The OpenAI request sizes, AI labeling, and measurements below apply only in
+[paid API mode](#paid-api-mode).
+
 Embedding inputs are deduplicated across all definitions in an ingestion. Requests
 contain up to 512 unique inputs with at most four requests in flight; Neo4j writes
 remain bounded independently. Separate function entities can reuse an identical
@@ -75,12 +180,14 @@ logs also report time spent preparing records, embedding/writing functions,
 writing dependencies, clustering, and labeling. These timings help distinguish
 local work from Neo4j and external API latency when investigating a slow ingest.
 
-The measured `tiangolo/fastapi` ingestion fell from 123.0 seconds to 28.8 seconds
+In paid API mode, the measured `tiangolo/fastapi` ingestion fell from 123.0 seconds to 28.8 seconds
 with an empty cache. Full re-ingestion in a new process took 30.9 seconds and made
 no embedding requests. See [the benchmark report](benchmarks/FASTAPI_INGESTION.md)
 for raw measurements, graph verification, and the reproduction command.
 
-## Source the agent may read
+## Source the legacy chat agent may read
+
+This section describes `/api/chat`, which requires `ENABLE_PAID_API=true`.
 
 The agent has three tools, built in `app/agent/graph.py`:
 
