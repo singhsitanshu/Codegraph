@@ -144,3 +144,13 @@ test("a missing or malformed turn limit counts as not reached", () => {
   }
   assert.deepEqual(describe([opened("a")], false).notices, []);
 });
+
+test("an answer from the user's client only speaks for CodeGraph", () => {
+  const summary = (definitions) =>
+    describeOpenedSource(
+      { definitions, tokensUsed: 0, tokenLimit: 8000 },
+      true,
+    ).summary;
+  assert.equal(summary([opened("a")]), "1 function opened through CodeGraph");
+  assert.equal(summary([]), "No code was opened through CodeGraph for this answer.");
+});
