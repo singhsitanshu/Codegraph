@@ -1,8 +1,27 @@
 import Icon from "../../shared/Icon.jsx";
+import { API_CHAT, CLIENTS, clientLabel } from "./handoff.js";
+
+function composerHint({ activeRepo, answerClient, streaming, isStopping }) {
+  if (!activeRepo) return "Repository context is required";
+  const { selected, canAsk } = answerClient;
+  const label = clientLabel(selected);
+  if (isStopping) return "Stopping…";
+  if (streaming) {
+    return selected === API_CHAT
+      ? "Waiting for the API"
+      : `Waiting for ${label} · Stop cancels the question`;
+  }
+  if (selected === API_CHAT) {
+    return "Billed to the server's API key · Enter to send · Shift + Enter for a new line";
+  }
+  if (!canAsk) return `Connect ${label} above to ask questions`;
+  return `Opens ${label} in your terminal and uses your ${CLIENTS[selected].account} plan or billing`;
+}
 
 export default function ChatComposer({ chat, repository }) {
   const { activeRepo, isDeleting, isRepositoryReady } = repository;
-  const { chatError, input, setInput, streaming } = chat;
+  const { answerClient, chatError, input, isStopping, setInput, streaming } = chat;
+  const usesApi = answerClient.selected === API_CHAT;
 
   return (
     <div className="shrink-0 px-5 pb-5 md:px-8 md:pb-7">
@@ -25,24 +44,24 @@ export default function ChatComposer({ chat, repository }) {
           value={input}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            // Opening a client takes the button, so a stray Enter cannot do it.
+            if (usesApi && event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
             }
           }}
         />
-        <div className="flex items-center justify-between px-2 pb-1">
+        <div className="flex items-center justify-between gap-3 px-2 pb-1">
           <span className={`text-[10px] ${chatError ? "text-[#b45348]" : "text-[#9aa6a1]"}`}>
             {chatError ||
-              (activeRepo
-                ? "Enter to send · Shift + Enter for a new line"
-                : "Repository context is required")}
+              composerHint({ activeRepo, answerClient, streaming, isStopping })}
           </span>
           {streaming ? (
             <button
               type="button"
               onClick={chat.stopStreaming}
-              className="grid size-8 place-items-center rounded-xl bg-[#edf1ee] text-[#43554f] transition hover:bg-[#e1e8e3]"
+              disabled={isStopping}
+              className="grid size-8 shrink-0 place-items-center rounded-xl bg-[#edf1ee] text-[#43554f] transition hover:bg-[#e1e8e3] disabled:cursor-not-allowed disabled:opacity-40"
               aria-label="Stop response"
             >
               <Icon name="stop" className="size-4" />
@@ -50,10 +69,15 @@ export default function ChatComposer({ chat, repository }) {
           ) : (
             <button
               type="submit"
-              disabled={!input.trim() || !activeRepo || isDeleting}
-              className="grid size-8 place-items-center rounded-xl bg-[#174f3d] text-white transition hover:bg-[#0f3e2f] disabled:cursor-not-allowed disabled:opacity-35"
-              aria-label="Send message"
+              disabled={
+                !input.trim() || !activeRepo || isDeleting || !answerClient.canAsk
+              }
+              className={`inline-flex h-8 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#174f3d] text-[11px] font-bold text-white transition hover:bg-[#0f3e2f] disabled:cursor-not-allowed disabled:opacity-35 ${
+                usesApi ? "w-8" : "px-3"
+              }`}
+              aria-label={usesApi ? "Send message" : undefined}
             >
+              {!usesApi && `Open in ${clientLabel(answerClient.selected)}`}
               <Icon name="arrow" className="size-4" />
             </button>
           )}

@@ -1,3 +1,4 @@
+import AnswerClientPanel from "./AnswerClientPanel.jsx";
 import ChatComposer from "./ChatComposer.jsx";
 import ChatMessage from "./ChatMessage.jsx";
 import Icon from "../../shared/Icon.jsx";
@@ -58,6 +59,10 @@ export default function ChatPanel({
             </h2>
           </div>
           <RepositoryForm repository={repository} />
+          <AnswerClientPanel
+            answerClient={chat.answerClient}
+            disabled={chat.streaming}
+          />
           {chat.messages.map((message) => (
             <ChatMessage
               key={message.id}
