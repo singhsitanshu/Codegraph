@@ -25,6 +25,10 @@ export function repositoryReducer(state, action) {
       };
     case "ingestionSucceeded":
       return { phase: "ready", repoName: action.repoName, error: "" };
+    // Opens a repository that is already stored.
+    case "opened":
+      if (state.phase === "ingesting" || state.phase === "deleting") return state;
+      return { phase: "ready", repoName: action.repoName, error: "" };
     case "ingestionFailed":
       return { phase: "failed", error: action.error };
     case "deletionStarted":

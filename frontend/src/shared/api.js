@@ -161,6 +161,21 @@ export async function deleteRepository(repoName, fetchImpl = fetch) {
   return response.json();
 }
 
+// The repositories the desktop app kept from earlier sessions.
+export async function fetchSavedRepositories(fetchImpl = fetch) {
+  const response = await fetchImpl(`${API_BASE}/api/desktop/repositories`, {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) {
+    throw new Error(await responseError(response, "Could not list repositories"));
+  }
+  const payload = await response.json();
+  if (!Array.isArray(payload?.repositories)) {
+    throw new Error("Could not list repositories");
+  }
+  return payload.repositories.filter((name) => typeof name === "string" && name);
+}
+
 // The desktop app keeps repositories, so there it does nothing.
 export function cleanupRepositoryOnUnload(repoName, fetchImpl = fetch) {
   if (isDesktop()) return null;

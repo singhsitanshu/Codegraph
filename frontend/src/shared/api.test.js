@@ -6,6 +6,7 @@ import {
   deleteRepository,
   fetchNodeCode,
   fetchRepositoryGraph,
+  fetchSavedRepositories,
   ingestRepository,
   repositoryUrlFromInput,
   requestChat,
@@ -236,4 +237,14 @@ test("the desktop app uses its own origin and keeps repositories on unload", (t)
   );
   const fail = () => assert.fail("no request expected");
   assert.equal(cleanupRepositoryOnUnload("psf/requests", fail), null);
+});
+
+test("saved repositories are listed, and a malformed list is an error", async () => {
+  const list = (payload) =>
+    fetchSavedRepositories(async (url) => {
+      assert.ok(url.endsWith("/api/desktop/repositories"));
+      return jsonResponse(payload);
+    });
+  assert.deepEqual(await list({ repositories: ["a/b", "c/d"] }), ["a/b", "c/d"]);
+  await assert.rejects(list({}), /Could not list repositories/);
 });

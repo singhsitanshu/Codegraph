@@ -57,3 +57,15 @@ test("progress outside an ingestion is ignored", () => {
     ready,
   );
 });
+
+test("a stored repository opens unless another one is being changed", () => {
+  const open = { type: "opened", repoName: "a/b" };
+  const ready = reduce({ type: "ingestionSucceeded", repoName: "c/d" });
+  assert.equal(describeRepository(reduce(open)).activeRepo, "a/b");
+  assert.equal(describeRepository(repositoryReducer(ready, open)).activeRepo, "a/b");
+
+  const ingesting = reduce({ type: "ingestionStarted" });
+  const deleting = repositoryReducer(ready, { type: "deletionStarted" });
+  assert.equal(repositoryReducer(ingesting, open), ingesting);
+  assert.equal(repositoryReducer(deleting, open), deleting);
+});
