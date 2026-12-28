@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useEdgesState, useNodesState } from "@xyflow/react";
 
 import { fetchRepositoryGraph } from "../../shared/api.js";
@@ -27,6 +27,9 @@ export default function useCodeGraph() {
   const [graphLoad, setGraphLoad] = useState({ status: "idle" });
   const [showClusters, setShowClusters] = useState(false);
   const [activeClusters, setActiveClusters] = useState(() => new Set());
+
+  // Counts loads, so a slow one cannot replace the graph of a later repository.
+  const loadRef = useRef(0);
 
   const adjacencyIndex = useMemo(() => buildAdjacencyIndex(edges), [edges]);
 
@@ -85,6 +88,7 @@ export default function useCodeGraph() {
   const toggleShowClusters = () => setShowClusters((current) => !current);
 
   const loadGraph = useCallback(async (repoName) => {
+    const load = ++loadRef.current;
     if (!repoName) {
       setNodes([]);
       setEdges([]);
@@ -98,12 +102,14 @@ export default function useCodeGraph() {
     setGraphLoad({ status: "loading" });
     try {
       const graph = normalizeGraph(await fetchRepositoryGraph(repoName));
+      if (load !== loadRef.current) return;
       setNodes(graph.nodes);
       setEdges(graph.edges);
       setInitialCenter(graph.initialCenter);
       setFocusedNodeId(null);
       setGraphLoad({ status: "ready" });
     } catch (error) {
+      if (load !== loadRef.current) return;
       setGraphLoad({
         status: "error",
         error: error instanceof Error ? error.message : "Could not load graph",
@@ -114,6 +120,7 @@ export default function useCodeGraph() {
   // Empties the graph and its presentation when the repository goes away or a
   // new one starts ingesting.
   const clearGraph = () => {
+    loadRef.current += 1;
     setNodes([]);
     setEdges([]);
     setInitialCenter(null);
