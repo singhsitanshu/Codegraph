@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { requestChat } from "../../shared/api.js";
 import { readChatResponse } from "./chatResponse.js";
+import { API_CHAT, clientLabel, isCompanionLost, runHandoff } from "./handoff.js";
+import { readOpenedSource } from "./openedSource.js";
+import useAnswerClient from "./useAnswerClient.js";
 
 const starterMessages = [
   {
@@ -12,20 +15,40 @@ const starterMessages = [
   },
 ];
 
-// Owns the conversation with the code agent. `abortRef` is the request slot
-// shared with repository ingestion, so either side can cancel the other.
-export default function useChat(abortRef) {
+// Owns the conversation with the code agent and the request it waits for.
+export default function useChat() {
   const [messages, setMessages] = useState(starterMessages);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
+  const [isStopping, setIsStopping] = useState(false);
   const [chatError, setChatError] = useState("");
+  const abortRef = useRef(null);
   const messagesEndRef = useRef(null);
+  const answerClient = useAnswerClient();
 
   useEffect(() => {
+    // The opening view starts at the top, where the repository and client are set up.
+    if (messages === starterMessages) return;
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const stopStreaming = () => abortRef.current?.abort();
+  // Closing the page does not unmount React, so an open question is cancelled on
+  // both.
+  useEffect(() => {
+    const abortRequest = () => abortRef.current?.abort();
+    window.addEventListener("pagehide", abortRequest);
+    return () => {
+      window.removeEventListener("pagehide", abortRequest);
+      abortRequest();
+    };
+  }, []);
+
+  // Cancelling a question takes a moment, so `streaming` ends a little later.
+  const stopStreaming = () => {
+    if (!abortRef.current) return;
+    setIsStopping(true);
+    abortRef.current.abort();
+  };
 
   const clearChatError = () => setChatError("");
 
@@ -35,7 +58,9 @@ export default function useChat(abortRef) {
     setChatError("");
   };
 
-  const announceRepository = (repoName) =>
+  const announceRepository = (repoName) => {
+    // The local model may have come or gone since the page loaded.
+    answerClient.refresh();
     setMessages([
       starterMessages[0],
       {
@@ -44,6 +69,7 @@ export default function useChat(abortRef) {
         content: `${repoName} is indexed and ready for questions.`,
       },
     ]);
+  };
 
   // `readyRepo` is the repository name when one is ready for questions, else null.
   const sendMessage = async (event, readyRepo) => {
@@ -52,6 +78,13 @@ export default function useChat(abortRef) {
     if (!prompt || streaming) return;
     if (!readyRepo) {
       setChatError("Ingest a repository before asking code-graph questions");
+      return;
+    }
+    const { selected, canAsk } = answerClient;
+    const usesApi = selected === API_CHAT;
+    const label = clientLabel(selected);
+    if (!canAsk) {
+      setChatError(`Connect ${label} before asking questions`);
       return;
     }
 
@@ -70,44 +103,84 @@ export default function useChat(abortRef) {
     abortRef.current = controller;
     let accumulated = "";
     let source = null;
-    const showAccumulatedResponse = () =>
+    let isCancelUnconfirmed = false;
+    const updateAnswer = (fields) =>
       setMessages((current) =>
         current.map((message) =>
-          message.id === assistantId
-            ? { ...message, content: accumulated, source }
-            : message,
+          message.id === assistantId ? { ...message, ...fields } : message,
         ),
       );
+    const showAccumulatedResponse = () =>
+      updateAnswer({ content: accumulated, source });
 
     try {
-      const response = await requestChat(prompt, readyRepo, {
-        signal: controller.signal,
-      });
-      await readChatResponse(response, (text, openedSource) => {
-        accumulated = text;
-        source = openedSource ?? null;
-        showAccumulatedResponse();
-      });
+      if (usesApi) {
+        const response = await requestChat(prompt, readyRepo, {
+          signal: controller.signal,
+        });
+        await readChatResponse(response, (text, openedSource) => {
+          accumulated = text;
+          source = openedSource ?? null;
+          showAccumulatedResponse();
+        });
+      } else {
+        const answer = await runHandoff({
+          client: selected,
+          repoName: readyRepo,
+          message: prompt,
+          launchToken: answerClient.getLaunchToken(selected),
+          signal: controller.signal,
+          onCreated: (handoff) => updateAnswer({ handoff }),
+          onCancelUnconfirmed: () => {
+            isCancelUnconfirmed = true;
+          },
+        });
+        updateAnswer({
+          content: answer.response,
+          source: readOpenedSource(answer.source),
+          handoff: null,
+          viaClient: selected,
+        });
+      }
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        if (!accumulated) accumulated = "Response stopped.";
+      if (controller.signal.aborted) {
+        if (!accumulated) {
+          accumulated = usesApi ? "Response stopped." : "Question stopped.";
+        }
       } else {
         const message = error instanceof Error ? error.message : "Chat request failed";
         setChatError(message);
-        if (!accumulated) accumulated = `Agent request failed: ${message}`;
+        if (!accumulated) {
+          accumulated = usesApi
+            ? `${label} request failed: ${message}`
+            : `${label} did not answer: ${message}`;
+        }
+        if (isCompanionLost(error)) {
+          answerClient.disconnect(selected);
+          answerClient.refresh();
+          accumulated += `\n\nConnect ${label} again with the steps above.`;
+        }
       }
-      showAccumulatedResponse();
+      if (isCancelUnconfirmed) {
+        const warning = `Cancellation could not be confirmed. ${label} may still be running, so check the companion's terminal and close it there.`;
+        setChatError(warning);
+        accumulated += `\n\n**${warning}**`;
+      }
+      updateAnswer({ content: accumulated, source, handoff: null });
     } finally {
       abortRef.current = null;
       setStreaming(false);
+      setIsStopping(false);
     }
   };
 
   return {
     messages,
+    answerClient,
     input,
     setInput,
     streaming,
+    isStopping,
     chatError,
     messagesEndRef,
     sendMessage,

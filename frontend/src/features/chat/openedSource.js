@@ -72,13 +72,12 @@ function countByKind(definitions) {
   );
 }
 
-export function describeOpenedSource({
-  definitions,
-  tokensUsed,
-  tokenLimit,
-  limitReached,
-  turnLimitReached,
-}) {
+// `viaClient` marks an answer from the user's own client. It may have read code
+// with its own tools too, so the summary only speaks for CodeGraph.
+export function describeOpenedSource(
+  { definitions, tokensUsed, tokenLimit, limitReached, turnLimitReached },
+  viaClient = false,
+) {
   const count = definitions.length;
   const notices = [];
   if (limitReached) {
@@ -98,8 +97,8 @@ export function describeOpenedSource({
   return {
     summary:
       count === 0
-        ? "No code was opened for this answer."
-        : `${countByKind(definitions)} opened`,
+        ? `No code was opened ${viaClient ? "through CodeGraph " : ""}for this answer.`
+        : `${countByKind(definitions)} opened${viaClient ? " through CodeGraph" : ""}`,
     usage:
       count === 0
         ? ""

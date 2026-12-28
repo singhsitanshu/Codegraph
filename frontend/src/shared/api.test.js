@@ -6,6 +6,7 @@ import {
   deleteRepository,
   fetchNodeCode,
   fetchRepositoryGraph,
+  fetchSavedRepositories,
   ingestRepository,
   repositoryUrlFromInput,
   requestChat,
@@ -220,4 +221,30 @@ test("API base defaults to the local backend and accepts VITE_API_BASE", () => {
     resolveApiBase({ VITE_API_BASE: " https://api.example.test/ " }),
     "https://api.example.test",
   );
+});
+
+test("the desktop app uses its own origin and keeps repositories on unload", (t) => {
+  t.after(() => {
+    delete globalThis.__CODEGRAPH_DESKTOP__;
+    delete globalThis.location;
+  });
+  globalThis.__CODEGRAPH_DESKTOP__ = true;
+  globalThis.location = { origin: "http://127.0.0.1:48737" };
+
+  assert.equal(
+    resolveApiBase({ VITE_API_BASE: "https://api.example.test" }),
+    "http://127.0.0.1:48737",
+  );
+  const fail = () => assert.fail("no request expected");
+  assert.equal(cleanupRepositoryOnUnload("psf/requests", fail), null);
+});
+
+test("saved repositories are listed, and a malformed list is an error", async () => {
+  const list = (payload) =>
+    fetchSavedRepositories(async (url) => {
+      assert.ok(url.endsWith("/api/desktop/repositories"));
+      return jsonResponse(payload);
+    });
+  assert.deepEqual(await list({ repositories: ["a/b", "c/d"] }), ["a/b", "c/d"]);
+  await assert.rejects(list({}), /Could not list repositories/);
 });

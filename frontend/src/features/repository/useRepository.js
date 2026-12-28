@@ -1,10 +1,12 @@
-import { useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import {
   cleanupRepositoryOnUnload,
   deleteRepository,
+  fetchSavedRepositories,
   ingestRepository,
 } from "../../shared/api.js";
+import { isDesktop } from "../../shared/desktop.js";
 import {
   NO_REPOSITORY,
   describeRepository,
@@ -12,14 +14,17 @@ import {
 } from "./repositoryState.js";
 
 // Owns the repository the app is scoped to: ingesting it, deleting it and the
-// best-effort cleanup when the page unloads. Callers react to its lifecycle
-// through onIngestionStarted, onIngested(repoName) and onDeleted.
+// best-effort cleanup when the page unloads. The desktop app keeps repositories
+// instead, and can open any of them again. Callers react to the lifecycle through
+// onClosed (another repository is about to replace the active one),
+// onReady(repoName), onDeletionStarted and onDeleted.
 export default function useRepository({
-  abortRef,
-  onIngestionStarted,
-  onIngested,
+  onClosed,
+  onReady,
+  onDeletionStarted,
   onDeleted,
 }) {
+  const abortRef = useRef(null);
   const [repositoryInput, setRepositoryInput] = useState("");
   const [repository, dispatchRepository] = useReducer(
     repositoryReducer,
@@ -41,6 +46,36 @@ export default function useRepository({
     return () => window.removeEventListener("beforeunload", handleUnload);
   }, [activeRepo]);
 
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  // The repositories that can be opened again; always empty outside the desktop app.
+  const [saved, setSaved] = useState({ names: [], error: "" });
+  const loadSaved = useCallback(async () => {
+    if (!isDesktop()) return;
+    try {
+      setSaved({ names: await fetchSavedRepositories(), error: "" });
+    } catch (error) {
+      setSaved((current) => ({
+        ...current,
+        error:
+          error instanceof TypeError
+            ? "Could not reach the CodeGraph server"
+            : error.message,
+      }));
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSaved();
+  }, [loadSaved]);
+
+  const openRepository = async (repoName) => {
+    if (isIngesting || isDeleting || repoName === activeRepo) return;
+    dispatchRepository({ type: "opened", repoName });
+    onClosed();
+    await onReady(repoName);
+  };
+
   const deleteActiveRepository = async () => {
     if (repository.phase !== "ready") return;
     const { repoName } = repository;
@@ -49,13 +84,14 @@ export default function useRepository({
     );
     if (!confirmed) return;
 
-    abortRef.current?.abort();
     dispatchRepository({ type: "deletionStarted" });
+    onDeletionStarted();
     try {
       await deleteRepository(repoName);
       dispatchRepository({ type: "deleted" });
       setRepositoryInput("");
       onDeleted();
+      loadSaved();
     } catch (error) {
       dispatchRepository({
         type: "deletionFailed",
@@ -71,7 +107,7 @@ export default function useRepository({
 
     abortRef.current?.abort();
     dispatchRepository({ type: "ingestionStarted" });
-    onIngestionStarted();
+    onClosed();
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -89,7 +125,7 @@ export default function useRepository({
         type: "ingestionSucceeded",
         repoName: result.repo_name,
       });
-      await onIngested(result.repo_name);
+      await onReady(result.repo_name);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       dispatchRepository({
@@ -98,6 +134,8 @@ export default function useRepository({
       });
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
+      // Also after a failure, which can leave the repository without its old graph.
+      loadSaved();
     }
   };
 
@@ -105,6 +143,10 @@ export default function useRepository({
     ...view,
     progress: repository.progress,
     progressText: repository.progressText,
+    savedRepositories: saved.names,
+    savedRepositoriesError: saved.error,
+    loadSavedRepositories: loadSaved,
+    openRepository,
     repositoryInput,
     setRepositoryInput,
     submitRepository,

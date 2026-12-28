@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 
 import Icon from "../../shared/Icon.jsx";
 import { ANSWER_COMPONENTS } from "./answerMarkdown.js";
+import HandoffPending from "./HandoffPending.jsx";
 import OpenedDefinitions from "./OpenedDefinitions.jsx";
 
 function ChatMessage({ message, canOpenDefinitions, onOpenDefinition }) {
@@ -16,7 +17,7 @@ function ChatMessage({ message, canOpenDefinitions, onOpenDefinition }) {
         </div>
       )}
       <div
-        className={`max-w-[82%] rounded-2xl px-4 py-3 text-[13px] leading-6 ${
+        className={`min-w-0 ${message.handoff ? "flex-1" : "max-w-[82%]"} rounded-2xl px-4 py-3 text-[13px] leading-6 ${
           isUser
             ? "whitespace-pre-wrap rounded-br-md bg-[#20332d] text-white"
             : "rounded-bl-md border border-[#dce4de] bg-white text-[#3d4c47] shadow-[0_5px_18px_rgba(32,51,45,0.05)]"
@@ -35,6 +36,8 @@ function ChatMessage({ message, canOpenDefinitions, onOpenDefinition }) {
               </ReactMarkdown>
             </div>
           )
+        ) : message.handoff ? (
+          <HandoffPending handoff={message.handoff} />
         ) : (
           <span className="inline-flex gap-1 py-2" aria-label="Generating response">
             <i className="typing-dot" />
@@ -45,6 +48,7 @@ function ChatMessage({ message, canOpenDefinitions, onOpenDefinition }) {
         {message.source && (
           <OpenedDefinitions
             source={message.source}
+            viaClient={Boolean(message.viaClient)}
             disabled={!canOpenDefinitions}
             onOpenDefinition={onOpenDefinition}
           />

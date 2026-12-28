@@ -1,3 +1,6 @@
+import { isDesktop } from "../../shared/desktop.js";
+import SavedRepositories from "./SavedRepositories.jsx";
+
 export default function RepositoryForm({ repository }) {
   const {
     activeRepo,
@@ -81,6 +84,7 @@ export default function RepositoryForm({ repository }) {
           )}
         </div>
       )}
+      {isDesktop() && <SavedRepositories repository={repository} />}
     </form>
   );
 }

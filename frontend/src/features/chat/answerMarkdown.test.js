@@ -24,3 +24,15 @@ test("answers never load images", () => {
   assert.doesNotMatch(html, /<(img|link)/);
   assert.match(html, /Before inline after/);
 });
+
+test("web links open outside the dashboard and script links are dropped", () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      ReactMarkdown,
+      { components: ANSWER_COMPONENTS },
+      "[docs](https://docs.test/) [bad](javascript:alert(1))",
+    ),
+  );
+  assert.match(html, /href="https:\/\/docs.test\/" target="_blank" rel="noopener noreferrer"/);
+  assert.doesNotMatch(html, /javascript:/);
+});

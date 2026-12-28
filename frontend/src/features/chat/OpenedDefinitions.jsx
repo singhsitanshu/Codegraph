@@ -2,8 +2,13 @@ import { describeOpenedSource } from "./openedSource.js";
 
 // Lists the definitions and file excerpts the agent read for one answer. `disabled`
 // keeps the list readable when there is no repository to load their code from.
-export default function OpenedDefinitions({ source, disabled, onOpenDefinition }) {
-  const { summary, usage, notices } = describeOpenedSource(source);
+export default function OpenedDefinitions({
+  source,
+  viaClient,
+  disabled,
+  onOpenDefinition,
+}) {
+  const { summary, usage, notices } = describeOpenedSource(source, viaClient);
 
   return (
     <div className="mt-3 border-t border-[#e3e9e4] pt-2.5 text-[11px] leading-4 text-[#5d7069]">
