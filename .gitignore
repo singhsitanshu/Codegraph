@@ -10,3 +10,5 @@ backend/benchmarks/results/*.log
 *.py[cod]
 frontend/node_modules/
 frontend/dist/
+desktop/build/
+desktop/dist/
