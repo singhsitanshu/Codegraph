@@ -27,6 +27,22 @@ STOP_SECONDS = 30
 _POLL_SECONDS = 0.1
 _PORT_ATTEMPTS = 3
 
+# Waits for the backend to exit, however it does, then stops a server it left behind,
+# by force if a busy one does not end in time. Its standard input is a pipe only the
+# backend holds. The start time tells the server from a later process with the same ID.
+_WATCHDOG = """
+runs() { [ -n "$started" ] && [ "$(/bin/ps -o lstart= -p "$1")" = "$started" ]; }
+started=$(/bin/ps -o lstart= -p "$1")
+read -r _
+runs "$1" && kill "$1"
+waited=0
+while runs "$1"; do
+    if [ "$waited" -ge "$2" ]; then kill -KILL "$1"; exit; fi
+    /bin/sleep 1
+    waited=$((waited + 1))
+done
+"""
+
 # The options Neo4j ships in conf/neo4j.conf, without the diagnostic ones and
 # without AlwaysPreTouch, which would claim the whole heap at once.
 _JAVA_OPTIONS = (
@@ -73,6 +89,7 @@ class Neo4jServer:
     user: str
     password: str
     process: subprocess.Popen[bytes]
+    _watchdog: subprocess.Popen[bytes]
     _paths: "_Paths"
     _lock: IO[str]
 
@@ -82,7 +99,7 @@ class Neo4jServer:
     def stop(self) -> None:
         """Shut the server down cleanly. Calling this again does nothing."""
 
-        _stop_process(self.process, self._paths)
+        _stop_process(self.process, self._watchdog, self._paths)
         self._lock.close()
 
 
@@ -99,7 +116,7 @@ def start(resources: Path, data: Path) -> Neo4jServer:
     paths.create()
 
     lock = _lock(paths)
-    process = None
+    process = watchdog = None
     try:
         _stop_abandoned(paths)
         address = _free_address()
@@ -107,20 +124,23 @@ def start(resources: Path, data: Path) -> Neo4jServer:
         password = _prepare_password(paths)
         for attempt in range(1, _PORT_ATTEMPTS + 1):
             process = _launch(paths)
+            watchdog = _watch(process)
             try:
                 _wait_until_started(process, paths, address)
                 break
             except _PortTaken:
                 if attempt == _PORT_ATTEMPTS:
                     raise
+                _stop_process(process, watchdog, paths)
+                process = watchdog = None
                 address = _free_address()
                 _write_settings(paths, address)
         uri = f"bolt://{address}"
         _check_ready(uri, password)
-        return Neo4jServer(uri, USER, password, process, paths, lock)
+        return Neo4jServer(uri, USER, password, process, watchdog, paths, lock)
     except BaseException:
         if process is not None:
-            _stop_process(process, paths)
+            _stop_process(process, watchdog, paths)
         lock.close()
         raise
 
@@ -316,6 +336,19 @@ def _launch(paths: _Paths) -> subprocess.Popen[bytes]:
     return process
 
 
+def _watch(process: subprocess.Popen[bytes]) -> subprocess.Popen[bytes]:
+    return subprocess.Popen(
+        ["/bin/sh", "-c", _WATCHDOG, "sh", str(process.pid), str(STOP_SECONDS)],
+        # A fixed zone, so that travelling does not change how a start time reads.
+        env={"TZ": "UTC"},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        # Outlives a signal sent to the backend's process group.
+        start_new_session=True,
+    )
+
+
 def _wait_until_started(process: subprocess.Popen[bytes], paths: _Paths, address: str) -> None:
     """Wait for the server's own word that it holds the port, so no other gets the password."""
 
@@ -344,7 +377,11 @@ def _check_ready(uri: str, password: str) -> None:
         raise Neo4jError(f"Neo4j started but cannot be used: {type(exc).__name__}") from exc
 
 
-def _stop_process(process: subprocess.Popen[bytes], paths: _Paths) -> None:
+def _stop_process(
+    process: subprocess.Popen[bytes],
+    watchdog: subprocess.Popen[bytes] | None,
+    paths: _Paths,
+) -> None:
     if process.poll() is None:
         process.terminate()
         try:
@@ -352,11 +389,19 @@ def _stop_process(process: subprocess.Popen[bytes], paths: _Paths) -> None:
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+    # Last, so that the server also ends if the backend is killed during this wait.
+    if watchdog is not None:
+        watchdog.kill()
+        watchdog.wait()
+        watchdog.stdin.close()
     paths.pid.unlink(missing_ok=True)
 
 
 def _stop_abandoned(paths: _Paths) -> None:
-    """Stop a server left by an app that was killed; it would lock the data."""
+    """Stop a server left by an app that was killed; it would lock the data.
+
+    Its watchdog does the same, but may still be waiting for it or be gone as well.
+    """
 
     try:
         pid = int(paths.pid.read_text(encoding="ascii"))

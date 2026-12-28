@@ -10,6 +10,8 @@ import signal
 import socket
 import stat
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -56,6 +58,80 @@ def test_an_unrelated_process_is_not_stopped(tmp_path: Path) -> None:
         assert other.poll() is None
         other.kill()
     assert not paths.pid.exists()
+
+
+# Starts a stand-in for the server, watches it, and waits to be killed. The
+# stand-in prints a line once it is ready to be told to stop.
+BACKEND = """
+import subprocess, sys, time
+import desktop_neo4j
+desktop_neo4j.STOP_SECONDS = 1
+server = subprocess.Popen(["/bin/sh", "-c", sys.argv[1]], stdout=subprocess.PIPE)
+watchdog = desktop_neo4j._watch(server)
+server.stdout.readline()
+time.sleep(0.5)  # The watchdog notes the start time first.
+if sys.argv[2] == "stopping":
+    server.terminate()
+print(server.pid, watchdog.pid, flush=True)
+time.sleep(60)
+"""
+OBEDIENT = "echo; exec /bin/sleep 60"
+BUSY = "trap '' TERM; echo; while :; do /bin/sleep 0.1; done"
+
+
+def _runs(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def _wait_until_gone(pids: list[int], seconds: float) -> None:
+    deadline = time.monotonic() + seconds
+    while (left := [pid for pid in pids if _runs(pid)]) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    for pid in left:
+        os.kill(pid, signal.SIGKILL)
+    assert left == []
+
+
+@pytest.mark.parametrize(
+    ("server", "state"), [(OBEDIENT, "running"), (BUSY, "running"), (BUSY, "stopping")]
+)
+def test_server_ends_with_a_killed_backend(server: str, state: str) -> None:
+    with subprocess.Popen(
+        [sys.executable, "-c", BACKEND, server, state],
+        cwd=Path(desktop_neo4j.__file__).parent,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as backend:
+        pids = [int(pid) for pid in backend.stdout.readline().split()]
+        assert len(pids) == 2 and all(_runs(pid) for pid in pids)
+        backend.kill()
+    _wait_until_gone(pids, 15)
+
+
+def test_stop_ends_the_server_before_its_watchdog(tmp_path: Path) -> None:
+    paths = desktop_neo4j._Paths(tmp_path, tmp_path / "neo4j")
+    paths.create()
+    process = subprocess.Popen(["/bin/sleep", "60"])
+    watchdog = desktop_neo4j._watch(process)
+
+    desktop_neo4j._stop_process(process, watchdog, paths)
+    desktop_neo4j._stop_process(process, watchdog, paths)
+
+    assert process.returncode == -signal.SIGTERM
+    assert watchdog.returncode == -signal.SIGKILL
+
+
+def test_watchdog_spares_a_process_that_reused_the_id() -> None:
+    with subprocess.Popen(["/bin/sleep", "60"]) as other:
+        # As if the start time noted at the beginning were another process's.
+        script = desktop_neo4j._WATCHDOG.replace("read -r _", "started=earlier")
+        subprocess.run(["/bin/sh", "-c", script, "sh", str(other.pid), "0"], check=False)
+        assert other.poll() is None
+        other.kill()
 
 
 @live
@@ -160,9 +236,38 @@ def test_server_left_by_a_killed_app_is_replaced(tmp_path: Path) -> None:
     abandoned = desktop_neo4j.start(Path(RESOURCES), tmp_path)
     # A killed app loses its lock but leaves the server running.
     abandoned._lock.close()
+    # Without a watchdog, the next start has to find the server.
+    abandoned._watchdog.kill()
     replacement = desktop_neo4j.start(Path(RESOURCES), tmp_path)
     try:
         assert abandoned.process.wait(5) in (0, 128 + signal.SIGTERM, -signal.SIGTERM)
         assert _query(replacement, "RETURN 1 AS n") == [{"n": 1}]
     finally:
         replacement.stop()
+
+
+@live
+def test_real_server_ends_with_a_killed_backend(tmp_path: Path) -> None:
+    code = (
+        "import sys, time, pathlib, desktop_neo4j\n"
+        "server = desktop_neo4j.start(*map(pathlib.Path, sys.argv[1:]))\n"
+        "print(server.process.pid, server._watchdog.pid, flush=True)\n"
+        "time.sleep(60)"
+    )
+    with subprocess.Popen(
+        [sys.executable, "-c", code, RESOURCES, str(tmp_path)],
+        cwd=Path(desktop_neo4j.__file__).parent,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as backend:
+        pids = [int(pid) for pid in backend.stdout.readline().split()]
+        assert len(pids) == 2
+        backend.kill()
+    _wait_until_gone(pids, desktop_neo4j.STOP_SECONDS + 5)
+
+    # The data is intact and free for the next start.
+    server = desktop_neo4j.start(Path(RESOURCES), tmp_path)
+    try:
+        assert _query(server, "RETURN 1 AS n") == [{"n": 1}]
+    finally:
+        server.stop()

@@ -85,7 +85,8 @@ SANDBOX = """
 (deny process-exec*)
 (allow process-exec*
     (subpath (param "APP"))
-    (literal "/bin/sh") (literal "/bin/bash") (literal "/usr/bin/pgrep"))
+    (literal "/bin/sh") (literal "/bin/bash") (literal "/bin/sleep")
+    (literal "/usr/bin/pgrep"))
 ; A sandboxed program may not run a setuid one, which ps is.
 (allow process-exec* (literal "/bin/ps") (with no-sandbox))
 
