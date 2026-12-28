@@ -24,6 +24,8 @@ HOST = "127.0.0.1"
 SESSION_HEADER = b"x-codegraph-session"
 STATIC_COOKIE = "codegraph_static"
 SESSION_INPUT_SECONDS = 10
+# CodeGraph.swift and smoke.py wait for exactly this on stdout.
+PORT_HELD = b"port-held\n"
 CHILD_STOP_SECONDS = 20
 
 _SESSION = re.compile(rb"[0-9a-f]{64}")
@@ -39,7 +41,18 @@ class StartupError(Exception):
     """A startup problem to show the user; never contains a secret."""
 
 
-# --- The desktop app's pipe ---
+# --- The desktop app's pipes ---
+
+
+def announce_port() -> None:
+    """Tell the app, on the pipe only it reads, that this process holds the port.
+
+    Stdout then becomes stderr. That ends the pipe, so the app has nothing left to
+    read, no child inherits it, and later output goes to the log.
+    """
+
+    os.write(1, PORT_HELD)
+    os.dup2(2, 1)
 
 
 def read_session() -> tuple[str, int]:

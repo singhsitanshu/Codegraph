@@ -3,11 +3,12 @@
     codegraph-backend serve --resources DIR --data DIR --port PORT
     codegraph-backend pairing ...
 
-``serve`` reads the app's session secret from the first line of stdin, starts
-the bundled database and embedding model, and serves the dashboard and API on
-127.0.0.1. It stops them all on SIGTERM, or when stdin closes because the app
-quit or crashed. ``pairing`` is the command line of ``app.pairing``, run by the
-user in Terminal; it needs none of that and loads no settings.
+``serve`` holds the port, says so on stdout, and only then reads the app's session
+secret from the first line of stdin. It starts the bundled database and embedding
+model, and serves the dashboard and API on 127.0.0.1. It stops them all on
+SIGTERM, or when stdin closes because the app quit or crashed. ``pairing`` is the
+command line of ``app.pairing``, run by the user in Terminal; it needs none of that
+and loads no settings.
 """
 
 import argparse
@@ -59,11 +60,13 @@ class _Supervisor:
         try:
             import desktop_runtime as runtime
 
+            lock = runtime.lock_data(data)
+            listener = runtime.reserve_port(port)
+            # The app keeps its secret until no other program can hold the port.
+            runtime.announce_port()
             session, pipe = runtime.read_session()
             runtime.stop_when_closed(pipe)
             runtime.check_resources(resources)
-            lock = runtime.lock_data(data)
-            listener = runtime.reserve_port(port)
 
             environment = runtime.base_environment(os.environ, resources, data, port)
             os.environ.clear()

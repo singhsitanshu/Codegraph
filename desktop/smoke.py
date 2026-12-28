@@ -35,6 +35,7 @@ import os
 import pwd
 import re
 import secrets
+import select
 import shutil
 import signal
 import socket
@@ -48,6 +49,8 @@ from pathlib import Path
 HOST = "127.0.0.1"
 SESSION_HEADER = "X-CodeGraph-Session"
 START_SECONDS = 240  # The app waits as long.
+PORT_SECONDS = 60  # The same.
+PORT_HELD = b"port-held\n"
 STOP_SECONDS = 60
 ORPHAN_SECONDS = 5
 INGEST_SECONDS = 900
@@ -82,7 +85,8 @@ SANDBOX = """
 (deny process-exec*)
 (allow process-exec*
     (subpath (param "APP"))
-    (literal "/bin/sh") (literal "/bin/bash") (literal "/usr/bin/pgrep"))
+    (literal "/bin/sh") (literal "/bin/bash") (literal "/bin/sleep")
+    (literal "/usr/bin/pgrep"))
 ; A sandboxed program may not run a setuid one, which ps is.
 (allow process-exec* (literal "/bin/ps") (with no-sandbox))
 
@@ -212,7 +216,7 @@ class Sandbox:
         self.profile = scratch / "smoke.sb"
         self.profile.write_text(profile)
 
-    def start(self, command, log, environment=(), stdin=subprocess.DEVNULL):
+    def start(self, command, log, environment=(), stdin=subprocess.DEVNULL, stdout=None):
         # Not $HOME, which the caller may have changed.
         real_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
         with log.open("ab") as output:
@@ -231,7 +235,7 @@ class Sandbox:
                     "LANG": "en_US.UTF-8",
                     **dict(environment),
                 },
-                cwd=self.scratch, stdin=stdin, stdout=output, stderr=output,
+                cwd=self.scratch, stdin=stdin, stdout=stdout or output, stderr=output,
                 start_new_session=True,
             )  # fmt: skip
 
@@ -268,9 +272,23 @@ class Backend:
                 "ANTHROPIC_API_KEY": "smoke-test-not-a-key",
             },
             stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
         )  # fmt: skip
 
+    def wait_until_port_is_held(self):
+        deadline = time.monotonic() + PORT_SECONDS
+        output = b""
+        with self.process.stdout as pipe:
+            while output != PORT_HELD:
+                left = max(0, deadline - time.monotonic())
+                check(select.select([pipe], [], [], left)[0], "the server did not take its port")
+                part = os.read(pipe.fileno(), 64)
+                check(part, "the server stopped before it held its port")
+                output += part
+                check(PORT_HELD.startswith(output), "the server gave an unexpected first answer")
+
     def wait_until_ready(self):
+        self.wait_until_port_is_held()
         with contextlib.suppress(BrokenPipeError):
             self.process.stdin.write(f"{self.session}\n".encode())
             self.process.stdin.flush()

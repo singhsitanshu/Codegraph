@@ -19,11 +19,16 @@ struct ShellError: LocalizedError {
 
 // MARK: - Server
 
-/// Runs the bundled server. It reads the session token from the first line of its
-/// input and shuts down when that input closes, so it also stops if this app crashes.
+/// Runs the bundled server. Once it says on its output that it holds the port, it is
+/// sent the session token as the first line of its input. It shuts down when that input
+/// closes, so it also stops if this app crashes.
 @MainActor
 final class Server {
     private static let startupLimit: Duration = .seconds(240)
+    // Generous, because macOS checks a new copy of the app when it first runs.
+    private static let portLimit: Duration = .seconds(60)
+    // The same line as PORT_HELD in desktop_runtime.py.
+    private static let portHeld = Data("port-held\n".utf8)
     // The database needs time to close its files. Force is the last resort.
     private static let closeLimit: Duration = .seconds(60)
     private static let terminateLimit: Duration = .seconds(10)
@@ -50,7 +55,7 @@ final class Server {
     /// Starts the server and returns its session token once it is ready.
     func start() async throws -> String {
         let executable = try Self.executable()
-        // Checked first, so the token is never sent to another program.
+        // Only for a clear message: another program could still take the port after this.
         guard !Self.isPortInUse() else {
             throw ShellError(
                 message: "Another program is using port \(serverPort), which CodeGraph needs. "
@@ -64,6 +69,8 @@ final class Server {
         let input = pipe.fileHandleForWriting
         // Writing to a server that already stopped must fail, not end this app.
         _ = fcntl(input.fileDescriptor, F_SETNOSIGPIPE, 1)
+        let output = Pipe()
+        defer { try? output.fileHandleForReading.close() }
 
         let process = Process()
         process.executableURL = executable
@@ -76,17 +83,21 @@ final class Server {
         process.environment = Self.environment()
         process.currentDirectoryURL = data
         process.standardInput = pipe
-        process.standardOutput = log
+        process.standardOutput = output
         process.standardError = log
         process.terminationHandler = { ended in
             let identifier = ended.processIdentifier
             Task { @MainActor [weak self] in self?.didExit(identifier) }
         }
+        isReady = false
         try process.run()
+        // Otherwise the output would not end when the server does.
+        try? output.fileHandleForWriting.close()
         self.process = process
         self.input = input
 
         do {
+            try await Self.waitUntilPortIsHeld(process, output.fileHandleForReading)
             try input.write(contentsOf: Data("\(token)\n".utf8))
             try await waitUntilReady(process, token: token)
         } catch {
@@ -121,8 +132,39 @@ final class Server {
 
     private var isReady = false
 
+    /// Waits for the server's own word that it holds the port. An answer on the port
+    /// proves nothing, since any program could give it. Reading never blocks.
+    private static func waitUntilPortIsHeld(
+        _ process: Process, _ output: FileHandle
+    ) async throws {
+        let descriptor = output.fileDescriptor
+        guard fcntl(descriptor, F_SETFL, O_NONBLOCK) == 0 else {
+            throw ShellError(message: "CodeGraph's local server could not be reached.")
+        }
+        var received = Data()
+        var buffer = [UInt8](repeating: 0, count: portHeld.count)
+        let deadline = ContinuousClock.now + portLimit
+        while ContinuousClock.now < deadline {
+            try Task.checkCancellation()
+            let count = read(descriptor, &buffer, buffer.count)
+            let failure = errno
+            if count > 0 {
+                received.append(contentsOf: buffer[..<count])
+                guard portHeld.starts(with: received) else {
+                    throw ShellError(message: "CodeGraph's local server gave an unexpected answer.")
+                }
+                if received == portHeld { return }
+                continue
+            }
+            guard count < 0, failure == EAGAIN || failure == EINTR, process.isRunning else {
+                throw ShellError(message: "CodeGraph's local server stopped while starting.")
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw ShellError(message: "CodeGraph's local server took too long to start.")
+    }
+
     private func waitUntilReady(_ process: Process, token: String) async throws {
-        isReady = false
         let configuration = URLSessionConfiguration.ephemeral
         configuration.connectionProxyDictionary = [:]
         configuration.timeoutIntervalForRequest = 5

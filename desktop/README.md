@@ -112,7 +112,7 @@ Quit CodeGraph, then delete the app and the first two folders above. Delete `~/.
 
 ## Security
 
-- The server listens only on `127.0.0.1`. The dashboard and API accept only the app's window, using a new secret for each start, so a browser, curl, or Postman cannot use them. Paired clients use their own token and reach only the MCP server and companion requests.
+- The server listens only on `127.0.0.1`. The dashboard and API accept only the app's window, using a new secret for each start. The app sends it only after its server holds the port, so another program cannot collect it there. A browser, curl, or Postman cannot use the dashboard or API. Paired clients use their own token and reach only the MCP server and companion requests.
 - This does not protect against other software running under your macOS account, which can read the same files as you.
 - Ingested code is parsed, never run. It is still untrusted and may contain text written to steer an agent, so read permission prompts carefully.
 - Do not share the setup code, or a recording that shows it.
