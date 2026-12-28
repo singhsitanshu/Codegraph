@@ -48,7 +48,7 @@ def test_graph_read_returns_only_projected_columns_after_the_limit() -> None:
 
     # ``.*`` reads large properties from disk even when they are then dropped.
     assert ".*" not in projection
-    assert not re.search(r"\b(?:source_text|raw_code|embedding|symbols)\b", projection)
+    assert not re.search(r"\b(?:source_text|raw_code|embedding|local_embedding|symbols)\b", projection)
 
 
 def test_graph_read_names_every_small_stored_property() -> None:
@@ -58,7 +58,9 @@ def test_graph_read_names_every_small_stored_property() -> None:
         for keys in re.findall(r"MERGE \((?:f|fn|target):\w+ \{([^}]*)\}", query):
             stored |= set(re.findall(r"(\w+):", keys))
 
-    large = {"source_text", "raw_code", "embedding", "symbols"}
+    large = {"source_text", "raw_code", "embedding", "local_embedding", "symbols"}
+    # Only says which model made the vector that is left out.
+    large.add("local_embedding_version")
     assert large < stored
     assert set(GRAPH_NODE_PROPERTIES) == stored - large
 
