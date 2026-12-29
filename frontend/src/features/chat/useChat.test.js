@@ -124,22 +124,31 @@ test("a ready client is not checked twice, and stays selected", async () => {
   assert.deepEqual(answerer(), ["codex", true]);
 });
 
-test("a client that closes early gives advice, not the server's text", async () => {
-  for (const client of ["codex", "claude"]) {
-    await open();
+test("a failed question shows the server's reason and checks the clients again", async () => {
+  await open();
+  let failures = 0;
+  for (const [client, detail] of [
+    ["codex", "Codex has reached the usage limit of your ChatGPT plan. Try again later"],
+    ["codex", "Codex could not reach OpenAI. Check your connection, then ask again"],
+    [
+      "claude",
+      "Claude Code is not signed in. Run `claude auth login` in Terminal and sign in with your Claude subscription",
+    ],
+    [
+      "claude",
+      "Claude Code closed before it submitted an answer. Ask again. If it keeps closing, run `claude` in Terminal to see why",
+    ],
+  ]) {
     await act(async () => chat.answerClient.select(client));
-    poll = () => json({ detail: "raw \u001b[31mterminal output" }, 409);
+    poll = () => json({ detail }, 409);
     await ask();
     const { content, handoff } = chat.messages.at(-1);
-    assert.match(content, /closed before it answered.*Answer with.*ask again/);
+    assert.ok(content.endsWith(` did not answer: ${detail}`), content);
+    assert.equal(chat.chatError, detail);
     assert.equal(handoff, null);
-    assert.doesNotMatch(content + chat.chatError, /raw|terminal output/);
-    assert.equal(checks(), 2);
     assert.equal(chat.streaming, false);
-    if (client === "codex") {
-      await act(async () => root.unmount());
-      requests = [];
-    }
+    failures += 1;
+    assert.equal(checks(), 1 + failures);
   }
 });
 
