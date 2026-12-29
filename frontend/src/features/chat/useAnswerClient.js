@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { connectCompanion, fetchHandoffStatus } from "../../shared/api.js";
-import { resolveAnswerClient } from "./handoff.js";
+import { isDesktop } from "../../shared/desktop.js";
+import { readyClient, resolveAnswerClient } from "./handoff.js";
 
 const NOT_CONNECTED = { codex: false, claude: false };
 
-// Owns who answers questions, which clients the server says are paired, and the
+// Owns who answers questions, which clients the server says can, and the
 // connections to their companions. Launch tokens live in this hook's memory only,
 // so reloading the page disconnects it.
 export default function useAnswerClient() {
@@ -44,6 +45,9 @@ export default function useAnswerClient() {
     }
     if (controller.signal.aborted) return;
     setStatus(nextStatus);
+    // Kept from here on, so that a later check never moves the user's questions
+    // to another provider.
+    setChoice((current) => current ?? readyClient(nextStatus));
     setStatusError(error);
     setIsChecking(false);
   }, []);
@@ -53,8 +57,18 @@ export default function useAnswerClient() {
     return () => requestRef.current?.abort();
   }, [refresh]);
 
+  const resolved = resolveAnswerClient(choice, status, connected);
+
+  // Installing or signing in happens in another app, so coming back checks again.
+  const isWaitingForClient = isDesktop() && !resolved.canAsk && !isChecking;
+  useEffect(() => {
+    if (!isWaitingForClient) return undefined;
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [isWaitingForClient, refresh]);
+
   return {
-    ...resolveAnswerClient(choice, status, connected),
+    ...resolved,
     select: setChoice,
     status,
     statusError,

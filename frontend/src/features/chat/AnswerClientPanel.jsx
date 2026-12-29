@@ -3,6 +3,7 @@ import { useState } from "react";
 import CopyableText from "../../shared/CopyableText.jsx";
 import Icon from "../../shared/Icon.jsx";
 import { isDesktop } from "../../shared/desktop.js";
+import DesktopClientSetup, { readinessDetail } from "./DesktopClientSetup.jsx";
 import { API_CHAT, CLIENTS, setupCommands } from "./handoff.js";
 
 function ClientOption({ id, title, detail, answerClient, disabled }) {
@@ -82,32 +83,6 @@ function ConnectForm({ client, connect }) {
         </p>
       )}
     </form>
-  );
-}
-
-// The desktop app's menu runs the pairing and the companion, so no commands.
-function DesktopSetupSteps({ client, connect }) {
-  const { label } = CLIENTS[client];
-  return (
-    <div className="mt-2 space-y-2 text-[11px] leading-4 text-[#5d7069]">
-      <p>Set up once, then ask as many questions as you like.</p>
-      <p className="font-bold">Choose “Connect {label}…” in the Agents menu</p>
-      <p>
-        The menu is in the menu bar at the top of the screen. It opens a Terminal
-        window that pairs {label} and prints a setup code. Keep that window open.
-      </p>
-      <p>
-        If you are connecting again or the code expired, first press Ctrl-C in the
-        previous Terminal window. Only one can run, and each start prints a new code
-        that works once.
-      </p>
-      <p className="font-bold">Enter the setup code it prints</p>
-      <ConnectForm client={client} connect={connect} />
-      <p>
-        Pairing does not mean you are signed in. {label} asks you to sign in when it
-        opens, and you choose its model there. It has to be installed on this Mac.
-      </p>
-    </div>
   );
 }
 
@@ -196,16 +171,9 @@ function ClientSetup({ answerClient, disabled }) {
 
       {isConnected ? (
         <p className="mt-2 text-[11px] leading-4 text-[#5d7069]">
-          {isDesktop()
-            ? "Keep the Terminal window open. After reloading or reopening CodeGraph you have to connect again from the Agents menu."
-            : "Keep the companion running. Reloading this page disconnects it, and you then have to restart the companion for a new code."}
+          Keep the companion running. Reloading this page disconnects it, and you then
+          have to restart the companion for a new code.
         </p>
-      ) : isDesktop() ? (
-        <DesktopSetupSteps
-          key={client}
-          client={client}
-          connect={answerClient.connect}
-        />
       ) : (
         <SetupSteps
           key={client}
@@ -236,7 +204,7 @@ const SEARCH_NOTES = {
     "Semantic search is off because the local Qwen3 model is unavailable or turned off. Search still matches names and text. CodeGraph never downloads the model or uses a paid one instead.",
 };
 
-// Chooses who answers questions and shows how to connect them.
+// Chooses who answers questions and shows what they still need.
 export default function AnswerClientPanel({ answerClient, disabled }) {
   const { selected, status } = answerClient;
   return (
@@ -251,7 +219,11 @@ export default function AnswerClientPanel({ answerClient, disabled }) {
               key={id}
               id={id}
               title={label}
-              detail={`Your ${account} account`}
+              detail={
+                isDesktop()
+                  ? readinessDetail(answerClient, id)
+                  : `Your ${account} account`
+              }
               answerClient={answerClient}
               disabled={disabled}
             />
@@ -272,6 +244,8 @@ export default function AnswerClientPanel({ answerClient, disabled }) {
           Questions and the code needed to answer them go to Anthropic, and each one is
           billed to the server&apos;s API key.
         </p>
+      ) : isDesktop() ? (
+        <DesktopClientSetup answerClient={answerClient} />
       ) : (
         <ClientSetup answerClient={answerClient} disabled={disabled} />
       )}
