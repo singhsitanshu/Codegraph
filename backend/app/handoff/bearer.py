@@ -1,16 +1,14 @@
-"""Identify the paired client behind a request's bearer token."""
+"""Identify the client behind a request's bearer token."""
 
 from app import pairing
 from app.handoff.local_only import Scope, header_values
-from app.handoff.questions import Agent
+from app.handoff.questions import Agent, questions
 
 
 MAX_TOKEN_CHARACTERS = 512
 
 
-def authenticate_request(scope: Scope) -> Agent | None:
-    """Return the client whose pairing token the request carries, if it has one."""
-
+def _bearer_token(scope: Scope) -> str | None:
     values = header_values(scope, b"authorization")
     if len(values) != 1:
         return None
@@ -18,5 +16,19 @@ def authenticate_request(scope: Scope) -> Agent | None:
     token = token.strip()
     if scheme.lower() != "bearer" or not token or len(token) > MAX_TOKEN_CHARACTERS:
         return None
-    paired = pairing.authenticate(token)
+    return token
+
+
+def authenticate_request(scope: Scope) -> Agent | None:
+    """Return the client whose pairing token the request carries, if it has one."""
+
+    token = _bearer_token(scope)
+    paired = pairing.authenticate(token) if token else None
     return Agent(*paired) if paired else None
+
+
+def authenticate_question(scope: Scope) -> Agent | None:
+    """Return the client that the desktop app gave this token for one question."""
+
+    token = _bearer_token(scope)
+    return questions.authenticate(token) if token else None

@@ -85,10 +85,11 @@ class QuestionUnavailable(HandoffError):
 
 @dataclass(frozen=True, slots=True)
 class Agent:
-    """The paired client that a bearer token identified."""
+    """The client that a bearer token identified."""
 
     client: str
     pairing_hash: str
+    """The hash of its pairing token, or of the token made for its only question."""
 
 
 @dataclass(slots=True, eq=False)
@@ -109,6 +110,9 @@ class Question:
     running: set[anyio.CancelScope] = field(default_factory=set)
     is_connected: Callable[[], bool] | None = None
     """For a launched question, whether its companion still runs."""
+    launch: Callable[["Question"], None] | None = field(default=None, repr=False)
+    """For a question of the desktop app, starts its client, which has no pairing."""
+    ended: asyncio.Event = field(default_factory=asyncio.Event)
     confirmed: bool = False
     """Whether the page that asked polled, which shows that it is still there."""
     answer: dict[str, Any] | None = None
@@ -125,21 +129,23 @@ class Question:
         if self.is_open:
             self.failure = reason
             self.expires_at = time.monotonic() + ANSWER_SECONDS
-            self.stop_tools()
+            self.end()
 
     def check(self) -> None:
         """Fail the question if whoever should answer it is gone."""
 
-        if not self.is_open:
+        # The desktop app watches its client itself.
+        if not self.is_open or self.launch is not None:
             return
         if pairing.pairing_id(self.agent.client) != self.agent.pairing_hash:
             self.fail("The pairing changed; ask the question again")
         elif self.is_connected is not None and not self.is_connected():
             self.fail("The companion disconnected before an answer was submitted")
 
-    def stop_tools(self) -> None:
+    def end(self) -> None:
         """Cancel running and waiting tool calls and free what they used."""
 
+        self.ended.set()
         for scope in self.running:
             scope.cancel()
         self.tools = {}
@@ -180,10 +186,19 @@ class HandoffQuestions:
         repo_name: str,
         message: str,
         is_connected: Callable[[], bool] | None = None,
+        launch: Callable[[Question], None] | None = None,
+        token: str | None = None,
     ) -> tuple[Question, str]:
-        """Store a question and return it with the secret needed to poll it."""
+        """Store a question and return it with the secret needed to poll it.
 
-        pairing_hash = pairing.pairing_id(client)
+        Its first poll calls ``launch``, which must not block or fail. The client
+        then identifies itself with ``token``, which is good for this question only.
+        """
+
+        if token is not None:
+            pairing_hash = hash_token(token).hex()
+        else:
+            pairing_hash = pairing.pairing_id(client)
         if pairing_hash is None:
             raise NotPaired(f"{client.capitalize()} is not paired")
         self.remove_expired()
@@ -206,8 +221,9 @@ class HandoffQuestions:
             poll_token_hash=hash_token(poll_token),
             # The page may be gone before it learns of a launched question.
             expires_at=time.monotonic()
-            + (QUESTION_SECONDS if is_connected is None else CONFIRM_SECONDS),
+            + (CONFIRM_SECONDS if is_connected or launch else QUESTION_SECONDS),
             is_connected=is_connected,
+            launch=launch,
         )
         question.tools = {
             tool.name: tool for tool in build_agent_tools(repo_name, question.source)
@@ -218,15 +234,17 @@ class HandoffQuestions:
     def poll(self, question_id: str, poll_token: str) -> dict[str, Any] | None:
         """Return the answer, or None while there is none.
 
-        The first poll also allows the companion to start a launched question.
+        The first poll also allows a launched question to start.
         """
 
         question = self._for_browser(question_id, poll_token)
         if question.is_open:
             if not question.confirmed:
                 question.confirmed = True
-                if question.is_connected is not None:
+                if question.is_connected is not None or question.launch is not None:
                     question.expires_at = time.monotonic() + QUESTION_SECONDS
+                if question.launch is not None:
+                    question.launch(question)
             return None
         if not question.collected:
             question.collected = True
@@ -234,6 +252,29 @@ class HandoffQuestions:
         if question.failure is not None:
             raise QuestionFailed(question.failure)
         return question.answer
+
+    def find_open(self, question_id: str, poll_token: str) -> Question:
+        """Return a question that still waits for its answer, to the page that asked."""
+
+        question = self._for_browser(question_id, poll_token)
+        if not question.is_open:
+            raise QuestionUnavailable
+        return question
+
+    def authenticate(self, token: str) -> Agent | None:
+        """Return the agent whose only question, still open, this token was made for."""
+
+        self.remove_expired()
+        token_hash = hash_token(token).hex()
+        for question in self._questions.values():
+            if (
+                question.launch is not None
+                and question.confirmed
+                and question.is_open
+                and hmac.compare_digest(question.agent.pairing_hash, token_hash)
+            ):
+                return question.agent
+        return None
 
     def cancel(self, question_id: str, poll_token: str) -> None:
         """Drop a question, stopping any tool call that runs for it."""
@@ -314,7 +355,7 @@ class HandoffQuestions:
             raise HandoffError(f"The answer is longer than {MAX_ANSWER_CHARACTERS:,} characters")
         question.answer = {"response": answer, "source": question.source.as_dict()}
         question.expires_at = max(question.expires_at, time.monotonic() + ANSWER_SECONDS)
-        question.stop_tools()
+        question.end()
 
     def remove_expired(self) -> None:
         """Drop expired questions and fail those that nobody can answer now."""
