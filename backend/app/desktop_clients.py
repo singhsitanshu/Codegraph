@@ -24,7 +24,7 @@ from app.client_launch import desktop_environment
 ClientStatus = Literal["ready", "missing", "signed_out", "unsupported", "unknown"]
 
 COMMAND_SECONDS = 10
-STOP_SECONDS = 5
+STOP_SECONDS = 2
 MAX_OUTPUT_BYTES = 256 * 1024
 
 # The app starts with macOS's own PATH, which has none of the usual install folders.
