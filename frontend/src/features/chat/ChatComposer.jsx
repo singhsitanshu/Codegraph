@@ -17,18 +17,15 @@ function composerHint({ activeRepo, answerClient, streaming, isStopping }) {
   }
   if (isDesktop()) {
     if (!canAsk) return `${label} is not ready yet. See “Answer with” above`;
-    const plan = `your ${CLIENTS[selected].account} plan or billing`;
-    return selected === "claude"
-      ? `Opens ${label} in Terminal and uses ${plan}`
-      : `Runs ${label} in CodeGraph and uses ${plan}`;
+    return `Runs ${label} in CodeGraph and uses your ${CLIENTS[selected].account} plan or billing`;
   }
   if (!canAsk) return `Connect ${label} above to ask questions`;
   return `Opens ${label} in your terminal and uses your ${CLIENTS[selected].account} plan or billing`;
 }
 
-// Codex answers inside the desktop app. Every other client opens a terminal.
+// Clients run inside the desktop app. Elsewhere they open in the user's terminal.
 const sendLabel = (selected) =>
-  isDesktop() && selected === "codex"
+  isDesktop()
     ? `Ask ${clientLabel(selected)}`
     : `Open in ${clientLabel(selected)}`;
 

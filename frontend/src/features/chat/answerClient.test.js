@@ -72,7 +72,7 @@ test("the desktop panel needs no setup for a ready client", () => {
 
   const claude = panel(desktopStatus("missing", "ready"));
   assert.match(claude, /Claude Code is ready/);
-  assert.match(claude, /in a Terminal window, where you approve.*to Anthropic/);
+  assert.match(claude, /terminal inside CodeGraph, where you approve.*to Anthropic/);
   assert.doesNotMatch(claude, SETUP);
 });
 
@@ -107,8 +107,8 @@ test("sending in the desktop app names what it starts, and needs a ready client"
   assert.match(codex, /Runs Codex in CodeGraph and uses your ChatGPT plan/);
 
   const claude = composer(desktopStatus("ready", "ready"), { choice: "claude" });
-  assert.match(claude, /<button type="submit" class[^>]*>Open in Claude Code/);
-  assert.match(claude, /Opens Claude Code in Terminal/);
+  assert.match(claude, /<button type="submit" class[^>]*>Ask Claude Code/);
+  assert.match(claude, /Runs Claude Code in CodeGraph and uses your Claude plan/);
 
   const signedOut = composer(desktopStatus("signed_out", "missing"));
   assert.match(signedOut, /<button type="submit" disabled=""/);
@@ -120,9 +120,24 @@ test("waiting and stopping describe where the desktop client runs", () => {
   const pending = (client) =>
     render("HandoffPending", { handoff: { client, expiresAt: Date.now() } });
   assert.match(pending("codex"), /working inside CodeGraph/);
-  assert.match(pending("claude"), /new Terminal window. Approve/);
-  assert.match(cancelWarning("codex"), /may still be running in CodeGraph/);
-  assert.match(cancelWarning("claude"), /close its Terminal window/);
+  assert.match(pending("claude"), /Claude Code runs in a terminal below/);
+  assert.doesNotMatch(pending("claude"), /role="group"/);
+  for (const client of ["codex", "claude"]) {
+    assert.match(cancelWarning(client), /may still be running in CodeGraph/);
+    assert.doesNotMatch(pending(client), /Terminal window/);
+  }
+});
+
+test("a question's terminal is labelled and can be resized", () => {
+  globalThis.__CODEGRAPH_DESKTOP__ = true;
+  const terminal = { signal: new AbortController().signal, exchange: () => {} };
+  const html = render("HandoffPending", {
+    handoff: { client: "claude", expiresAt: Date.now(), terminal },
+  });
+  assert.match(html, /role="group" aria-label="Claude Code terminal"/);
+  assert.match(html, /style="height:360px"/);
+  assert.match(html, /aria-label="Make the terminal larger"/);
+  assert.match(html, /Shift \+ Esc leaves it/);
 });
 
 test("outside the desktop app a client is still connected with a setup code", () => {

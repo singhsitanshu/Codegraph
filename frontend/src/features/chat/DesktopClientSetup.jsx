@@ -84,7 +84,7 @@ function Privacy({ client }) {
     <p className="mt-2 rounded-lg border border-[#e6d3a3] bg-[#fdf8e9] px-2.5 py-1.5 text-[11px] leading-4 text-[#6f5613]">
       <strong>Code leaves this Mac.</strong> Each question you send{" "}
       {client === "claude"
-        ? `opens ${label} in a Terminal window, where you approve what it does. It`
+        ? `runs ${label} in a terminal inside CodeGraph, where you approve what it does. It`
         : `runs ${label} inside CodeGraph. It`}{" "}
       sends the question and the source it reads to {provider} under your account and
       counts toward your plan or billing.
