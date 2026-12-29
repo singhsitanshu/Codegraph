@@ -240,15 +240,19 @@ async function requestHandoff(
 }
 
 const SEMANTIC_MODES = ["openai", "local"];
+const READINESS = ["ready", "missing", "signed_out", "unsupported"];
+
+const readiness = (value) => (READINESS.includes(value) ? value : "unknown");
 
 // Which clients are paired with CodeGraph, whether the server's paid API
 // features are on, and what search can compare meaning with ("lexical" for
-// nothing). Anything the server does not clearly confirm counts as off.
+// nothing). Anything the server does not clearly confirm counts as off. Only the
+// desktop app looks for the clients installed on this Mac.
 export async function fetchHandoffStatus(options) {
   const response = await requestHandoff(
     "/status",
     null,
-    "Could not check pairing",
+    isDesktop() ? "Could not check Codex and Claude Code" : "Could not check pairing",
     options,
   );
   const payload = await response.json();
@@ -257,6 +261,12 @@ export async function fetchHandoffStatus(options) {
       codex: payload?.paired?.codex === true,
       claude: payload?.paired?.claude === true,
     },
+    desktopClients: isDesktop()
+      ? {
+          codex: readiness(payload?.desktop_clients?.codex),
+          claude: readiness(payload?.desktop_clients?.claude),
+        }
+      : null,
     paidApi: payload?.paid_api === true,
     embeddingMode: SEMANTIC_MODES.includes(payload?.embedding_mode)
       ? payload.embedding_mode
@@ -280,8 +290,9 @@ export async function connectCompanion({ client, code }, options) {
   return token;
 }
 
-// Always sends the launch token. Without one the server would wait for a client
-// that nothing opens.
+// The desktop app starts the client itself, on the first poll. Elsewhere a
+// companion does, so the launch token is always sent: without one the server
+// would wait for a client that nothing opens.
 export async function createHandoff(
   { client, repoName, message, launchToken },
   options,
@@ -289,12 +300,18 @@ export async function createHandoff(
   if (!repoName?.trim()) {
     throw new Error("Ingest a repository before starting a chat");
   }
-  if (!launchToken) {
+  const startsClient = isDesktop();
+  if (!startsClient && !launchToken) {
     throw new Error("Connect the client before asking a question");
   }
   const response = await requestHandoff(
     "",
-    { client, repo_name: repoName, message, launch_token: launchToken },
+    {
+      client,
+      repo_name: repoName,
+      message,
+      ...(!startsClient && { launch_token: launchToken }),
+    },
     "Could not create the question",
     options,
   );
@@ -309,6 +326,34 @@ export async function pollHandoff({ questionId, pollToken }, options) {
     options,
   );
   return response.json();
+}
+
+const MAX_TERMINAL_OUTPUT = 1024 * 1024;
+
+// Sends typed bytes to the terminal of a question that the desktop app runs, and
+// returns the bytes it printed since the last call. Both can be empty.
+export async function exchangeTerminal(
+  { questionId, pollToken },
+  { cols, rows, input },
+  options,
+) {
+  const response = await requestHandoff(
+    "/terminal",
+    {
+      question_id: questionId,
+      poll_token: pollToken,
+      cols,
+      rows,
+      input: btoa(String.fromCharCode(...input)),
+    },
+    "Could not reach the terminal",
+    options,
+  );
+  const output = (await response.json())?.output;
+  if (typeof output !== "string" || output.length > (MAX_TERMINAL_OUTPUT * 4) / 3 + 4) {
+    throw new Error("The terminal returned unusable output");
+  }
+  return Uint8Array.from(atob(output), (character) => character.charCodeAt(0));
 }
 
 // Kept alive so that closing the page can still cancel the question.

@@ -1,4 +1,5 @@
 import Icon from "../../shared/Icon.jsx";
+import { isDesktop } from "../../shared/desktop.js";
 import { API_CHAT, CLIENTS, clientLabel } from "./handoff.js";
 
 function composerHint({ activeRepo, answerClient, streaming, isStopping }) {
@@ -14,9 +15,19 @@ function composerHint({ activeRepo, answerClient, streaming, isStopping }) {
   if (selected === API_CHAT) {
     return "Billed to the server's API key · Enter to send · Shift + Enter for a new line";
   }
+  if (isDesktop()) {
+    if (!canAsk) return `${label} is not ready yet. See “Answer with” above`;
+    return `Runs ${label} in CodeGraph and uses your ${CLIENTS[selected].account} plan or billing`;
+  }
   if (!canAsk) return `Connect ${label} above to ask questions`;
   return `Opens ${label} in your terminal and uses your ${CLIENTS[selected].account} plan or billing`;
 }
+
+// Clients run inside the desktop app. Elsewhere they open in the user's terminal.
+const sendLabel = (selected) =>
+  isDesktop()
+    ? `Ask ${clientLabel(selected)}`
+    : `Open in ${clientLabel(selected)}`;
 
 export default function ChatComposer({ chat, repository }) {
   const { activeRepo, isDeleting, isRepositoryReady } = repository;
@@ -44,7 +55,7 @@ export default function ChatComposer({ chat, repository }) {
           value={input}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
-            // Opening a client takes the button, so a stray Enter cannot do it.
+            // Starting a client takes the button, so a stray Enter cannot do it.
             if (usesApi && event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
@@ -77,7 +88,7 @@ export default function ChatComposer({ chat, repository }) {
               }`}
               aria-label={usesApi ? "Send message" : undefined}
             >
-              {!usesApi && `Open in ${clientLabel(answerClient.selected)}`}
+              {!usesApi && sendLabel(answerClient.selected)}
               <Icon name="arrow" className="size-4" />
             </button>
           )}

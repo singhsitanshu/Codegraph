@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from "react";
 
 import { requestChat } from "../../shared/api.js";
 import { readChatResponse } from "./chatResponse.js";
-import { API_CHAT, clientLabel, isCompanionLost, runHandoff } from "./handoff.js";
+import { isDesktop } from "../../shared/desktop.js";
+import {
+  API_CHAT,
+  cancelWarning,
+  clientLabel,
+  isCompanionLost,
+  runHandoff,
+} from "./handoff.js";
 import { readOpenedSource } from "./openedSource.js";
 import useAnswerClient from "./useAnswerClient.js";
 
@@ -84,7 +91,11 @@ export default function useChat() {
     const usesApi = selected === API_CHAT;
     const label = clientLabel(selected);
     if (!canAsk) {
-      setChatError(`Connect ${label} before asking questions`);
+      setChatError(
+        isDesktop()
+          ? `${label} is not ready to answer questions`
+          : `Connect ${label} before asking questions`,
+      );
       return;
     }
 
@@ -124,13 +135,22 @@ export default function useChat() {
           showAccumulatedResponse();
         });
       } else {
+        let handoff = null;
         const answer = await runHandoff({
           client: selected,
           repoName: readyRepo,
           message: prompt,
           launchToken: answerClient.getLaunchToken(selected),
           signal: controller.signal,
-          onCreated: (handoff) => updateAnswer({ handoff }),
+          onCreated: (created) => {
+            handoff = created;
+            updateAnswer({ handoff });
+          },
+          // The client asks for approvals there. Codex needs none.
+          onTerminal:
+            isDesktop() && selected === "claude"
+              ? (terminal) => updateAnswer({ handoff: { ...handoff, terminal } })
+              : undefined,
           onCancelUnconfirmed: () => {
             isCancelUnconfirmed = true;
           },
@@ -155,14 +175,17 @@ export default function useChat() {
             ? `${label} request failed: ${message}`
             : `${label} did not answer: ${message}`;
         }
-        if (isCompanionLost(error)) {
+        if (isDesktop()) {
+          // It may have been signed out or removed. The panel then says so.
+          if (!usesApi) answerClient.refresh();
+        } else if (isCompanionLost(error)) {
           answerClient.disconnect(selected);
           answerClient.refresh();
           accumulated += `\n\nConnect ${label} again with the steps above.`;
         }
       }
       if (isCancelUnconfirmed) {
-        const warning = `Cancellation could not be confirmed. ${label} may still be running, so check the companion's terminal and close it there.`;
+        const warning = cancelWarning(selected);
         setChatError(warning);
         accumulated += `\n\n**${warning}**`;
       }

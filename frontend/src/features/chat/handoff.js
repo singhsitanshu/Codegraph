@@ -1,4 +1,11 @@
-import { API_BASE, cancelHandoff, createHandoff, pollHandoff } from "../../shared/api.js";
+import {
+  API_BASE,
+  cancelHandoff,
+  createHandoff,
+  exchangeTerminal,
+  pollHandoff,
+} from "../../shared/api.js";
+import { isDesktop } from "../../shared/desktop.js";
 
 // Clients the user runs and signs in to themselves. Choosing the model happens
 // inside the client too, so the dashboard offers neither.
@@ -28,11 +35,26 @@ export function setupCommands(client, apiBase = API_BASE) {
   };
 }
 
+// The first client on this Mac that can answer now, or null. Only the desktop app
+// reports them.
+export const readyClient = (status) =>
+  Object.keys(CLIENTS).find((id) => status?.desktopClients?.[id] === "ready") ?? null;
+
+// Without a ready client, one that is installed needs the least work.
+const defaultDesktopClient = (status) =>
+  readyClient(status) ??
+  Object.keys(CLIENTS).find((id) => status.desktopClients[id] !== "missing") ??
+  "codex";
+
 // Who answers the next question. The paid API is used only when the user picked
 // it and the server offers it: nothing else ever selects it.
 export function resolveAnswerClient(choice, status, connected) {
   if (choice === API_CHAT && status?.paidApi) {
     return { selected: API_CHAT, canAsk: true };
+  }
+  if (status?.desktopClients) {
+    const selected = CLIENTS[choice] ? choice : defaultDesktopClient(status);
+    return { selected, canAsk: status.desktopClients[selected] === "ready" };
   }
   const paired = status?.paired ?? {};
   const selected = CLIENTS[choice]
@@ -74,6 +96,7 @@ const DEFAULT_API = {
   create: createHandoff,
   poll: pollHandoff,
   cancel: cancelHandoff,
+  terminal: exchangeTerminal,
 };
 
 // The server's refusals that mean the launch token no longer works. They share
@@ -89,6 +112,13 @@ const COMPANION_LOST = [
 
 export const isCompanionLost = (error) =>
   error?.status === 409 && COMPANION_LOST.includes(error.message);
+
+export function cancelWarning(client) {
+  const start = `Cancellation could not be confirmed. ${clientLabel(client)} may still be running`;
+  return isDesktop()
+    ? `${start} in CodeGraph.`
+    : `${start}, so check the companion's terminal and close it there.`;
+}
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -115,6 +145,8 @@ async function cancelQuestion(credentials, api, retryDelay) {
 // cancellation is through and the next question can be asked, or after
 // onCancelUnconfirmed when the client may still be working.
 // The poll token never leaves this function, so it cannot be shown or stored.
+// `onTerminal`, if given, gets the question's terminal once the client runs: a
+// function that exchanges bytes with it, and a signal for when it is over.
 export async function runHandoff({
   client,
   repoName,
@@ -122,6 +154,7 @@ export async function runHandoff({
   launchToken,
   signal,
   onCreated,
+  onTerminal,
   onCancelUnconfirmed,
   api = DEFAULT_API,
   wait = waitForNextPoll,
@@ -133,6 +166,8 @@ export async function runHandoff({
   const expiredError = () =>
     new Error(`The question expired before ${label} submitted an answer. Ask it again.`);
 
+  const ended = new AbortController();
+  let isTerminalShared = false;
   let credentials = null;
   let cancellation = null;
   // Runs as soon as the signal aborts, not after the current request, so that
@@ -182,6 +217,7 @@ export async function runHandoff({
   let rejectAborted;
   const aborted = new Promise((_, reject) => {
     rejectAborted = () => {
+      ended.abort();
       cancel();
       reject(signal.reason);
     };
@@ -222,13 +258,25 @@ export async function runHandoff({
       if (result && result.status !== "pending") {
         throw new Error("The question is no longer open. Ask it again.");
       }
+      if (result && onTerminal && !isTerminalShared) {
+        isTerminalShared = true;
+        onTerminal({
+          signal: ended.signal,
+          exchange: async (request, options) => {
+            ended.signal.throwIfAborted();
+            return api.terminal(credentials, request, options);
+          },
+        });
+      }
       await wait(signal);
       signal.throwIfAborted();
     }
   } catch (error) {
+    ended.abort();
     if (!(await endQuestion())) onCancelUnconfirmed();
     throw error;
   } finally {
+    ended.abort();
     signal.removeEventListener("abort", rejectAborted);
   }
 }
