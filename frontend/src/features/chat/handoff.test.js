@@ -10,6 +10,7 @@ import {
 } from "../../shared/api.js";
 import {
   isCompanionLost,
+  readyClient,
   resolveAnswerClient,
   runHandoff,
   setupCommands,
@@ -237,6 +238,63 @@ test("the paid API is used only when chosen and offered", () => {
   assert.deepEqual(resolve("api", status(true, true, false), none), ["codex", false]);
 });
 
+test("the desktop app defaults to a ready client and respects a choice", () => {
+  const status = (codex, claude) => ({
+    paired: { codex: true, claude: true },
+    desktopClients: { codex, claude },
+    paidApi: true,
+  });
+  const none = { codex: false, claude: false };
+  const resolve = (choice, ...clients) =>
+    Object.values(resolveAnswerClient(choice, status(...clients), none));
+
+  assert.deepEqual(resolve(null, "ready", "ready"), ["codex", true]);
+  assert.deepEqual(resolve(null, "missing", "ready"), ["claude", true]);
+  assert.deepEqual(resolve(null, "missing", "signed_out"), ["claude", false]);
+  // Never the paid API, although the server offers it.
+  assert.deepEqual(resolve(null, "missing", "missing"), ["codex", false]);
+  assert.deepEqual(resolve("codex", "signed_out", "ready"), ["codex", false]);
+  assert.deepEqual(resolve("claude", "ready", "unknown"), ["claude", false]);
+  assert.deepEqual(resolve("api", "ready", "ready"), ["api", true]);
+
+  assert.equal(readyClient(status("unsupported", "ready")), "claude");
+  assert.equal(readyClient(status("unknown", "missing")), null);
+  assert.equal(readyClient({ desktopClients: null }), null);
+  assert.equal(readyClient(null), null);
+});
+
+test("the desktop app reports installed clients and needs no launch token", async (t) => {
+  t.after(() => delete globalThis.__CODEGRAPH_DESKTOP__);
+  globalThis.__CODEGRAPH_DESKTOP__ = true;
+  const clientsFor = async (desktop_clients) => {
+    const fetchImpl = async () => ({ ok: true, json: async () => ({ desktop_clients }) });
+    return (await fetchHandoffStatus({ fetchImpl })).desktopClients;
+  };
+  for (const state of ["ready", "missing", "signed_out", "unsupported", "unknown"]) {
+    assert.deepEqual(await clientsFor({ codex: state, claude: "ready" }), {
+      codex: state,
+      claude: "ready",
+    });
+  }
+  assert.deepEqual(await clientsFor({ codex: true, claude: "new" }), {
+    codex: "unknown",
+    claude: "unknown",
+  });
+  assert.deepEqual(await clientsFor(undefined), { codex: "unknown", claude: "unknown" });
+
+  let body;
+  await createHandoff(
+    { client: "codex", repoName: "owner/repo", message: "Why?", launchToken: "old" },
+    {
+      fetchImpl: async (_url, init) => {
+        body = JSON.parse(init.body);
+        return { ok: true, json: async () => QUESTION };
+      },
+    },
+  );
+  assert.deepEqual(body, { client: "codex", repo_name: "owner/repo", message: "Why?" });
+});
+
 test("setup commands name the port only when it is not the default", () => {
   assert.deepEqual(setupCommands("codex", "http://localhost:8000"), {
     pair: "python -m app.pairing pair codex",
@@ -276,6 +334,7 @@ test("handoff requests follow the API contract", async () => {
 
   assert.deepEqual(await fetchHandoffStatus({ fetchImpl }), {
     paired: { codex: true, claude: false },
+    desktopClients: null,
     paidApi: false,
     embeddingMode: "local",
   });

@@ -28,11 +28,26 @@ export function setupCommands(client, apiBase = API_BASE) {
   };
 }
 
+// The first client on this Mac that can answer now, or null. Only the desktop app
+// reports them.
+export const readyClient = (status) =>
+  Object.keys(CLIENTS).find((id) => status?.desktopClients?.[id] === "ready") ?? null;
+
+// Without a ready client, one that is installed needs the least work.
+const defaultDesktopClient = (status) =>
+  readyClient(status) ??
+  Object.keys(CLIENTS).find((id) => status.desktopClients[id] !== "missing") ??
+  "codex";
+
 // Who answers the next question. The paid API is used only when the user picked
 // it and the server offers it: nothing else ever selects it.
 export function resolveAnswerClient(choice, status, connected) {
   if (choice === API_CHAT && status?.paidApi) {
     return { selected: API_CHAT, canAsk: true };
+  }
+  if (status?.desktopClients) {
+    const selected = CLIENTS[choice] ? choice : defaultDesktopClient(status);
+    return { selected, canAsk: status.desktopClients[selected] === "ready" };
   }
   const paired = status?.paired ?? {};
   const selected = CLIENTS[choice]
