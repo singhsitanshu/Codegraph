@@ -124,6 +124,25 @@ test("a ready client is not checked twice, and stays selected", async () => {
   assert.deepEqual(answerer(), ["codex", true]);
 });
 
+test("a client that closes early gives advice, not the server's text", async () => {
+  for (const client of ["codex", "claude"]) {
+    await open();
+    await act(async () => chat.answerClient.select(client));
+    poll = () => json({ detail: "raw \u001b[31mterminal output" }, 409);
+    await ask();
+    const { content, handoff } = chat.messages.at(-1);
+    assert.match(content, /closed before it answered.*Answer with.*ask again/);
+    assert.equal(handoff, null);
+    assert.doesNotMatch(content + chat.chatError, /raw|terminal output/);
+    assert.equal(checks(), 2);
+    assert.equal(chat.streaming, false);
+    if (client === "codex") {
+      await act(async () => root.unmount());
+      requests = [];
+    }
+  }
+});
+
 test("only Claude gets a terminal, which ends with the question", async () => {
   await open();
   poll = () => json({ status: "pending" });
