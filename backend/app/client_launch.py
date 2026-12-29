@@ -201,8 +201,8 @@ def codex_exec_arguments(url: str, credential_store: str) -> list[str]:
     ]  # fmt: skip
 
 
-def claude_window_arguments(url: str) -> list[str]:
-    """Return the options for one visible session that ignores the user's settings.
+def claude_terminal_arguments(url: str) -> list[str]:
+    """Return the options for one interactive session that ignores the user's settings.
 
     Those could supply an API key or allow tools without asking.
     """
