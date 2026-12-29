@@ -8,7 +8,7 @@ The resulting graph is both visual and conversational. The React dashboard expos
 
 Codegraph runs locally for one user. By default it makes no paid model API calls and needs no model-provider key.
 
-**On an Apple Silicon Mac?** Build [CodeGraph.app](desktop/README.md), which runs without Docker, Ollama, or Python and keeps your repositories between sessions. The rest of this README covers developer mode.
+**On an Apple Silicon Mac?** Build [CodeGraph.app](desktop/README.md), which runs without Docker, Ollama, or Python and keeps your repositories between sessions. It also finds your signed-in Codex or Claude Code by itself, with no pairing, setup code, or companion. The rest of this README covers developer mode.
 
 ## Highlights
 
@@ -161,6 +161,8 @@ Graphs ingested before calls were resolved this way lack the stored file symbols
 
 ## Asking questions with Codex or Claude Code
 
+> **In the Mac app, skip this setup.** Sending a question starts Codex in the background, or Claude Code in a Terminal window where you answer its prompts. See [Ask with Codex or Claude Code](desktop/README.md#ask-with-codex-or-claude-code). The pairing, companion, and setup code below apply to developer mode, where the dashboard runs in a browser.
+
 Codegraph does not sign in to a model provider and never asks for your ChatGPT or Claude credentials. You install Codex or Claude Code yourself, sign in through its own flow, and pair it with your local Codegraph. The client picks the model; Codegraph cannot see or change that choice.
 
 ### Set up a client
@@ -232,7 +234,7 @@ Questions use your account with the client's provider. Each launched question is
 - **Subscriptions belong in the providers' own clients.** Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance) says third-party developers may not offer Claude.ai login in their applications, route requests through subscription credentials on behalf of users, or collect or store those credentials. Codegraph therefore leaves sign-in and model calls to the unmodified client, which each user installs and signs in to.
 - **Codex supports ChatGPT sign-in itself.** The [Codex authentication docs](https://developers.openai.com/codex/auth/) distinguish ChatGPT sign-in for subscription access from API keys billed by usage. Codegraph does not reuse either credential.
 - **MCP is supported by both clients.** See the MCP docs for [Codex](https://developers.openai.com/codex/mcp/) and [Claude Code](https://code.claude.com/docs/en/mcp). One local server can therefore serve both.
-- **Launching is explicit and visible.** The companion saves copying a prompt for every question, but keeps one click per question, an interactive session in the user's own terminal, and the client's own permission controls. Nothing runs hidden or unattended.
+- **Launching is explicit and visible.** The companion saves copying a prompt for every question, but keeps one click per question, an interactive session in the user's own terminal, and the client's own permission controls. In developer mode, nothing runs hidden or unattended. The Mac app also starts a client only when you send a question, but runs Codex in the background.
 
 This design is for one person using their own client on their own computer. The same Anthropic page has separate conditions for anyone who preinstalls or runs Claude Code in a product or service, including hosted sandboxes. They include agreeing to Anthropic's [Commercial Terms of Service](https://www.anthropic.com/legal/commercial-terms), leaving the Claude Code binary and its sign-in methods unmodified, and having each end user authenticate with and be billed for their own credentials. **Do not host Codegraph for other people or offer it as a service on the assumption that this local setup covers it.** Check the current terms of each provider first.
 

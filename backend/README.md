@@ -14,6 +14,9 @@ its graphs.
 
 ## Pair Codex or Claude Code
 
+This applies to the browser dashboard. In the macOS app the backend finds the signed-in
+clients and starts one when a question is sent, without these commands or a setup code.
+
 Questions are answered by the user's own Codex or Claude Code through the MCP server
 at `http://127.0.0.1:8000/mcp`. The backend has no provider login and does not choose
 the model. With the virtual environment activated, run from this directory:
