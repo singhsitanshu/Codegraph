@@ -1,18 +1,21 @@
 """HTTP endpoints through which the dashboard hands over a question."""
 
+import base64
+import binascii
 from collections.abc import Callable, Coroutine
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
 from app import pairing
-from app.config import settings
+from app.config import is_desktop, settings
 from app.embeddings import local
 from app.handoff.bearer import authenticate_request
 from app.handoff.companions import CompanionUnavailable, WrongCode, companions
+from app.handoff.desktop import launcher
 from app.handoff.questions import (
     QUESTION_SECONDS,
     Agent,
@@ -22,6 +25,7 @@ from app.handoff.questions import (
     TooManyRequests,
     questions,
 )
+from app.handoff.terminal import MAX_INPUT_BYTES
 from app.repositories.names import RepositoryName
 
 
@@ -86,7 +90,7 @@ class HandoffRequest(BaseModel):
     message: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10_000)
     ]
-    # Without it the user starts the client. A token that no longer works is an
+    # Without it the user starts the client, or in the desktop app the server does. A token that no longer works is an
     # error, never a reason to fall back to that.
     launch_token: Secret | None = None
 
@@ -96,6 +100,15 @@ class QuestionReference(BaseModel):
 
     question_id: Secret
     poll_token: Secret
+
+
+class TerminalExchange(QuestionReference):
+    """The size of the terminal on the page, and what was typed there."""
+
+    cols: Annotated[int, Field(ge=2, le=500)]
+    rows: Annotated[int, Field(ge=2, le=200)]
+    # Base64, which takes four characters for three bytes.
+    input: Annotated[str, StringConstraints(max_length=(MAX_INPUT_BYTES + 2) // 3 * 4)] = ""
 
 
 class ConnectRequest(BaseModel):
@@ -138,22 +151,32 @@ async def _embedding_mode() -> Literal["openai", "local", "lexical"]:
 
 @router.get("/status")
 async def read_status() -> dict[str, Any]:
-    """Report which clients are paired, the paid API switch and the search mode."""
+    """Report which clients are paired, the paid API switch and the search mode.
 
-    return {
+    The desktop app also learns which installed clients can answer a question.
+    """
+
+    report: dict[str, Any] = {
         "paired": {
             client: pairing.pairing_id(client) is not None for client in ("codex", "claude")
         },
         "paid_api": settings.ENABLE_PAID_API,
         "embedding_mode": await _embedding_mode(),
     }
+    if is_desktop():
+        report["desktop_clients"] = await launcher.statuses()
+    return report
 
 
 @router.post("")
 async def create_handoff(request: HandoffRequest) -> dict[str, Any]:
     """Store a question for the user's coding agent to answer."""
 
-    if request.launch_token is None:
+    if request.launch_token is None and is_desktop():
+        question, poll_token = await launcher.create(
+            request.client, request.repo_name, request.message
+        )
+    elif request.launch_token is None:
         question, poll_token = questions.create(
             request.client, request.repo_name, request.message
         )
@@ -182,6 +205,26 @@ async def cancel_handoff(reference: QuestionReference) -> dict[str, str]:
 
     questions.cancel(reference.question_id, reference.poll_token)
     return {"status": "cancelled"}
+
+
+@router.post("/terminal")
+async def exchange_terminal(request: TerminalExchange) -> dict[str, str]:
+    """Pass on what was typed for a question's client and return what it printed since.
+
+    Only for the terminal that the desktop app shows for Claude Code. It never waits.
+    """
+
+    if not is_desktop():
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    try:
+        typed = base64.b64decode(request.input, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "The request is not valid"
+        ) from None
+    question = questions.find_open(request.question_id, request.poll_token)
+    printed = launcher.exchange(question, typed, request.cols, request.rows)
+    return {"output": base64.b64encode(printed).decode("ascii")}
 
 
 @router.post("/connect")

@@ -139,7 +139,7 @@ def run(client: str) -> None:
 
     command, environment, _ = _session(client)
     _print_billing_notice(client)
-    os.chdir(_workspace())
+    os.chdir(workspace())
     os.execve(command[0], command, environment)
 
 
@@ -149,11 +149,11 @@ def connect(client: str, port: int = DEFAULT_PORT) -> None:
     command, environment, url = _session(client)
     if url != f"http://127.0.0.1:{port}/mcp":
         raise PairingError(f"{client} is paired with {url}. Pass that port with --port.")
-    workspace = _workspace()
+    folder = workspace()
 
     def start_client(question_id: str) -> subprocess.Popen[bytes]:
         return subprocess.Popen(
-            [*command, question_prompt(question_id)], cwd=workspace, env=environment
+            [*command, question_prompt(question_id)], cwd=folder, env=environment
         )
 
     _print_billing_notice(client)
@@ -201,15 +201,15 @@ def _hash_path(client: str) -> Path:
     return _directory() / f"{client}.sha256"
 
 
-def _workspace() -> Path:
+def workspace() -> Path:
     """Return the empty private folder that clients work in.
 
     It is always the same one, so a client asks whether to trust it only once.
     """
 
-    workspace = _directory() / "workspace"
-    workspace.mkdir(mode=0o700, parents=True, exist_ok=True)
-    return workspace
+    folder = _directory() / "workspace"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return folder
 
 
 def _hash(token: str) -> str:
@@ -287,7 +287,7 @@ def _run_client(binary: str, *arguments: str) -> subprocess.CompletedProcess[str
             text=True,
             errors="replace",
             # Where sessions run, so both see the same settings.
-            cwd=_workspace(),
+            cwd=workspace(),
             env=client_environment(os.environ),
             timeout=CLIENT_COMMAND_TIMEOUT_SECONDS,
         )

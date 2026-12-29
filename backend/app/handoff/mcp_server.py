@@ -21,8 +21,9 @@ from mcp_types import (
 
 from app.agent.graph import build_agent_tools
 from app.agent.source_reading import SourceReading
-from app.handoff.bearer import authenticate_request
+from app.handoff.bearer import authenticate_question, authenticate_request
 from app.handoff.companions import companions
+from app.handoff.desktop import launcher
 from app.handoff.local_only import MAX_BODY_BYTES, Receive, Scope, Send, send_error
 from app.handoff.questions import Agent, HandoffError, questions
 
@@ -185,13 +186,14 @@ class McpEndpoint:
                 self._manager = None
                 companions.clear()
                 questions.clear()
+                await launcher.finish()
                 tasks.cancel_scope.cancel()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if self._manager is None:
             await send_error(send, 503, "The MCP server is not running")
             return
-        agent = authenticate_request(scope)
+        agent = authenticate_question(scope) or authenticate_request(scope)
         if agent is None:
             await send_error(
                 send, 401, "A valid pairing token is required", [(b"www-authenticate", b"Bearer")]

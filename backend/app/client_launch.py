@@ -6,7 +6,7 @@ far as its documented options allow.
 """
 
 import json
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 
 
 SERVER_NAME = "codegraph"
@@ -45,6 +45,24 @@ _DISABLED_CODEX_FEATURES = (
     "image_generation",
 )
 
+# A session without a user has these off as well. Set by name instead of with
+# --disable, which would refuse a name that this version of Codex does not have.
+_UNUSED_CODEX_FEATURES = (
+    "browser_use_external",
+    "goals",
+    "hooks",
+    "in_app_browser",
+    "memories",
+    "shell_snapshot",
+    "skill_mcp_dependency_install",
+    "sleep_tool",
+    "tool_suggest",
+)
+
+# The sign-in that was checked is the one in the user's home folder. These could
+# name another one.
+_SIGN_IN_VARIABLES = {"CODEX_HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN"}
+
 # The question itself stays out: the client fetches it by ID.
 _PROMPT = """Answer one question about an indexed repository using the codegraph MCP server.
 
@@ -69,6 +87,29 @@ def client_environment(environment: Mapping[str, str]) -> dict[str, str]:
         name: value
         for name, value in environment.items()
         if name in _KEPT_VARIABLES or name.startswith(_KEPT_PREFIXES)
+    }
+
+
+def desktop_environment(
+    environment: Mapping[str, str], folders: Iterable[str]
+) -> dict[str, str]:
+    """Return the environment of a client that the desktop app starts.
+
+    ``folders`` lead its PATH, because some clients are scripts that need Node.
+    """
+
+    kept = {
+        name: value
+        for name, value in client_environment(environment).items()
+        if name not in _SIGN_IN_VARIABLES
+    }
+    path = [*folders, "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+    # A proxy must never see the token that is sent to this computer's own server.
+    direct = "127.0.0.1,localhost"
+    return kept | {
+        "PATH": ":".join(dict.fromkeys(path)),
+        "NO_PROXY": ",".join(filter(None, (kept.get("NO_PROXY"), direct))),
+        "no_proxy": ",".join(filter(None, (kept.get("no_proxy"), direct))),
     }
 
 
@@ -114,3 +155,57 @@ def client_arguments(client: str, url: str, other_servers: Collection[str]) -> l
         # Last, because it takes one value: a prompt may follow.
         "--permission-mode", "manual",
     ]  # fmt: skip
+
+
+def codex_exec_arguments(url: str, credential_store: str) -> list[str]:
+    """Return the options that answer one question, read from stdin, without a user.
+
+    The user's own settings are ignored, and with them other MCP servers, hooks and
+    model providers. Nobody can approve anything, so only our tools are approved.
+    """
+
+    settings = {
+        "approval_policy": "never",
+        "cli_auth_credentials_store": credential_store,
+        "model_provider": "openai",
+        f"mcp_servers.{SERVER_NAME}.url": url,
+        f"mcp_servers.{SERVER_NAME}.bearer_token_env_var": TOKEN_VARIABLES["codex"],
+        f"mcp_servers.{SERVER_NAME}.default_tools_approval_mode": "approve",
+        f"mcp_servers.{SERVER_NAME}.required": True,
+        "project_doc_max_bytes": 0,
+        **{f"features.{name}": False for name in _UNUSED_CODEX_FEATURES},
+    }
+    return [
+        "exec",
+        "--ignore-user-config",
+        "--ignore-rules",
+        "--ephemeral",
+        "--json",
+        "--skip-git-repo-check",
+        "--sandbox", "read-only",
+        "--web-search", "disabled",
+        "--color", "never",
+        # Disabling multi_agent alone brings back the newer kind of subagents.
+        "--no-subagents",
+        *(
+            argument
+            for feature in _DISABLED_CODEX_FEATURES
+            for argument in ("--disable", feature)
+        ),
+        *(
+            argument
+            for name, value in settings.items()
+            # These values are written the same way in JSON and TOML.
+            for argument in ("--config", f"{name}={json.dumps(value)}")
+        ),
+        "-",
+    ]  # fmt: skip
+
+
+def claude_terminal_arguments(url: str) -> list[str]:
+    """Return the options for one interactive session that ignores the user's settings.
+
+    Those could supply an API key or allow tools without asking.
+    """
+
+    return ["--restricted", *client_arguments("claude", url, [])]

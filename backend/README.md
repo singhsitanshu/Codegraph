@@ -82,6 +82,39 @@ off and approval prompts on, but these are its own options, not a sandbox that t
 backend enforces. See
 [limits, privacy, hosting terms, and the reasons for this design](../README.md#asking-questions-with-codex-or-claude-code).
 
+### In the macOS app
+
+The app needs no pairing, setup code, or MCP registration. `GET /api/handoff/status` adds
+`desktop_clients`, with one of these for `codex` and `claude`:
+
+| State | Meaning |
+| --- | --- |
+| `ready` | Installed, and its own status command reports a ChatGPT sign-in or a Claude subscription |
+| `missing` | Not found on `PATH` or in the usual install folders |
+| `signed_out` | Installed, but not signed in |
+| `unsupported` | Signed in with an API key or another account type, or too old |
+| `unknown` | The status command failed, took too long, or gave an answer that was not understood |
+
+`POST /api/handoff` without `launch_token` then checks the chosen client again, answers
+`409` with what to do if it is not ready, and starts it on the page's first poll:
+
+- **Codex** runs `codex exec` in the background with a read-only sandbox, without a shell,
+  web search, or subagents. It ignores the user's Codex settings, including the chosen
+  model and other MCP servers, and may use only Codegraph's tools.
+- **Claude Code** runs as itself in a pseudo-terminal that the page shows. The user answers
+  its trust and permission prompts there; nothing answers for them.
+
+`POST /api/handoff/terminal` takes `question_id`, `poll_token`, `cols` (2 to 500), `rows`
+(2 to 200), and `input` (Base64, up to 64 KiB decoded). It returns at once with `output`,
+the Base64 of everything printed since the last call, at most 256 KiB. The output is empty
+until the client has started. While more waits, Claude Code pauses. The answer is `404`
+once the question is over, `409` if the question has no terminal, and `429` if the client
+does not read what is typed. Terminal contents are never logged or stored.
+
+Each session gets its own token in its environment. It reaches one question and stops
+working when that question is answered, cancelled, or expired, which also ends the client
+and everything it started. Each client answers one question at a time.
+
 ## Local embeddings
 
 `ENABLE_LOCAL_EMBEDDINGS` defaults to `true`. While `ENABLE_PAID_API` is `false`,
