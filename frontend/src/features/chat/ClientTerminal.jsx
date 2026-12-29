@@ -49,10 +49,13 @@ export default function ClientTerminal({ client, terminal }) {
   return (
     <div role="group" aria-label={`${label} terminal`} className="mt-3">
       <div
-        ref={containerRef}
         style={{ height }}
         className="overflow-hidden rounded-xl border border-[#20332d] bg-[#1b2823] p-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#276d54]"
-      />
+      >
+        {/* The rows are counted from this element's whole height, so padding or a
+            border on it would cut off the last one. */}
+        <div ref={containerRef} className="h-full" />
+      </div>
       <div className="mt-2 flex items-start justify-between gap-3 text-[11px] leading-4 text-[#5d7069]">
         <p ref={noticeRef} tabIndex={-1} className="min-w-0 outline-none">
           <span role="status" className="font-bold text-[#b45348]">

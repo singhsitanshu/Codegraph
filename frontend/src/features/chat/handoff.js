@@ -113,6 +113,16 @@ const COMPANION_LOST = [
 export const isCompanionLost = (error) =>
   error?.status === 409 && COMPANION_LOST.includes(error.message);
 
+// What to do after a desktop client closed. Fixed text, so that nothing the
+// client printed can end up in the chat.
+export function closedAdvice(client) {
+  const label = clientLabel(client);
+  const start = `${label} closed before it answered, and it was not started again. Check under “Answer with” that it is ready, then ask again.`;
+  return client === "claude"
+    ? `${start} In its terminal, allow CodeGraph's tools and leave ${label} open until the answer appears here.`
+    : `${start} If it keeps happening, run \`${client}\` in Terminal to see whether it reports a problem, such as a usage limit.`;
+}
+
 export function cancelWarning(client) {
   const start = `Cancellation could not be confirmed. ${clientLabel(client)} may still be running`;
   return isDesktop()
@@ -245,6 +255,8 @@ export async function runHandoff({
         signal.throwIfAborted();
         // The server may drop the question while this request is on its way.
         if (error.status === 404 && now() >= expiresAt) throw expiredError();
+        // The server keeps the question but nobody works on it any more.
+        if (error.status === 409) throw Object.assign(error, { isClientGone: true });
         if (!canRetry(error)) throw error;
       }
       signal.throwIfAborted();

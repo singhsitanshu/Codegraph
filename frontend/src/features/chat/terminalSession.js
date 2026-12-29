@@ -2,6 +2,7 @@ const EXCHANGE_INTERVAL_MS = 100;
 const RETRY_INTERVAL_MS = 1_000;
 const EXCHANGE_TIMEOUT_MS = 10_000;
 const MAX_FAILURES = 10;
+// Of one request, and so of one paste.
 export const MAX_INPUT_BYTES = 4 * 1024;
 export const MAX_WAITING_BYTES = 64 * 1024;
 
@@ -49,26 +50,28 @@ export function createTerminalSession({
     waitingBytes = 0;
   };
 
+  // Takes as many whole entries as fit in one request.
   const takeInput = () => {
     if (!waitingBytes) return NOTHING;
     const input = new Uint8Array(Math.min(waitingBytes, MAX_INPUT_BYTES));
     let length = 0;
-    while (length < input.length) {
-      const part = waiting[0].subarray(0, input.length - length);
-      input.set(part, length);
-      length += part.length;
-      if (part.length === waiting[0].length) waiting.shift();
-      else waiting[0] = waiting[0].subarray(part.length);
+    while (waiting.length && length + waiting[0].length <= input.length) {
+      input.set(waiting[0], length);
+      length += waiting.shift().length;
     }
     waitingBytes -= length;
-    return input;
+    return input.subarray(0, length);
   };
 
-  // Takes all of the bytes or none: half a paste could mean something else.
+  // Each call is one key or one paste. It is sent in one request or not at all: if
+  // only the first half of a paste arrived, what follows would become part of it.
   const send = (bytes) => {
     if (isOver || signal.aborted || !bytes.length) return;
-    if (waitingBytes + bytes.length > MAX_WAITING_BYTES) {
-      onNotice("That was too much text at once, so it was not entered.");
+    if (
+      bytes.length > MAX_INPUT_BYTES ||
+      waitingBytes + bytes.length > MAX_WAITING_BYTES
+    ) {
+      onNotice("That was too much text at once, so none of it was entered.");
       return;
     }
     waiting.push(bytes);

@@ -6,15 +6,23 @@ const CHECK_AGAIN =
 
 // `signIn` is a command, because CodeGraph never handles the sign-in itself.
 const GUIDES = {
-  codex: { url: "https://developers.openai.com/codex/cli", signIn: "codex login" },
-  claude: { url: "https://code.claude.com/docs/en/setup", signIn: "claude" },
+  codex: {
+    url: "https://developers.openai.com/codex/cli",
+    signIn: "codex login",
+    subscription: "your ChatGPT account",
+  },
+  claude: {
+    url: "https://code.claude.com/docs/en/setup",
+    signIn: "claude auth login",
+    subscription: "a Claude Pro, Max, Team or Enterprise plan",
+  },
 };
 
 const DETAILS = {
   ready: "Ready",
   missing: "Not installed",
   signed_out: "Signed out",
-  unsupported: "Needs an update",
+  unsupported: "Needs attention",
   unknown: "Not checked",
 };
 
@@ -30,7 +38,7 @@ function readinessText({ status, statusError, isChecking }, client) {
     ready: `${label} is ready`,
     missing: `${label} is not installed on this Mac`,
     signed_out: `${label} is signed out`,
-    unsupported: `This version of ${label} does not work with CodeGraph`,
+    unsupported: `${label} needs a subscription sign-in or an update`,
     unknown: `Could not check ${label}`,
   }[status.desktopClients[client]];
 }
@@ -49,28 +57,31 @@ function GuideLink({ client, children }) {
 }
 
 function Guidance({ client, state }) {
-  const { label, account } = CLIENTS[client];
+  const { label } = CLIENTS[client];
+  const { signIn, subscription } = GUIDES[client];
   if (state === "missing") {
     return (
       <>
-        <GuideLink client={client}>Install {label}</GuideLink>, sign in with your{" "}
-        {account} account, then come back here.
+        <GuideLink client={client}>Install {label}</GuideLink>, sign in with{" "}
+        {subscription}, then come back here.
       </>
     );
   }
   if (state === "signed_out") {
     return (
       <>
-        Open Terminal, run <code>{GUIDES[client].signIn}</code> and sign in with your{" "}
-        {account} account. Then come back here.
+        Open Terminal, run <code>{signIn}</code> and sign in with {subscription}. Then
+        come back here.
       </>
     );
   }
   if (state === "unsupported") {
     return (
       <>
-        Update it with the{" "}
-        <GuideLink client={client}>{label} install guide</GuideLink>, then come back
+        CodeGraph does not use API keys or other providers. Open Terminal, run{" "}
+        <code>{signIn}</code> and sign in with {subscription}. If you already did,
+        this version is too old: update it with the{" "}
+        <GuideLink client={client}>{label} install guide</GuideLink>. Then come back
         here.
       </>
     );
@@ -117,7 +128,7 @@ export default function DesktopClientSetup({ answerClient }) {
         </p>
         <button
           type="button"
-          onClick={answerClient.refresh}
+          onClick={answerClient.checkAgain}
           disabled={isChecking}
           className={CHECK_AGAIN}
         >
@@ -128,6 +139,7 @@ export default function DesktopClientSetup({ answerClient }) {
       {state && !isReady && (
         <p className="mt-1 text-[11px] leading-4 text-[#5d7069]">
           <Guidance client={client} state={state} />
+          {answerClient.willCheckAgain && " CodeGraph checks once more in a few seconds."}
         </p>
       )}
       <Privacy client={client} />
