@@ -96,13 +96,18 @@ The app needs no pairing, setup code, or MCP registration. `GET /api/handoff/sta
 | `unknown` | The status command failed, took too long, or gave an answer that was not understood |
 
 `POST /api/handoff` without `launch_token` then checks the chosen client again, answers
-`409` with what to do if it is not ready, and starts it on the page's first poll:
+`409` with what to do if it is not ready, and starts it on the page's first poll. Just
+before the start it checks once more. If the client is no longer ready, or its program or
+the place of its sign-in changed since the question was asked, the question fails and
+nothing starts:
 
 - **Codex** runs `codex exec` in the background with a read-only sandbox, without a shell,
   web search, or subagents. It ignores the user's Codex settings, including the chosen
   model and other MCP servers, and may use only Codegraph's tools.
 - **Claude Code** runs as itself in a pseudo-terminal that the page shows. The user answers
-  its trust and permission prompts there; nothing answers for them.
+  its trust and permission prompts there; nothing answers for them. `--restricted` removes
+  its tools that run commands and ignores the user's settings files, and `--tools` leaves
+  only tool search besides Codegraph's tools.
 
 `POST /api/handoff/terminal` takes `question_id`, `poll_token`, `cols` (2 to 500), `rows`
 (2 to 200), and `input` (Base64, up to 64 KiB decoded). It returns at once with `output`,
@@ -114,6 +119,22 @@ does not read what is typed. Terminal contents are never logged or stored.
 Each session gets its own token in its environment. It reaches one question and stops
 working when that question is answered, cancelled, or expired, which also ends the client
 and everything it started. Each client answers one question at a time.
+
+Limitations:
+
+- **Which client runs:** the first one found is used, even if another is newer or signed
+  in differently. The order is the app's `PATH` (only macOS's own folders),
+  `/opt/homebrew/bin`, `/usr/local/bin`, `/Applications/Codex.app`, `~/.local/bin`, then
+  the folders of other installers and package managers listed in `app/desktop_clients.py`,
+  and last nvm's newest Node version.
+- **Proxies and certificates:** the app does not pass on variables such as `HTTPS_PROXY`,
+  `SSL_CERT_FILE`, or `NODE_EXTRA_CA_CERTS`, and proxy or certificate settings in the
+  clients' own settings files are ignored. On a network that needs them, a client can be
+  `ready` and still fail to reach its provider. The developer setup above does pass these
+  variables on.
+- **Custom sign-in folders:** `CODEX_HOME` and `CLAUDE_CONFIG_DIR` are ignored.
+- **Last moment:** a sign-in that changes in the instant between the last check and the
+  client reading it is not noticed.
 
 ## Local embeddings
 
