@@ -48,15 +48,15 @@ There is nothing to connect. CodeGraph checks by itself whether each client is i
 
 | Client | How it runs |
 | --- | --- |
-| **Codex** | In the background, with no window |
-| **Claude Code** | In a Terminal window that opens for each question. Answer its permission prompts there |
+| **Codex** | In the background. It cannot ask you for permission |
+| **Claude Code** | In a terminal inside the CodeGraph window. It is your own, unmodified Claude Code, and you answer its permission prompts there |
 
-The answer appears in the dashboard either way. You need no setup code, no copied command or prompt, and no Terminal window left waiting. CodeGraph adds no MCP server to the client's settings.
+The answer appears in the dashboard either way. You need no setup code, no copied command or prompt, and no separate Terminal window. CodeGraph adds no MCP server to the client's settings.
 
 ### Approvals and billing
 
 - **You approve what Claude Code does.** CodeGraph never answers its permission prompts. Allow CodeGraph's own tools, and refuse anything else unless you are sure you want it.
-- **Codex runs out of sight.** It has no window to ask you in, so send it only questions you are happy to have answered unattended.
+- **Codex cannot ask for permission.** It runs in the background with no prompts to answer, so send it only questions you are happy to have answered unattended. Choose Claude Code to approve each step yourself.
 - **Each client has limits, not a sandbox by CodeGraph.** It starts with fewer tools, but that relies on its own options and is not a sandbox enforced by CodeGraph.
 - **Questions use your account with OpenAI or Anthropic.** Plan limits and charges apply. If the client is signed in with an API key, or has one saved, questions may be billed at API rates. Check with `codex login status` or `claude auth status`.
 - **The client sends its provider your question and the source code it reads.** Check your account's data settings before asking about sensitive code.
@@ -104,22 +104,22 @@ The app has no GitHub token setting. It can therefore ingest **only public repos
 
 ### Remove everything
 
-Quit CodeGraph, then delete the app and the first two folders above. Delete `~/.config/codegraph` too if you do not use developer mode.
+1. **If you connected a client with an earlier version of the app, revoke it first.** That version added a `codegraph` MCP server to the client's settings, and the command that removes it is inside the app. Use the path where you keep the app:
 
-Earlier versions of the app added a `codegraph` MCP server to the client's settings. If you connected a client that way, remove it before you delete the app, using the path where you keep it:
+   ```bash
+   /Applications/CodeGraph.app/Contents/Resources/backend/codegraph-backend pairing revoke codex
+   /Applications/CodeGraph.app/Contents/Resources/backend/codegraph-backend pairing revoke claude
+   ```
 
-```bash
-/Applications/CodeGraph.app/Contents/Resources/backend/codegraph-backend pairing revoke codex
-/Applications/CodeGraph.app/Contents/Resources/backend/codegraph-backend pairing revoke claude
-```
-
-Developer mode uses the same pairing, so this also disconnects a client from it.
+   Developer mode uses the same pairing, so this also disconnects a client from it.
+2. Quit CodeGraph, then delete the app and the first two folders above.
+3. Delete `~/.config/codegraph` too if you do not use developer mode.
 
 ## Security
 
 - The server listens only on `127.0.0.1`. The dashboard and API accept only the app's window, using a new secret for each start. The app sends it only after its server holds the port, so another program cannot collect it there. A browser, curl, or Postman cannot use the dashboard or API. The clients use their own token and cannot reach the dashboard or the rest of the API.
 - This does not protect against other software running under your macOS account, which can read the same files as you.
-- Ingested code is parsed, never run. It is still untrusted and may contain text written to steer an agent, so read permission prompts carefully.
+- Ingested code is parsed, never run. It is still untrusted and may contain text written to steer an agent, so read Claude Code's permission prompts carefully.
 - The app does not update itself. Pull the latest source and rebuild to get fixes.
 
 ## Differences from developer mode
@@ -135,7 +135,7 @@ Developer mode uses the same pairing, so this also disconnects a client from it.
 | Address for clients | `http://127.0.0.1:48737/mcp` | `http://127.0.0.1:8000/mcp` |
 | Client setup | None; an installed, signed-in client is found | `python -m app.pairing` and a setup code |
 | Codex runs | In the background | In your terminal |
-| Claude Code runs | In a new Terminal window for each question | In your terminal |
+| Claude Code runs | In a terminal inside the app | In your terminal |
 | Repositories | Kept until deleted | Cleared at each API start and when the page closes |
 | Settings | None; `.env` is not read | `backend/.env` |
 | Private repositories, webhooks, paid API mode | Not available | Available |
@@ -147,7 +147,8 @@ The two keep separate graphs. Pairing a client is needed only in developer mode.
 
 - **The app does not start:** select **Show Logs**, on the error screen or in the **Help** menu. The database's own log is `neo4j/logs/console.log` in the [data folder](#your-data). If port `48737` is in use, quit the other program, or wait a moment if you just closed CodeGraph.
 - **A client is shown as not installed or not signed in:** check that `codex login status` or `claude auth status` works in a new Terminal window. Sign in there if needed.
-- **Claude Code does not answer:** look for its Terminal window, which may be behind CodeGraph and waiting for a permission.
+- **A client works in Terminal but not in the app:** the app does not read your shell's settings. A client installed in an unusual place, or a `PATH`, `CODEX_HOME`, or `CLAUDE_CONFIG_DIR` set only in a file such as `~/.zshrc`, can therefore make the app miss the client or see a different sign-in. Use the client's standard install and settings locations.
+- **Claude Code does not answer:** check its terminal inside CodeGraph, where it may be waiting for a permission.
 
 ## Signing and redistribution
 
