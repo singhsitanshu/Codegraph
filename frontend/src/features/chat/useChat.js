@@ -135,13 +135,22 @@ export default function useChat() {
           showAccumulatedResponse();
         });
       } else {
+        let handoff = null;
         const answer = await runHandoff({
           client: selected,
           repoName: readyRepo,
           message: prompt,
           launchToken: answerClient.getLaunchToken(selected),
           signal: controller.signal,
-          onCreated: (handoff) => updateAnswer({ handoff }),
+          onCreated: (created) => {
+            handoff = created;
+            updateAnswer({ handoff });
+          },
+          // The client asks for approvals there. Codex needs none.
+          onTerminal:
+            isDesktop() && selected === "claude"
+              ? (terminal) => updateAnswer({ handoff: { ...handoff, terminal } })
+              : undefined,
           onCancelUnconfirmed: () => {
             isCancelUnconfirmed = true;
           },
