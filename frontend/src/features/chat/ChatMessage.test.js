@@ -1,25 +1,16 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { createServer } from "vite";
+import { startTestServer } from "../../shared/testServer.js";
 
 let server;
 let ChatMessage;
 let ChatPanel;
 
 before(async () => {
-  server = await createServer({
-    appType: "custom",
-    logLevel: "error",
-    optimizeDeps: { noDiscovery: true },
-    server: { hmr: false, middlewareMode: true, watch: null, ws: false },
-  });
-  ({ default: ChatMessage } = await server.ssrLoadModule(
-    "/src/features/chat/ChatMessage.jsx",
-  ));
-  ({ default: ChatPanel } = await server.ssrLoadModule(
-    "/src/features/chat/ChatPanel.jsx",
-  ));
+  server = await startTestServer();
+  ({ default: ChatMessage } = await server.load("/src/features/chat/ChatMessage.jsx"));
+  ({ default: ChatPanel } = await server.load("/src/features/chat/ChatPanel.jsx"));
 });
 
 after(() => server?.close());

@@ -3,22 +3,17 @@ import { after, afterEach, before, test } from "node:test";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
 
+import { startTestServer } from "../../shared/testServer.js";
 import { cancelWarning, resolveAnswerClient } from "./handoff.js";
 
 let server;
 const components = {};
 
 before(async () => {
-  server = await createServer({
-    appType: "custom",
-    logLevel: "error",
-    optimizeDeps: { noDiscovery: true },
-    server: { hmr: false, middlewareMode: true, watch: null, ws: false },
-  });
+  server = await startTestServer();
   for (const name of ["AnswerClientPanel", "ChatComposer", "HandoffPending"]) {
-    const module = await server.ssrLoadModule(`/src/features/chat/${name}.jsx`);
+    const module = await server.load(`/src/features/chat/${name}.jsx`);
     components[name] = module.default;
   }
 });
