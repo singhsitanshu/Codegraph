@@ -82,6 +82,10 @@ SANDBOX = """
 (allow file-read-metadata {ancestors})
 (allow file-read* (subpath (param "APP")))
 (allow file-read* file-write* (subpath (param "SCRATCH")))
+; Nothing in the sandbox may change the client that it can run, nor swap it by
+; moving a folder above it. The last matching rule wins, so these come after SCRATCH.
+(deny file-write* (literal (param "FAKE_CLAUDE")))
+(deny file-write-unlink {client_folders})
 (deny file-write* (subpath (param "APP")))
 
 (deny mach-lookup
@@ -252,8 +256,14 @@ class Sandbox:
         self.fake_claude_starts = self.home / "fake-claude-starts"
         # Looked up by path resolution on the way to the app; not their contents.
         ancestors = [f'(literal "{_quote(parent)}")' for parent in app.parents]
+        client_folders = [
+            f'(literal "{_quote(parent)}")'
+            for parent in self.fake_claude.parents
+            if scratch in (parent, *parent.parents)
+        ]
         profile = SANDBOX.format(
             ancestors=" ".join(ancestors),
+            client_folders=" ".join(client_folders),
             internet="" if online else NO_INTERNET,
             ports=" ".join(f'(remote ip "localhost:{port}")' for port in FORBIDDEN_PORTS),
         )
