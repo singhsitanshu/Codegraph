@@ -46,8 +46,13 @@ OPTIONS = """--ignore-user-config --ignore-rules --ephemeral --json --web-search
     --disable --restricted --strict-mcp-config --tools --permission-mode"""
 if "--help" in args:
     sys.exit(print(OPTIONS))
+if (home / "slow-status").exists() and "status" in args:
+    (home / "checking").write_text(str(os.getpid()))
+    time.sleep(600)
 if args[:2] == ["login", "status"]:
-    sys.exit(print((home / "codex-status").read_text(), file=sys.stderr))
+    store = args[-1].split('"')[1]
+    file = home / f"codex-status-{store}"
+    sys.exit(print((file if file.exists() else home / "codex-status").read_text(), file=sys.stderr))
 if args[:2] == ["auth", "status"]:
     sys.exit(print((home / "claude-status").read_text()))
 
@@ -538,6 +543,89 @@ def test_a_client_that_is_not_ready_is_refused(
         response = await ask(window, "codex")
         assert response.status_code == 409
         assert detail in response.json()["detail"] and "sk-" not in response.text
+
+    run(scenario)
+    assert sessions(home) == []
+
+
+def _use_api_key(home: Path) -> None:
+    (home / "codex-status").write_text("Logged in using an API key - sk-***")
+    (home / "claude-status").write_text(json.dumps(CLAUDE_STATUS | {"authMethod": "api_key"}))
+
+
+def _sign_out(home: Path) -> None:
+    (home / "codex-status").write_text("Not logged in")
+    (home / "claude-status").write_text(json.dumps(CLAUDE_STATUS | {"loggedIn": False}))
+
+
+def _replace_client(home: Path) -> None:
+    for name in ("codex", "claude"):
+        path = home / ".local/bin" / name
+        new = path.with_suffix(".new")
+        new.write_text(path.read_text())
+        new.chmod(0o755)
+        new.replace(path)
+
+
+def _uninstall(home: Path) -> None:
+    for name in ("codex", "claude"):
+        (home / ".local/bin" / name).unlink()
+
+
+@pytest.mark.parametrize("client", ["codex", "claude"])
+@pytest.mark.parametrize(
+    ("change", "detail"),
+    [
+        (_use_api_key, "API key"),
+        (_sign_out, "is not signed in"),
+        (_replace_client, "or its sign-in changed. Ask again"),
+        (_uninstall, "was not found"),
+    ],
+)
+def test_a_change_before_the_first_poll_starts_nothing(
+    home: Path, run: Callable, client: str, change: Callable[[Path], None], detail: str
+) -> None:
+    async def scenario(window: httpx2.AsyncClient) -> None:
+        question = await asked(window, client, poll=False)
+        change(home)
+        response = await answer(window, question)
+        assert response.status_code == 409
+        assert detail in response.json()["detail"] and "sk-" not in response.text
+
+    run(scenario)
+    assert sessions(home) == []
+
+
+def test_a_moved_codex_sign_in_starts_nothing(home: Path, run: Callable) -> None:
+    async def scenario(window: httpx2.AsyncClient) -> None:
+        question = await asked(window, "codex", poll=False)
+        (home / "codex-status-file").write_text("Not logged in")
+        response = await answer(window, question)
+        assert "or its sign-in changed" in response.json()["detail"]
+        # Asking again uses the store that now has it.
+        assert (await answer(window, await asked(window, "codex"))).status_code == 200
+
+    run(scenario)
+    [session] = sessions(home)
+    assert 'cli_auth_credentials_store="keyring"' in session["args"]
+
+
+@pytest.mark.parametrize("client", ["codex", "claude"])
+def test_cancelling_during_the_last_check_starts_nothing(
+    home: Path, run: Callable, client: str
+) -> None:
+    async def scenario(window: httpx2.AsyncClient) -> None:
+        question = await asked(window, client, poll=False)
+        (home / "slow-status").touch()
+        await post(window, "poll", question)
+        checking = home / "checking"
+        while not (checking.exists() and checking.read_text()):
+            await asyncio.sleep(0.02)
+        assert (await post(window, "cancel", question)).status_code == 200
+        # The check itself is stopped at once, not after its time limit.
+        await stopped({"pids": [int(checking.read_text())]})
+        (home / "slow-status").unlink()
+        await asyncio.sleep(0.3)
 
     run(scenario)
     assert sessions(home) == []
