@@ -81,16 +81,18 @@ test("a terminal that stays out of reach is given up", async () => {
 });
 
 test("each request and the waiting text are bounded", async () => {
-  const long = "x".repeat(MAX_INPUT_BYTES + 10);
-  const result = await run(["", ""], { typed: ["a", long] });
-  assert.deepEqual(
-    result.sent.map((text) => text.length),
-    [MAX_INPUT_BYTES, 11],
-  );
+  const paste = `\u001b[200~${"x".repeat(MAX_INPUT_BYTES - 12)}\u001b[201~`;
+  const result = await run(["", "", ""], { typed: ["a", "b", paste, "\r"] });
+  assert.deepEqual(result.sent, ["ab", paste, "\r"]);
 
-  const refused = await run([""], { typed: ["a", "x".repeat(MAX_WAITING_BYTES)] });
-  assert.deepEqual(refused.sent, ["a"]);
-  assert.match(refused.notices[0], /too much text/);
+  const refused = await run([""], { typed: ["a", `${paste}x`, "b"] });
+  assert.deepEqual(refused.sent, ["ab"]);
+  assert.match(refused.notices[0], /none of it was entered/);
+
+  const count = MAX_WAITING_BYTES / MAX_INPUT_BYTES;
+  const full = await run(Array(count + 1).fill(""), { typed: Array(count + 1).fill(paste) });
+  assert.equal(full.sent.filter(Boolean).length, count);
+  assert.match(full.notices[0], /none of it was entered/);
 });
 
 test("the session ends at once when the question does", async () => {
@@ -159,8 +161,11 @@ test("links and clipboard requests in the output are dropped", () => {
   assert.equal(handlers[52]("c;?"), true);
 });
 
-test("a paste cannot contain escapes, and a hidden panel keeps the size", () => {
-  assert.equal(pastedText("a\tb\r\nc\u001b[201~\u0003\u009bé"), "a\tb\r\nc[201~é");
+test("a paste cannot press Enter or contain escapes, and a hidden panel keeps the size", () => {
+  assert.equal(pastedText("a\tb\r\nc\u001b[201~\u0003\u009bé"), "a b c[201~é");
+  assert.equal(pastedText("code\n"), "code");
+  assert.equal(pastedText("1\r2\n3\r\n\r\n"), "1 2 3");
+  assert.equal(pastedText("\r\n"), "");
   assert.equal(boundedSize({ cols: 2, rows: 30 }), null);
   assert.equal(boundedSize({ cols: NaN, rows: NaN }), null);
   assert.equal(boundedSize(undefined), null);

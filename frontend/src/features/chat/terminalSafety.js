@@ -20,7 +20,12 @@ export function blockUnsafeSequences(parser) {
   for (const id of BLOCKED_OSC) parser.registerOscHandler(id, () => true);
 }
 
-// Pasted text without control characters. An escape could end the paste early, and
-// the rest would then count as typed, Enter included.
+// Pasted text on one line, without control characters. A line break would count as
+// Enter and could approve a prompt, unless the client has bracketed paste on. The
+// page can be a moment behind on that, so it never relies on it. An escape could
+// also end a bracketed paste early.
 export const pastedText = (text) =>
-  text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "");
+  text
+    .replace(/[\r\n]+$/, "")
+    .replace(/\r\n|[\r\n\t]/g, " ")
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
