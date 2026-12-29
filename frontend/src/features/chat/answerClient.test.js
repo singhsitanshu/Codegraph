@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
-import { resolveAnswerClient } from "./handoff.js";
+import { cancelWarning, resolveAnswerClient } from "./handoff.js";
 
 let server;
 const components = {};
@@ -17,7 +17,7 @@ before(async () => {
     optimizeDeps: { noDiscovery: true },
     server: { hmr: false, middlewareMode: true, watch: null, ws: false },
   });
-  for (const name of ["AnswerClientPanel"]) {
+  for (const name of ["AnswerClientPanel", "ChatComposer", "HandoffPending"]) {
     const module = await server.ssrLoadModule(`/src/features/chat/${name}.jsx`);
     components[name] = module.default;
   }
@@ -53,6 +53,12 @@ const desktopStatus = (codex, claude) => ({
 
 const panel = (status, fields) =>
   render("AnswerClientPanel", { answerClient: answerClientFor(status, fields) });
+
+const composer = (status, fields) =>
+  render("ChatComposer", {
+    chat: { answerClient: answerClientFor(status, fields), input: "Why?" },
+    repository: { activeRepo: "owner/repo", isRepositoryReady: true },
+  });
 
 const SETUP = /setup code|Agents menu|pair|companion|>Connect|>Copy/i;
 
@@ -94,6 +100,31 @@ test("the desktop panel shows a check in progress and one that failed", () => {
   assert.match(failed, /<button type="button"[^>]*>Check again/);
 });
 
+test("sending in the desktop app names what it starts, and needs a ready client", () => {
+  globalThis.__CODEGRAPH_DESKTOP__ = true;
+  const codex = composer(desktopStatus("ready", "ready"));
+  assert.match(codex, /<button type="submit" class[^>]*>Ask Codex/);
+  assert.match(codex, /Runs Codex in CodeGraph and uses your ChatGPT plan/);
+
+  const claude = composer(desktopStatus("ready", "ready"), { choice: "claude" });
+  assert.match(claude, /<button type="submit" class[^>]*>Open in Claude Code/);
+  assert.match(claude, /Opens Claude Code in Terminal/);
+
+  const signedOut = composer(desktopStatus("signed_out", "missing"));
+  assert.match(signedOut, /<button type="submit" disabled=""/);
+  assert.match(signedOut, /Codex is not ready yet/);
+});
+
+test("waiting and stopping describe where the desktop client runs", () => {
+  globalThis.__CODEGRAPH_DESKTOP__ = true;
+  const pending = (client) =>
+    render("HandoffPending", { handoff: { client, expiresAt: Date.now() } });
+  assert.match(pending("codex"), /working inside CodeGraph/);
+  assert.match(pending("claude"), /new Terminal window. Approve/);
+  assert.match(cancelWarning("codex"), /may still be running in CodeGraph/);
+  assert.match(cancelWarning("claude"), /close its Terminal window/);
+});
+
 test("outside the desktop app a client is still connected with a setup code", () => {
   const status = { ...desktopStatus(), desktopClients: null };
   const html = panel(status);
@@ -101,4 +132,6 @@ test("outside the desktop app a client is still connected with a setup code", ()
   assert.match(html, /app\.pairing pair codex/);
   assert.match(html, /Setup code for Codex/);
   assert.match(html, /Refresh pairing/);
+  assert.match(composer(status), /Connect Codex above to ask questions/);
+  assert.match(cancelWarning("codex"), /companion's terminal/);
 });

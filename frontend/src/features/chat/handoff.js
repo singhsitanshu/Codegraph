@@ -1,4 +1,5 @@
 import { API_BASE, cancelHandoff, createHandoff, pollHandoff } from "../../shared/api.js";
+import { isDesktop } from "../../shared/desktop.js";
 
 // Clients the user runs and signs in to themselves. Choosing the model happens
 // inside the client too, so the dashboard offers neither.
@@ -104,6 +105,16 @@ const COMPANION_LOST = [
 
 export const isCompanionLost = (error) =>
   error?.status === 409 && COMPANION_LOST.includes(error.message);
+
+export function cancelWarning(client) {
+  const start = `Cancellation could not be confirmed. ${clientLabel(client)} may still be running`;
+  if (!isDesktop()) {
+    return `${start}, so check the companion's terminal and close it there.`;
+  }
+  return client === "claude"
+    ? `${start}, so close its Terminal window.`
+    : `${start} in CodeGraph.`;
+}
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

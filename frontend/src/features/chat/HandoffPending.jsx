@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { isDesktop } from "../../shared/desktop.js";
 import { clientLabel } from "./handoff.js";
 
 function TimeLeft({ expiresAt }) {
@@ -16,6 +17,16 @@ function TimeLeft({ expiresAt }) {
       Expires in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
     </span>
   );
+}
+
+function instructions(client) {
+  const label = clientLabel(client);
+  if (!isDesktop()) {
+    return `${label} opens in the terminal where the companion runs. If it asks, sign in or approve its CodeGraph tools there. The answer appears here.`;
+  }
+  return client === "claude"
+    ? `${label} opens in a new Terminal window. Approve its CodeGraph tools there and keep the window open. The answer appears here.`
+    : `${label} is working inside CodeGraph. The answer appears here.`;
 }
 
 // Shown in place of the answer while the user's client works on the question.
@@ -36,10 +47,7 @@ export default function HandoffPending({ handoff }) {
         </p>
         <TimeLeft expiresAt={expiresAt} />
       </div>
-      <p className="mt-2">
-        {label} opens in the terminal where the companion runs. If it asks, sign in or
-        approve its CodeGraph tools there. The answer appears here.
-      </p>
+      <p className="mt-2">{instructions(client)}</p>
     </div>
   );
 }
