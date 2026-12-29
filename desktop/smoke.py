@@ -10,16 +10,17 @@ the bundled server three times. It runs the server, not the app's window.
 
 Checked: the bundle is complete and has no .env file; the server refuses requests
 without the app's secret; the dashboard loads; search uses the bundled model; a
-repository graph is still there after restarts; and closing the app's pipe or
-SIGTERM stops the server with everything it started.
+repository graph is still there after restarts; a question opens Claude Code in a
+terminal that only its asker can use, and cancelling ends both; and closing the
+app's pipe or SIGTERM stops the server with everything it started.
 
 It is safe to run on a Mac with real data, also while CodeGraph is open. All
 files go to a temporary folder that is deleted afterwards, the port is a free
 one, and the server runs in a macOS sandbox that cannot
   - read or write this user's home folder, apart from reading the app itself,
   - ask the keychain for anything,
-  - run any program but the app's own and a few system tools, so no Claude or
-    Codex, or
+  - run any program but the app's own, a few system tools and a made-up "claude"
+    in the temporary folder, so never the real Claude Code or Codex, or
   - reach the internet, a development database, Ollama or an open CodeGraph.
 
 The graph is made up. While the server is stopped, the bundled database writes it
@@ -28,6 +29,7 @@ internet access, and also ingests a small public GitHub repository.
 """
 
 import argparse
+import base64
 import contextlib
 import http.client
 import json
@@ -54,6 +56,9 @@ PORT_HELD = b"port-held\n"
 STOP_SECONDS = 60
 ORPHAN_SECONDS = 5
 INGEST_SECONDS = 900
+CLIENT_SECONDS = 60  # To check the client's sign-in and open it.
+TERMINAL_SECONDS = 15  # For an answer in the terminal, and for its end.
+EXCHANGE_SECONDS = 5  # One exchange returns what there is, so it never waits.
 ONLINE_REPOSITORY = "navdeep-G/samplemod"
 
 RESOURCES = (
@@ -86,7 +91,8 @@ SANDBOX = """
 (allow process-exec*
     (subpath (param "APP"))
     (literal "/bin/sh") (literal "/bin/bash") (literal "/bin/sleep")
-    (literal "/usr/bin/pgrep"))
+    (literal "/bin/stty") (literal "/usr/bin/pgrep")
+    (literal (param "FAKE_CLAUDE")))
 ; A sandboxed program may not run a setuid one, which ps is.
 (allow process-exec* (literal "/bin/ps") (with no-sandbox))
 
@@ -126,6 +132,42 @@ CREATE (community:Community {
 })
 CREATE (file)-[:DEFINES]->(greet), (file)-[:DEFINES]->(shout), (greet)-[:CALLS]->(shout)
 CREATE (greet)-[:IN_COMMUNITY]->(community), (shout)-[:IN_COMMUNITY]->(community)
+"""
+# Stands in for Claude Code: signed in to a subscription, and in a terminal it
+# repeats each line it reads. It uses only what the sandbox lets it run. The options
+# in its help are those the server requires of an installed Claude Code.
+FAKE_CLAUDE = r"""#!/bin/sh
+case "$*" in
+"auth status --json")
+    echo '{"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty", "subscriptionType": "pro"}'
+    exit 0 ;;
+"--help")
+    echo "--restricted --strict-mcp-config --mcp-config --tools --permission-mode"
+    echo "--disable-slash-commands --no-chrome"
+    exit 0 ;;
+"--version")
+    echo "0.0.0 (CodeGraph smoke test)"
+    exit 0 ;;
+esac
+
+# Opening /dev/tty needs a controlling terminal, not just any terminal device.
+if ! { [ -t 0 ] && [ -t 1 ] && [ -t 2 ] && (: </dev/tty) 2>/dev/null; }; then
+    echo "smoke-error: this is not a terminal"
+    exit 3
+fi
+echo "$$" >>"$HOME/fake-claude-starts"
+if [ -n "${ANTHROPIC_API_KEY-}${OPENAI_API_KEY-}" ]; then
+    echo "smoke-error: an API key reached the client"
+    exit 3
+fi
+stty sane -echo
+echo "smoke-ready"
+while IFS= read -r line; do
+    case "$line" in
+    size) echo "smoke-size:$(stty size):" ;;
+    *) echo "smoke-reply:$line:" ;;
+    esac
+done
 """
 # The options Neo4j's own neo4j.conf gives Java that it needs to run.
 JAVA_OPTIONS = (
@@ -206,6 +248,8 @@ class Sandbox:
         self.temporary = scratch / "tmp"
         for folder in (self.home, self.temporary):
             folder.mkdir()
+        self.fake_claude = self.home / ".local/bin/claude"
+        self.fake_claude_starts = self.home / "fake-claude-starts"
         # Looked up by path resolution on the way to the app; not their contents.
         ancestors = [f'(literal "{_quote(parent)}")' for parent in app.parents]
         profile = SANDBOX.format(
@@ -215,6 +259,19 @@ class Sandbox:
         )
         self.profile = scratch / "smoke.sb"
         self.profile.write_text(profile)
+
+    def install_fake_claude(self):
+        self.fake_claude.parent.mkdir(parents=True)
+        self.fake_claude.write_text(FAKE_CLAUDE)
+        self.fake_claude.chmod(0o755)
+
+    def fake_claude_pids(self):
+        """Return the process ID of every session the fake client has started."""
+
+        try:
+            return [int(pid) for pid in self.fake_claude_starts.read_text().split()]
+        except FileNotFoundError:
+            return []
 
     def start(self, command, log, environment=(), stdin=subprocess.DEVNULL, stdout=None):
         # Not $HOME, which the caller may have changed.
@@ -226,12 +283,15 @@ class Sandbox:
                     "-D", f"REAL_HOME={real_home}",
                     "-D", f"APP={self.app}",
                     "-D", f"SCRATCH={self.scratch}",
+                    "-D", f"FAKE_CLAUDE={self.fake_claude}",
                     *map(str, command),
                 ],
                 env={
                     "HOME": str(self.home),
                     "TMPDIR": str(self.temporary),
-                    "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+                    # The fake client's folder leads, because the server looks in
+                    # Homebrew's before it, where this Mac may have the real one.
+                    "PATH": f"{self.fake_claude.parent}:/usr/bin:/bin:/usr/sbin:/sbin",
                     "LANG": "en_US.UTF-8",
                     **dict(environment),
                 },
@@ -427,6 +487,130 @@ def check_status(backend):
     report("search uses the bundled model; the paid API is off and no client is paired")
 
 
+def check_claude_terminal(backend, sandbox):
+    """Ask a question through the fake client's terminal, then cancel it."""
+
+    clients = backend.json("/api/handoff/status")["desktop_clients"]
+    check(clients["claude"] == "ready", f"the fake Claude Code is {clients['claude']}, not ready")
+    # The real one, if this Mac has it, cannot run in the sandbox.
+    check(clients["codex"] in ("missing", "unknown"), f"Codex is {clients['codex']}")
+
+    asked = {"client": "claude", "repo_name": REPOSITORY, "message": "Who calls shout?"}
+    check_refused(backend, "", asked, 401, session=False)
+    answer = backend.json("/api/handoff", method="POST", body=asked)
+    question = {name: answer[name] for name in ("question_id", "poll_token")}
+    check_only_for_asker(backend, question)
+    check(not sandbox.fake_claude_pids(), "Claude Code started before the first poll")
+
+    check(_poll(backend, question) == "pending", "the question is not pending")
+    exchange(backend, question, "", "smoke-ready", CLIENT_SECONDS, starting=True)
+    pids = sandbox.fake_claude_pids()
+    check(len(pids) == 1, f"Claude Code started {len(pids)} times, not once")
+    running = descendants(backend.process.pid)
+    client = {key: name for key, name in running.items() if key[0] == pids[0]}
+    check(client, "Claude Code is not a process of the server")
+    backend.processes.update(running)
+
+    # Also sends input that must not arrive, and cancels that must not work.
+    check_only_for_asker(backend, question)
+    word = secrets.token_hex(8)
+    output = exchange(backend, question, f"{word}\r", f"smoke-reply:{word}:")
+    check("intruder" not in output, "input without the question's secrets reached the terminal")
+    for cols, rows in ((97, 31), (120, 40)):
+        # First only the size, so that it is set when the client reads the line.
+        exchange(backend, question, "", "", cols=cols, rows=rows)
+        exchange(backend, question, "size\r", f"smoke-size:{rows} {cols}:", cols=cols, rows=rows)
+    check(_poll(backend, question) == "pending", "the question is not pending")
+    check_not_paired(backend, sandbox)
+    report("a question opens Claude Code once, in a terminal only its asker can use")
+
+    backend.json("/api/handoff/cancel", method="POST", body=question)
+    for action, body in _question_requests(question):
+        check_refused(backend, action, body, 404)
+    deadline = time.monotonic() + TERMINAL_SECONDS
+    while still_running(client):
+        check(time.monotonic() < deadline, "Claude Code runs on after the question was cancelled")
+        time.sleep(0.2)
+    check(sandbox.fake_claude_pids() == pids, "Claude Code started again after the cancellation")
+    check_not_paired(backend, sandbox)
+    report("cancelling a question ends Claude Code and its terminal and leaves no pairing")
+
+
+def _poll(backend, question):
+    return backend.json("/api/handoff/poll", method="POST", body=question)["status"]
+
+
+def _question_requests(question):
+    """Yield each request about a question; the terminal's would type "intruder"."""
+
+    typed = base64.b64encode(b"intruder\r").decode("ascii")
+    yield "/poll", question
+    yield "/terminal", {**question, "cols": 80, "rows": 24, "input": typed}
+    yield "/cancel", question
+
+
+def check_only_for_asker(backend, question):
+    for action, body in _question_requests(question):
+        check_refused(backend, action, body, 401, session=False)
+        for name in question:
+            check_refused(backend, action, {**body, name: secrets.token_hex(16)}, 404)
+
+
+def check_refused(backend, action, body, expected, session=True):
+    """Check that a request is refused, with or without the app's own secret."""
+
+    wrong = {SESSION_HEADER: secrets.token_hex(32)}
+    for headers in (None,) if session else ({}, wrong):
+        path = f"/api/handoff{action}"
+        status = backend.request(path, method="POST", headers=headers, body=body)[0]
+        check(status == expected, f"{path} answered {status}, not {expected}, to a wrong request")
+
+
+def exchange(
+    backend, question, text, expected, seconds=TERMINAL_SECONDS, starting=False, cols=80, rows=24
+):
+    """Type ``text`` once, then read the terminal until it shows ``expected``."""
+
+    waiting = text.encode()
+    output = b""
+    deadline = time.monotonic() + seconds
+    while True:
+        body = {
+            **question, "cols": cols, "rows": rows,
+            "input": base64.b64encode(waiting).decode("ascii"),
+        }  # fmt: skip
+        try:
+            status, _, answer = backend.request(
+                "/api/handoff/terminal", method="POST", body=body, timeout=EXCHANGE_SECONDS
+            )
+        except socket.timeout:  # Not a TimeoutError before Python 3.10.
+            raise SmokeError("the terminal waited for output instead of answering") from None
+        # Until the client is open there may be no terminal to reach.
+        if not (starting and status == 409):
+            check(status == 200, f"/api/handoff/terminal answered {status}")
+            output += base64.b64decode(json.loads(answer)["output"], validate=True)
+            waiting = b""
+        if expected.encode() in output:
+            return output.decode("utf-8", "replace")
+        shown = output[-200:]
+        check(b"smoke-error" not in output, f"the fake Claude Code refused to run: {shown}")
+        check(time.monotonic() < deadline, f"the terminal shows {shown}, not {expected!r}")
+        time.sleep(0.1)
+
+
+def check_not_paired(backend, sandbox):
+    paired = backend.json("/api/handoff/status")["paired"]
+    check(not any(paired.values()), f"a question left a pairing: {paired}")
+    check_no_pairing_files(sandbox)
+
+
+def check_no_pairing_files(sandbox):
+    # The empty folder that clients work in may stay.
+    folder = sandbox.home / ".config/codegraph"
+    found = [str(path) for path in folder.rglob("*") if not path.is_dir()]
+    check(not found, f"the server stored pairing files: {found}")
+
+
 def read_graph(backend, repository):
     """Return a repository's nodes and edges in a fixed order."""
 
@@ -575,9 +759,11 @@ def smoke(app, scratch, repository):
         check(stored == [], f"new data already has {stored}")
 
     store_synthetic_graph(sandbox, data, log)
+    sandbox.install_fake_claude()
 
     with running(sandbox, data, log, "terminate") as backend:
         graphs = {REPOSITORY: check_synthetic_graph(backend)}
+        check_claude_terminal(backend, sandbox)
         if repository is not None:
             name, graph = ingest(backend, repository)
             graphs[name] = graph
@@ -591,11 +777,11 @@ def smoke(app, scratch, repository):
         check_status(backend)
         report(f"unchanged after a restart: {', '.join(graphs)}")
 
+    check(len(sandbox.fake_claude_pids()) == 1, "Claude Code started again after a restart")
     check_no_env_files(scratch)
+    check_no_pairing_files(sandbox)
     touched = [
-        name
-        for name in (".claude", ".claude.json", ".codex", ".config/codegraph")
-        if (sandbox.home / name).exists()
+        name for name in (".claude", ".claude.json", ".codex") if (sandbox.home / name).exists()
     ]
     check(not touched, f"the server created client settings: {touched}")
     report("no .env file or client settings were created")
