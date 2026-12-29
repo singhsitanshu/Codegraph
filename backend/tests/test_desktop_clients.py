@@ -112,7 +112,7 @@ def test_missing_broken_and_old_clients(home: Path) -> None:
     install_codex(home, "Logged in using ChatGPT", help="--json")
     install_claude(home, json.dumps(CLAUDE_SIGN_IN), help="--print")
     assert [status("codex"), status("claude")] == ["unsupported", "unsupported"]
-    install(home, "claude", "echo not json")
+    install_claude(home, "not json")
     assert status("claude") == "unknown"
 
 

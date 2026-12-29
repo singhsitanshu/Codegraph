@@ -79,6 +79,8 @@ class InstalledClient:
     environment: Mapping[str, str] = field(repr=False)
     credential_store: str | None = None
     """Where Codex keeps its sign-in."""
+    file: tuple[str, int, int] | None = None
+    """Which file the binary is, so that an update or a replacement is noticed."""
 
 
 class ClientNotReady(Exception):
@@ -105,15 +107,17 @@ async def require_ready(client: str) -> InstalledClient:
         raise ClientNotReady("missing")
     environment = desktop_environment(os.environ, [str(Path(binary).parent), *_folders()])
     try:
+        file = _identify(binary)
+        await _require_options(client, binary, environment)
+        # Last, so that as little time as possible passes before a launch.
         store = None
         if client == "codex":
             store = await _codex_store(binary, environment)
         else:
             await _require_claude_subscription(binary, environment)
-        await _require_options(client, binary, environment)
     except (OSError, TimeoutError):
         raise ClientNotReady("unknown") from None
-    return InstalledClient(client, binary, environment, store)
+    return InstalledClient(client, binary, environment, store, file)
 
 
 # --- Finding a client ---
@@ -143,6 +147,12 @@ def find_client(client: str) -> str | None:
         if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
     return None
+
+
+def _identify(binary: str) -> tuple[str, int, int]:
+    # Homebrew and the clients' own updaters point a link at another file.
+    status = os.stat(binary)
+    return os.path.realpath(binary), status.st_ino, status.st_mtime_ns
 
 
 # --- Asking it ---

@@ -161,9 +161,12 @@ class DesktopLauncher:
         name = CLIENT_NAMES[installed.client]
         answer = self._run_codex if installed.client == "codex" else self._run_claude
         environment = {**installed.environment, TOKEN_VARIABLES[installed.client]: token}
-        if not question.is_open:
-            return
         try:
+            refusal = await self._recheck(question, installed)
+            if refusal is not None:
+                question.fail(refusal)
+            if not question.is_open:
+                return
             url = f"http://127.0.0.1:{os.environ['CODEGRAPH_PORT']}/mcp"
             reason = await answer(question, installed, url, environment)
             if question.is_open:
@@ -172,6 +175,32 @@ class DesktopLauncher:
             # The error itself may quote the command.
             logger.error("%s could not run: %s", name, type(exc).__name__)
             question.fail(f"{name} could not be started. Try again")
+
+    async def _recheck(self, question: Question, installed: InstalledClient) -> str | None:
+        """Check the client again just before it starts, and return why it must not.
+
+        The page can poll long after it asked. Stops checking if the question ends.
+        """
+
+        client = installed.client
+        check = asyncio.create_task(require_ready(client))
+        ended = asyncio.create_task(question.ended.wait())
+        try:
+            await asyncio.wait((check, ended), return_when=asyncio.FIRST_COMPLETED)
+            if not question.is_open:
+                return None
+            current = await check
+        except ClientNotReady as exc:
+            self._statuses[client] = (time.monotonic(), exc.status)
+            return _refusal(client, exc.status)
+        finally:
+            check.cancel()
+            ended.cancel()
+            # Also waits until the command it ran is stopped.
+            await asyncio.gather(check, ended, return_exceptions=True)
+        if current != installed:
+            return f"{CLIENT_NAMES[client]} or its sign-in changed. Ask again"
+        return None
 
     async def _describe_exit(self, client: Client) -> str:
         """Say what to do about a client that exited without an answer or a reason."""
