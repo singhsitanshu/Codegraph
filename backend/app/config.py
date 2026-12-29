@@ -8,6 +8,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
+def is_desktop() -> bool:
+    """Return whether the desktop app started this process."""
+
+    return os.environ.get("CODEGRAPH_DESKTOP") == "1"
+
+
 class Settings(BaseSettings):
     """Application configuration loaded from environment variables and `.env`."""
 

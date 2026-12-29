@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.agent import routes as agent_routes
-from app.config import settings
+from app.config import is_desktop, settings
 from app.database.driver import close_neo4j_driver
 from app.graph import routes as graph_routes
 from app.graph.schema import initialize_database
@@ -36,7 +36,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
     try:
         await initialize_database()
-        if not graph_routes.is_desktop():
+        if not is_desktop():
             await delete_all_repository_graphs()
         async with mcp_endpoint.run():
             yield

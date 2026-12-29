@@ -334,6 +334,7 @@ def test_environment_holds_only_the_desktop_settings(backend: Backend) -> None:
     assert "LANGSMITH_TRACING" not in environment
     expected = {
         "CODEGRAPH_DESKTOP": "1",
+        "CODEGRAPH_PORT": str(backend.port),
         "SETTINGS_ENV_FILE": "",
         "ENABLE_PAID_API": "false",
         "CORS_ORIGINS": json.dumps([backend.url]),
@@ -397,7 +398,7 @@ def test_only_exact_bearer_paths_skip_the_session(backend: Backend) -> None:
         assert client.post("/mcp").status_code == 200
         assert client.post("/api/handoff/companion/start").status_code in (404, 405)
         assert client.post("/mcp", headers={"Host": "evil.example"}).status_code == 403
-        for path in ("/mcp/", "/mcp/x", "/mcpx", "/api/handoff", "/api/handoff/companion/a/b"):
+        for path in ("/mcp/", "/mcp/x", "/mcpx", "/api/handoff", "/api/handoff/terminal", "/api/handoff/companion/a/b"):
             assert client.post(path).status_code == 401
 
 

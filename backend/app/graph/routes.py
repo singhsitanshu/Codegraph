@@ -1,11 +1,11 @@
 """HTTP endpoints for viewing and deleting repository graphs."""
 
-import os
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, StringConstraints
 
+from app.config import is_desktop
 from app.database.errors import Neo4jFailureDetails
 from app.graph.queries import fetch_file_excerpt, fetch_node_code, fetch_repository_names
 from app.graph.view import fetch_graph_view
@@ -36,12 +36,6 @@ REPOSITORY_DELETION_FAILURES = Neo4jFailureDetails(
     unavailable="Neo4j is unavailable during repository deletion",
     failure="Neo4j repository deletion failed",
 )
-
-
-def is_desktop() -> bool:
-    """Return whether the desktop app started this process."""
-
-    return os.environ.get("CODEGRAPH_DESKTOP") == "1"
 
 
 def require_desktop() -> None:

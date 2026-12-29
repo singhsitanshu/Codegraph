@@ -175,6 +175,8 @@ def base_environment(
     }
     return kept | {
         "CODEGRAPH_DESKTOP": "1",
+        # Where the clients that answer questions reach the MCP endpoint.
+        "CODEGRAPH_PORT": str(port),
         "SETTINGS_ENV_FILE": "",
         "ENABLE_PAID_API": "false",
         "CORS_ORIGINS": json.dumps([f"http://{HOST}:{port}"]),
