@@ -7,7 +7,6 @@ import {
   API_CHAT,
   cancelWarning,
   clientLabel,
-  closedAdvice,
   isCompanionLost,
   runHandoff,
 } from "./handoff.js";
@@ -169,19 +168,12 @@ export default function useChat() {
           accumulated = usesApi ? "Response stopped." : "Question stopped.";
         }
       } else {
-        const hasClosed = isDesktop() && error.isClientGone;
-        const message = hasClosed
-          ? `${label} closed before it answered`
-          : error instanceof Error
-            ? error.message
-            : "Chat request failed";
+        const message = error instanceof Error ? error.message : "Chat request failed";
         setChatError(message);
         if (!accumulated) {
           accumulated = usesApi
             ? `${label} request failed: ${message}`
-            : hasClosed
-              ? closedAdvice(selected)
-              : `${label} did not answer: ${message}`;
+            : `${label} did not answer: ${message}`;
         }
         if (isDesktop()) {
           // It may have been signed out or removed. The panel then says so.
