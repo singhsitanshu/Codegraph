@@ -7,7 +7,8 @@ import Darwin
 import Security
 import WebKit
 
-// Fixed, because paired clients keep the MCP address in their settings.
+// Fixed, so the dashboard and the clients the server starts have one known address.
+// build-app.sh reads it from here.
 let serverPort: UInt16 = 48737
 let serverOrigin = "http://127.0.0.1:\(serverPort)"
 let sessionHeader = "X-CodeGraph-Session"
@@ -285,80 +286,6 @@ final class RefuseRedirects: NSObject, URLSessionTaskDelegate {
     ) {
         completionHandler(nil)
     }
-}
-
-// MARK: - Agents
-
-/// A coding client that answers questions in the user's own Terminal and account.
-enum Agent: String, CaseIterable {
-    case codex
-    case claude
-
-    var label: String {
-        switch self {
-        case .codex: "Codex"
-        case .claude: "Claude Code"
-        }
-    }
-
-    var provider: String {
-        switch self {
-        case .codex: "OpenAI"
-        case .claude: "Anthropic"
-        }
-    }
-
-    /// The Terminal script that pairs the client and waits for questions. Terminal
-    /// runs it from a login shell, so it finds clients on the user's own PATH.
-    func script(helper: String) -> String {
-        """
-        #!/bin/sh
-        rm -f -- "$0"
-        export SETTINGS_ENV_FILE=''
-        helper=\(shellQuoted(helper))
-        echo 'Pairing \(label) with CodeGraph...'
-        if ! "$helper" pairing pair \(rawValue) --port \(serverPort) >/dev/null; then
-            echo
-            echo '\(label) was not connected.'
-            echo 'If it is set up for another CodeGraph server, remove that pairing with the'
-            echo 'command below, then choose \(label) in the Agents menu again.'
-            printf '\\n  %s pairing revoke \(rawValue)\\n\\n' \(shellQuoted(shellQuoted(helper)))
-            exit 1
-        fi
-        exec "$helper" pairing connect \(rawValue) --port \(serverPort)
-
-        """
-    }
-
-    @MainActor
-    func openInTerminal() async throws {
-        let helper = try Server.executable().path
-        guard
-            let terminal = NSWorkspace.shared.urlForApplication(
-                withBundleIdentifier: "com.apple.Terminal")
-        else { throw ShellError(message: "Terminal could not be found on this Mac.") }
-
-        // Opening a file needs no permission to control Terminal. The script holds no
-        // secret and removes itself.
-        let file = FileManager.default.temporaryDirectory
-            .appending(path: "CodeGraph-\(rawValue)-\(UUID().uuidString).command")
-        guard
-            FileManager.default.createFile(
-                atPath: file.path, contents: Data(script(helper: helper).utf8),
-                attributes: [.posixPermissions: 0o700])
-        else { throw ShellError(message: "The Terminal script could not be created.") }
-        do {
-            _ = try await NSWorkspace.shared.open(
-                [file], withApplicationAt: terminal, configuration: .init())
-        } catch {
-            try? FileManager.default.removeItem(at: file)
-            throw error
-        }
-    }
-}
-
-func shellQuoted(_ text: String) -> String {
-    "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
 }
 
 // MARK: - Dashboard
@@ -650,7 +577,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.dashboard = dashboard
         window.contentView = dashboard.view
         window.makeFirstResponder(dashboard.view)
-        window.toolbar?.validateVisibleItems()
         dashboard.load()
     }
 
@@ -664,7 +590,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.attachedSheet.map { window.endSheet($0) }
         dashboard = nil
         window.contentView = statusView
-        window.toolbar?.validateVisibleItems()
     }
 
     @objc private func reloadDashboard() {
@@ -673,49 +598,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func showLogs() {
         NSWorkspace.shared.activateFileViewerSelecting([server.logFile])
-    }
-
-    // MARK: Agents
-
-    @objc private func connectCodex() { connect(.codex) }
-    @objc private func connectClaude() { connect(.claude) }
-
-    private func connect(_ agent: Agent) {
-        guard dashboard != nil, window.attachedSheet == nil else { return }
-        let alert = NSAlert()
-        alert.messageText = "Connect \(agent.label)?"
-        alert.informativeText = """
-            This opens Terminal, adds CodeGraph to \(agent.label)'s MCP servers and replaces \
-            any earlier pairing. Enter the setup code it prints in the dashboard, and keep \
-            that Terminal window open.
-
-            \(agent.label) then opens there for each question you ask. It sends the code it \
-            reads to \(agent.provider) under your own account and counts toward your plan \
-            or billing.
-            """
-        alert.addButton(withTitle: "Open Terminal")
-        alert.addButton(withTitle: "Cancel")
-        Task {
-            guard await alert.beginSheetModal(for: window) == .alertFirstButtonReturn,
-                dashboard != nil
-            else { return }
-            do {
-                try await agent.openInTerminal()
-            } catch {
-                let failure = NSAlert()
-                failure.alertStyle = .warning
-                failure.messageText = "\(agent.label) could not be opened"
-                failure.informativeText = error.localizedDescription
-                await failure.beginSheetModal(for: window)
-            }
-        }
-    }
-
-    private func action(for agent: Agent) -> Selector {
-        switch agent {
-        case .codex: #selector(connectCodex)
-        case .claude: #selector(connectClaude)
-        }
     }
 
     // MARK: Window and menus
@@ -735,13 +617,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusView = StatusView(
             target: self, retry: #selector(start), showLogs: #selector(showLogs))
         window.contentView = statusView
-
-        let toolbar = NSToolbar(identifier: "Main")
-        toolbar.delegate = self
-        toolbar.displayMode = .iconAndLabel
-        toolbar.allowsUserCustomization = false
-        window.toolbar = toolbar
-        window.toolbarStyle = .unified
         window.center()
         window.makeKeyAndOrderFront(nil)
     }
@@ -800,9 +675,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     "Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f",
                     [.command, .control]),
             ])
-        _ = add(
-            "Agents",
-            Agent.allCases.map { item("Connect \($0.label)…", action(for: $0), target: self) })
         NSApp.windowsMenu = add(
             "Window",
             [
@@ -813,43 +685,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.helpMenu = add("Help", [item("Show Logs", #selector(showLogs), target: self)])
         return menu
     }
-
-    private func isEnabled(_ action: Selector?) -> Bool {
-        switch action {
-        case #selector(connectCodex), #selector(connectClaude), #selector(reloadDashboard):
-            dashboard != nil && window.attachedSheet == nil
-        default: true
-        }
-    }
 }
 
-extension AppDelegate: NSMenuItemValidation, NSToolbarItemValidation {
-    func validateMenuItem(_ item: NSMenuItem) -> Bool { isEnabled(item.action) }
-    func validateToolbarItem(_ item: NSToolbarItem) -> Bool { isEnabled(item.action) }
-}
-
-extension AppDelegate: NSToolbarDelegate {
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace] + Agent.allCases.map { .init($0.rawValue) }
-    }
-
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar)
-    }
-
-    func toolbar(
-        _ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
-        willBeInsertedIntoToolbar flag: Bool
-    ) -> NSToolbarItem? {
-        guard let agent = Agent(rawValue: identifier.rawValue) else { return nil }
-        let item = NSToolbarItem(itemIdentifier: identifier)
-        item.label = agent.label
-        item.toolTip = "Connect \(agent.label) in Terminal"
-        item.image = NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)
-        item.isBordered = true
-        item.target = self
-        item.action = action(for: agent)
-        return item
+extension AppDelegate: NSMenuItemValidation {
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action != #selector(reloadDashboard)
+            || (dashboard != nil && window.attachedSheet == nil)
     }
 }
 
