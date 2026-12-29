@@ -86,6 +86,13 @@ class Terminal:
         self._read_more()
         return output
 
+    def has_output(self) -> bool:
+        """Report whether anything printed still waits for the page."""
+
+        if not self._closed:
+            self._read()
+        return bool(self._output)
+
     async def close(self) -> None:
         """End the program and everything it started, and free the terminal."""
 

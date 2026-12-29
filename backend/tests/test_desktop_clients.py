@@ -9,7 +9,11 @@ from pathlib import Path
 import pytest
 
 from app import desktop_clients
-from app.client_launch import codex_exec_arguments, desktop_environment
+from app.client_launch import (
+    claude_terminal_arguments,
+    codex_exec_arguments,
+    desktop_environment,
+)
 
 
 CLAUDE_SIGN_IN = {
@@ -146,6 +150,19 @@ def test_clients_are_found_in_the_usual_folders(home: Path) -> None:
     assert "v22.0.0" in str(desktop_clients.find_client("codex"))
 
 
+def test_a_client_in_a_closed_folder_is_skipped(home: Path) -> None:
+    hidden = install(home, "codex", "", "closed/bin")
+    (home / "system").mkdir()
+    (home / "system/codex").symlink_to(hidden)
+    (home / "closed").chmod(0)
+    try:
+        assert status("codex") == "missing"
+        expected = install(home, "codex", "")
+        assert desktop_clients.find_client("codex") == str(expected)
+    finally:
+        (home / "closed").chmod(0o700)
+
+
 def test_the_environment_has_no_other_sign_in_and_keeps_proxies_away() -> None:
     environment = desktop_environment(
         {
@@ -171,5 +188,32 @@ def test_codex_is_started_without_the_users_settings_or_a_shell() -> None:
     assert 'approval_policy="never"' in settings
     assert 'cli_auth_credentials_store="keyring"' in settings
     assert 'mcp_servers.codegraph.url="http://127.0.0.1:1/mcp"' in settings
+    assert 'model_provider="openai"' in settings
+    assert 'mcp_servers.codegraph.bearer_token_env_var="CODEGRAPH_CODEX_TOKEN"' in settings
+    assert 'mcp_servers.codegraph.default_tools_approval_mode="approve"' in settings
+    assert {setting.split(".")[1] for setting in settings if setting.startswith("mcp_")} == {
+        "codegraph"
+    }
+    assert arguments[arguments.index("--web-search") + 1] == "disabled"
+    assert "--no-subagents" in arguments
     disabled = {arguments[i + 1] for i, name in enumerate(arguments) if name == "--disable"}
     assert {"shell_tool", "unified_exec", "apps", "plugins"} <= disabled
+
+
+def test_claude_is_started_interactively_with_only_our_server() -> None:
+    arguments = claude_terminal_arguments("http://127.0.0.1:1/mcp")
+    server = {
+        "type": "http",
+        "url": "http://127.0.0.1:1/mcp",
+        # Claude Code itself fills in the token from its environment.
+        "headers": {"Authorization": "Bearer ${CODEGRAPH_CLAUDE_TOKEN}"},
+    }
+    assert json.loads(arguments[arguments.index("--mcp-config") + 1]) == {
+        "mcpServers": {"codegraph": server}
+    }
+    assert {"--restricted", "--strict-mcp-config", "--disable-slash-commands"} <= set(arguments)
+    assert arguments[arguments.index("--tools") + 1] == "ToolSearch"
+    # Last, because the prompt follows.
+    assert arguments[-2:] == ["--permission-mode", "manual"]
+    for option in ("-p", "--print", "--allowedTools", "--dangerously-skip-permissions"):
+        assert option not in arguments

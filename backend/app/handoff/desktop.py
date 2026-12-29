@@ -8,6 +8,7 @@ soon as the question is answered, cancelled or expired, or the app quits.
 """
 
 import asyncio
+import json
 import logging
 import os
 import secrets
@@ -41,11 +42,34 @@ logger = logging.getLogger(__name__)
 STATUS_SECONDS = 10
 """How long a sign-in status is reported without asking the client again."""
 
+LAST_OUTPUT_SECONDS = 1
+"""How long the page has to collect what a client printed before it exited."""
+_EXIT_CHECK_SECONDS = 0.05
+_MAX_EVENT_BYTES = 64 * 1024
+
 _CLIENTS: tuple[Client, ...] = ("codex", "claude")
 _SIGN_IN = {
     "codex": "Run `codex login` in Terminal and sign in with ChatGPT",
     "claude": "Run `claude auth login` in Terminal and sign in with your Claude subscription",
 }
+
+
+# What Codex says when it gives up, and what to tell the user instead. Its own
+# words can quote the request, so they are never passed on.
+_CODEX_FAILURES = (
+    (
+        ("usage limit",),
+        "Codex has reached the usage limit of your ChatGPT plan. Try again later",
+    ),
+    (
+        ("401 unauthorized", "access token could not be refreshed", "sign in again"),
+        f"Codex needs you to sign in again. {_SIGN_IN['codex']}",
+    ),
+    (
+        ("high demand", "stream disconnected", "error sending request", "timed out", "status 5"),
+        "Codex could not reach OpenAI. Check your connection, then ask again",
+    ),
+)
 
 
 def _refusal(client: Client, status: ClientStatus) -> str:
@@ -141,28 +165,41 @@ class DesktopLauncher:
             return
         try:
             url = f"http://127.0.0.1:{os.environ['CODEGRAPH_PORT']}/mcp"
-            await answer(question, installed, url, environment)
-            # Changes nothing if the question is over, which is why it was stopped.
-            question.fail(f"{name} closed before it submitted an answer")
+            reason = await answer(question, installed, url, environment)
+            if question.is_open:
+                question.fail(reason or await self._describe_exit(installed.client))
         except Exception as exc:
             # The error itself may quote the command.
             logger.error("%s could not run: %s", name, type(exc).__name__)
-            question.fail(f"{name} could not be started")
+            question.fail(f"{name} could not be started. Try again")
+
+    async def _describe_exit(self, client: Client) -> str:
+        """Say what to do about a client that exited without an answer or a reason."""
+
+        # The sign-in may have ended since the question was asked.
+        status = await client_status(client)
+        self._statuses[client] = (time.monotonic(), status)
+        if status in ("missing", "signed_out", "unsupported"):
+            return _refusal(client, status)
+        return (
+            f"{CLIENT_NAMES[client]} closed before it submitted an answer. Ask again. If it "
+            f"keeps closing, run `{client}` in Terminal to see why"
+        )
 
     async def _run_codex(
         self, question: Question, installed: InstalledClient, url: str, environment: dict[str, str]
-    ) -> None:
+    ) -> str | None:
         process = await asyncio.create_subprocess_exec(
             installed.binary,
             *codex_exec_arguments(url, installed.credential_store or "file"),
             stdin=subprocess.PIPE,
-            # It repeats the source code it was given, so nothing is kept.
-            stdout=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             cwd=pairing.workspace(),
             env=environment,
             start_new_session=True,
         )
+        failure = asyncio.create_task(_read_codex_failure(process.stdout))
         try:
             with suppress(BrokenPipeError, ConnectionResetError):
                 process.stdin.write(question_prompt(question.id).encode())
@@ -170,11 +207,13 @@ class DesktopLauncher:
             process.stdin.close()
             await _wait_for_end(question, process)
         finally:
+            # Something it started could otherwise keep its output open.
             await stop_process(process)
+        return await failure
 
     async def _run_claude(
         self, question: Question, installed: InstalledClient, url: str, environment: dict[str, str]
-    ) -> None:
+    ) -> str | None:
         command = [
             installed.binary,
             *claude_terminal_arguments(url),
@@ -184,20 +223,52 @@ class DesktopLauncher:
         self._terminals[question.id] = terminal
         try:
             await _wait_for_end(question, terminal.process)
+            deadline = time.monotonic() + LAST_OUTPUT_SECONDS
+            while question.is_open and terminal.has_output() and time.monotonic() < deadline:
+                await asyncio.sleep(_EXIT_CHECK_SECONDS)
         finally:
             del self._terminals[question.id]
             await terminal.close()
+        return None
 
 
 async def _wait_for_end(question: Question, process: asyncio.subprocess.Process) -> None:
     """Wait until the question is over or its client has exited."""
 
-    waits = [asyncio.create_task(wait) for wait in (question.ended.wait(), process.wait())]
+    # Not process.wait(), which can also wait for the end of the output.
+    while question.is_open and process.returncode is None:
+        with suppress(TimeoutError):
+            await asyncio.wait_for(question.ended.wait(), _EXIT_CHECK_SECONDS)
+
+
+async def _read_codex_failure(output: asyncio.StreamReader) -> str | None:
+    """Read Codex's events to the end and return the reason to show if it gave up.
+
+    The events repeat source code and answers. Nothing else of them is kept.
+    """
+
+    reason = None
+    line = b""
+    while chunk := await output.read(_MAX_EVENT_BYTES):
+        *lines, rest = (line + chunk).split(b"\n")
+        for event in lines:
+            reason = _codex_failure(event) or reason
+        # A longer event is no failure. What is left of it is not JSON either.
+        line = rest if len(rest) <= _MAX_EVENT_BYTES else b""
+    return reason
+
+
+def _codex_failure(event: bytes) -> str | None:
+    if not event.startswith(b'{"type":"turn.failed"'):
+        return None
     try:
-        await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
-    finally:
-        for wait in waits:
-            wait.cancel()
+        message = json.loads(event)["error"]["message"].lower()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return next(
+        (advice for words, advice in _CODEX_FAILURES if any(word in message for word in words)),
+        None,
+    )
 
 
 launcher = DesktopLauncher(questions)

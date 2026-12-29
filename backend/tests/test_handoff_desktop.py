@@ -12,6 +12,7 @@ import socket
 import sys
 import time
 from collections.abc import Callable, Coroutine
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +42,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 name, args, home = Path(sys.argv[0]).name, sys.argv[1:], Path(os.environ["HOME"])
-OPTIONS = """--ignore-user-config --ignore-rules --ephemeral --web-search --no-subagents
+OPTIONS = """--ignore-user-config --ignore-rules --ephemeral --json --web-search --no-subagents
     --disable --restricted --strict-mcp-config --tools --permission-mode"""
 if "--help" in args:
     sys.exit(print(OPTIONS))
@@ -77,7 +78,7 @@ def call(tool, **arguments):
 
 mode = (home / "mode").read_text() if (home / "mode").exists() else "answer"
 if mode == "exit":
-    child.kill()
+    print("last words" if name == "claude" else (home / "events").read_text(), flush=True)
     sys.exit(3)
 if mode == "hang":
     time.sleep(600)
@@ -134,7 +135,7 @@ def run(
             monkeypatch.setenv("CODEGRAPH_PORT", str(port))
             guard = DesktopGuard(main.app, SESSION, port)
             server = uvicorn.Server(uvicorn.Config(guard, log_config=None, access_log=False))
-            server.capture_signals = lambda: __import__("contextlib").nullcontext()
+            server.capture_signals = nullcontext
             serving = asyncio.create_task(server.serve([listener]))
             while not server.started:
                 await asyncio.sleep(0.01)
@@ -259,6 +260,7 @@ def test_codex_answers_after_the_first_poll(home: Path, run: Callable) -> None:
             assert len(sessions(home)) == count - 1
             response = await answer(window, question)
             assert response.json()["response"] == "answer of codex"
+            assert "--json" in sessions(home)[-1]["args"]
             session = sessions(home)[-1]
             await stopped(session)
             token = session["env"]["CODEGRAPH_CODEX_TOKEN"]
@@ -313,7 +315,7 @@ def test_the_terminal_takes_the_size_of_the_page(run: Callable) -> None:
         assert b"size 101 37" in output
         response = await answer(window, question)
         assert (response.status_code, response.json()["detail"]) == (
-            409, "Claude Code closed before it submitted an answer",
+            409, f"Claude Code {CLOSED} If it keeps closing, run `claude` in Terminal to see why",
         )  # fmt: skip
 
     run(scenario)
@@ -330,6 +332,10 @@ def test_clients_stop_with_their_question(
     async def scenario(window: httpx2.AsyncClient) -> None:
         question = await asked(window, client)
         [session] = await started(home)
+        token = session["env"][f"CODEGRAPH_{client.upper()}_TOKEN"]
+        bearer = {"Authorization": f"Bearer {token}"}
+        # Accepted, though the request itself makes no sense.
+        assert (await window.post("/mcp", headers=bearer)).status_code not in (401, 403)
         assert (await ask(window, client)).status_code == 409
         if how == "shutdown":
             return
@@ -338,6 +344,7 @@ def test_clients_stop_with_their_question(
         else:
             questions._questions[question["question_id"]].expires_at = 0
             questions.remove_expired()
+        assert (await window.post("/mcp", headers=bearer)).status_code == 401
         await stopped(session)
         # The next question is not held up.
         await asked(window, client)
@@ -362,18 +369,78 @@ def test_a_question_that_was_never_polled_starts_nothing(home: Path, run: Callab
     assert sessions(home) == []
 
 
-def test_a_client_that_exits_fails_its_question_once(home: Path, run: Callable) -> None:
+SECRET = "source code or a token"
+CLOSED = "closed before it submitted an answer. Ask again."
+
+
+@pytest.mark.parametrize(
+    ("message", "advice"),
+    [
+        (f"You’ve hit your usage limit. {SECRET}", "usage limit of your ChatGPT plan"),
+        (f"unexpected status 401 Unauthorized: {SECRET}", "sign in again. Run `codex login`"),
+        (f"Your access token could not be refreshed {SECRET}", "sign in again"),
+        (f"stream disconnected before completion: {SECRET}", "could not reach OpenAI"),
+        (f"something new: {SECRET}", CLOSED),
+        (None, CLOSED),
+    ],
+)
+def test_a_codex_that_gives_up_leads_to_advice_without_its_words(
+    home: Path, run: Callable, caplog: pytest.LogCaptureFixture, message: str | None, advice: str
+) -> None:
+    (home / "mode").write_text("exit")
+    events = [{"type": "item.completed", "text": "usage limit " * 20_000}, {"type": "error"}]
+    if message:
+        events.append({"type": "turn.failed", "error": {"message": message}})
+    (home / "events").write_text(
+        "\n".join(json.dumps(event, separators=(",", ":")) for event in events)
+    )
+
+    async def scenario(window: httpx2.AsyncClient) -> None:
+        response = await answer(window, await asked(window, "codex"))
+        assert response.status_code == 409
+        assert advice in response.json()["detail"]
+        assert SECRET not in response.text
+
+    run(scenario)
+    [session] = sessions(home)
+    assert not any(runs(pid) for pid in session["pids"])
+    assert SECRET not in caplog.text
+
+
+def test_the_page_gets_what_claude_printed_last(home: Path, run: Callable) -> None:
     (home / "mode").write_text("exit")
 
     async def scenario(window: httpx2.AsyncClient) -> None:
-        for client, name in (("codex", "Codex"), ("claude", "Claude Code")):
-            question = await asked(window, client)
-            response = await answer(window, question)
-            assert response.status_code == 409
-            assert response.json() == {"detail": f"{name} closed before it submitted an answer"}
+        question = await asked(window, "claude")
+        [session] = await started(home)
+        await asyncio.sleep(0.3)
+        assert b"last words" in await exchange(window, question)
+        response = await answer(window, question)
+        assert response.status_code == 409
+        assert response.json()["detail"].startswith(f"Claude Code {CLOSED}")
+        assert "last words" not in response.text
+        await stopped(session)
+
+        # A page that no longer looks holds nothing up.
+        response = await answer(window, await asked(window, "claude"))
+        assert response.status_code == 409
 
     run(scenario)
     assert len(sessions(home)) == 2
+
+
+def test_an_ended_sign_in_is_named_when_the_client_exits(home: Path, run: Callable) -> None:
+    (home / "mode").write_text("exit")
+
+    async def scenario(window: httpx2.AsyncClient) -> None:
+        question = await asked(window, "claude")
+        (home / "claude-status").write_text(json.dumps(CLAUDE_STATUS | {"loggedIn": False}))
+        response = await answer(window, question)
+        assert "Claude Code is not signed in" in response.json()["detail"]
+        report = (await window.get("/api/handoff/status")).json()
+        assert report["desktop_clients"]["claude"] == "signed_out"
+
+    run(scenario)
 
 
 def test_an_unread_terminal_pauses_its_client_and_can_still_be_stopped(

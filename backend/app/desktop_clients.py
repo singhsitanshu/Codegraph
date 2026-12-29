@@ -57,6 +57,7 @@ _NEEDED_OPTIONS = {
             "--ignore-user-config",
             "--ignore-rules",
             "--ephemeral",
+            "--json",
             "--web-search",
             "--no-subagents",
             "--disable",
@@ -137,9 +138,10 @@ def find_client(client: str) -> str | None:
 
     path = [folder for folder in os.environ.get("PATH", "").split(":") if folder.startswith("/")]
     for folder in (*path, *_folders()):
-        candidate = Path(folder) / client
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return str(candidate)
+        candidate = os.path.join(folder, client)
+        # Unlike Path.is_file, this is also false for what may not be looked at.
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
     return None
 
 

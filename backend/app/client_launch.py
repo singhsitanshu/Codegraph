@@ -180,6 +180,7 @@ def codex_exec_arguments(url: str, credential_store: str) -> list[str]:
         "--ignore-user-config",
         "--ignore-rules",
         "--ephemeral",
+        "--json",
         "--skip-git-repo-check",
         "--sandbox", "read-only",
         "--web-search", "disabled",
