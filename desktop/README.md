@@ -1,6 +1,6 @@
 # CodeGraph for macOS
 
-CodeGraph.app puts the dashboard, the API, the graph database, and a local embedding model in one Mac app. **Using the built app needs no Docker, Ollama, Python, Node, or Java.** To ask questions, you also need your own Codex or Claude Code.
+CodeGraph.app puts the dashboard, the API, the graph database, and a local embedding model in one Mac app. **Using the built app needs no Docker, Ollama, Python, Node, or Java.** To ask questions, you also need your own Codex or Claude Code, installed and signed in.
 
 You build the app yourself, for use on your own Mac. There is no download, and the build [must not be redistributed as it is](#signing-and-redistribution).
 
@@ -36,25 +36,28 @@ The first build downloads Neo4j, a Java runtime, llama.cpp, and the embedding mo
 
 1. **Open CodeGraph.** The first start can take a minute. The app needs port `48737` and starts everything else itself.
 2. **Ingest a repository.** Enter a public GitHub repository, such as `psf/requests`, and select **Ingest**. It then stays listed under **On this Mac**, so you can open it again without ingesting. Ingest it again to pick up new commits.
-3. **Connect a client**, as described below, and ask questions.
+3. **Ask a question** with Codex or Claude Code, as described below.
 
 Closing the window quits the app and stops its database and model.
 
-### Connect Codex or Claude Code
+### Ask with Codex or Claude Code
 
-Install [Codex](https://developers.openai.com/codex/) or [Claude Code](https://code.claude.com/docs/en/overview) first. The app does not include either one.
+Install [Codex](https://developers.openai.com/codex/) or [Claude Code](https://code.claude.com/docs/en/overview) first, and sign in once in Terminal with your own plan: `codex login` or `claude auth login`. The app does not include either one, and never asks for your sign-in.
 
-1. In the **Agents** menu, choose **Connect Codex…** or **Connect Claude Code…**. The toolbar has the same two buttons.
-2. Select **Open Terminal**. A Terminal window pairs the client and prints a setup code. Pairing adds a `codegraph` MCP server to the client's user settings and replaces its earlier pairing token.
-3. In the dashboard, choose the same client under **Answer with**, enter the code, and select **Connect**. The code works once and expires after five minutes.
-4. Keep the Terminal window open. Write a question and select **Open in Codex** or **Open in Claude Code**.
-5. The client opens in that Terminal window. Sign in if it asks, and answer its permission prompts. Its answer appears in the dashboard.
+There is nothing to connect. CodeGraph checks by itself whether each client is installed and signed in. Choose one, write a question, and send it. CodeGraph then starts the client for that question:
 
-Reopening the app or reloading the dashboard needs a new connection. Press Ctrl-C in the old Terminal window if it is still connected, then repeat steps 1 to 3.
+| Client | How it runs |
+| --- | --- |
+| **Codex** | In the background, with no window |
+| **Claude Code** | In a Terminal window that opens for each question. Answer its permission prompts there |
+
+The answer appears in the dashboard either way. You need no setup code, no copied command or prompt, and no Terminal window left waiting. CodeGraph adds no MCP server to the client's settings.
 
 ### Approvals and billing
 
-- **You approve what the client does.** CodeGraph never answers permission prompts. Allow CodeGraph's own tools, and refuse anything else unless you are sure you want it. The client starts with fewer tools, but that relies on its own options and is not a sandbox enforced by CodeGraph.
+- **You approve what Claude Code does.** CodeGraph never answers its permission prompts. Allow CodeGraph's own tools, and refuse anything else unless you are sure you want it.
+- **Codex runs out of sight.** It has no window to ask you in, so send it only questions you are happy to have answered unattended.
+- **Each client has limits, not a sandbox by CodeGraph.** It starts with fewer tools, but that relies on its own options and is not a sandbox enforced by CodeGraph.
 - **Questions use your account with OpenAI or Anthropic.** Plan limits and charges apply. If the client is signed in with an API key, or has one saved, questions may be billed at API rates. Check with `codex login status` or `claude auth status`.
 - **The client sends its provider your question and the source code it reads.** Check your account's data settings before asking about sensitive code.
 
@@ -92,7 +95,7 @@ The app has no GitHub token setting. It can therefore ingest **only public repos
 | --- | --- |
 | `~/Library/Application Support/CodeGraph/v1` | Graphs, stored source code, embeddings, and the database's logs and password |
 | `~/Library/Logs/CodeGraph` | Logs of the current and previous start |
-| `~/.config/codegraph` | Pairing tokens and the clients' workspace, shared with developer mode |
+| `~/.config/codegraph` | Pairing tokens from developer mode or an earlier version of the app, and the clients' workspace |
 
 - **Repositories are kept** when you quit, restart, or rebuild the app. They stay until you select **Delete** in the dashboard or ingest them again, which replaces them.
 - **Deleting a repository is not secure erasure.** Its vectors can remain in the embedding cache, and parts of its data in the database's files until they are overwritten.
@@ -101,21 +104,22 @@ The app has no GitHub token setting. It can therefore ingest **only public repos
 
 ### Remove everything
 
-Stop the client's Terminal window with Ctrl-C. Then revoke each client you paired, using the path where you keep the app:
+Quit CodeGraph, then delete the app and the first two folders above. Delete `~/.config/codegraph` too if you do not use developer mode.
+
+Earlier versions of the app added a `codegraph` MCP server to the client's settings. If you connected a client that way, remove it before you delete the app, using the path where you keep it:
 
 ```bash
 /Applications/CodeGraph.app/Contents/Resources/backend/codegraph-backend pairing revoke codex
 /Applications/CodeGraph.app/Contents/Resources/backend/codegraph-backend pairing revoke claude
 ```
 
-Quit CodeGraph, then delete the app and the first two folders above. Delete `~/.config/codegraph` too if you do not use developer mode.
+Developer mode uses the same pairing, so this also disconnects a client from it.
 
 ## Security
 
-- The server listens only on `127.0.0.1`. The dashboard and API accept only the app's window, using a new secret for each start. The app sends it only after its server holds the port, so another program cannot collect it there. A browser, curl, or Postman cannot use the dashboard or API. Paired clients use their own token and reach only the MCP server and companion requests.
+- The server listens only on `127.0.0.1`. The dashboard and API accept only the app's window, using a new secret for each start. The app sends it only after its server holds the port, so another program cannot collect it there. A browser, curl, or Postman cannot use the dashboard or API. The clients use their own token and cannot reach the dashboard or the rest of the API.
 - This does not protect against other software running under your macOS account, which can read the same files as you.
 - Ingested code is parsed, never run. It is still untrusted and may contain text written to steer an agent, so read permission prompts carefully.
-- Do not share the setup code, or a recording that shows it.
 - The app does not update itself. Pull the latest source and rebuild to get fixes.
 
 ## Differences from developer mode
@@ -129,19 +133,21 @@ Quit CodeGraph, then delete the app and the first two folders above. Delete `~/.
 | Embeddings | Bundled model in llama.cpp | The same model in your own Ollama, optional |
 | Dashboard | App window | Browser, `http://localhost:5173` |
 | Address for clients | `http://127.0.0.1:48737/mcp` | `http://127.0.0.1:8000/mcp` |
-| Client setup | **Agents** menu | `python -m app.pairing` |
+| Client setup | None; an installed, signed-in client is found | `python -m app.pairing` and a setup code |
+| Codex runs | In the background | In your terminal |
+| Claude Code runs | In a new Terminal window for each question | In your terminal |
 | Repositories | Kept until deleted | Cleared at each API start and when the page closes |
 | Settings | None; `.env` is not read | `backend/.env` |
 | Private repositories, webhooks, paid API mode | Not available | Available |
 | Direct API access | Blocked | From this computer |
 
-The two keep separate graphs, but **a client can be paired with only one of them at a time**. To move a client, revoke its pairing with the app's command [above](#remove-everything) or `python -m app.pairing revoke codex`, then connect it again.
+The two keep separate graphs. Pairing a client is needed only in developer mode.
 
 ## Troubleshooting
 
 - **The app does not start:** select **Show Logs**, on the error screen or in the **Help** menu. The database's own log is `neo4j/logs/console.log` in the [data folder](#your-data). If port `48737` is in use, quit the other program, or wait a moment if you just closed CodeGraph.
-- **The client was not connected:** it is probably paired with developer mode. Terminal prints the command that removes that pairing.
-- **The client is not found:** make sure that `codex` or `claude` runs in a new Terminal window.
+- **A client is shown as not installed or not signed in:** check that `codex login status` or `claude auth status` works in a new Terminal window. Sign in there if needed.
+- **Claude Code does not answer:** look for its Terminal window, which may be behind CodeGraph and waiting for a permission.
 
 ## Signing and redistribution
 
