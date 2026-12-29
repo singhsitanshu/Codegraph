@@ -1,4 +1,10 @@
-import { API_BASE, cancelHandoff, createHandoff, pollHandoff } from "../../shared/api.js";
+import {
+  API_BASE,
+  cancelHandoff,
+  createHandoff,
+  exchangeTerminal,
+  pollHandoff,
+} from "../../shared/api.js";
 import { isDesktop } from "../../shared/desktop.js";
 
 // Clients the user runs and signs in to themselves. Choosing the model happens
@@ -90,6 +96,7 @@ const DEFAULT_API = {
   create: createHandoff,
   poll: pollHandoff,
   cancel: cancelHandoff,
+  terminal: exchangeTerminal,
 };
 
 // The server's refusals that mean the launch token no longer works. They share
@@ -141,6 +148,8 @@ async function cancelQuestion(credentials, api, retryDelay) {
 // cancellation is through and the next question can be asked, or after
 // onCancelUnconfirmed when the client may still be working.
 // The poll token never leaves this function, so it cannot be shown or stored.
+// `onTerminal`, if given, gets the question's terminal once the client runs: a
+// function that exchanges bytes with it, and a signal for when it is over.
 export async function runHandoff({
   client,
   repoName,
@@ -148,6 +157,7 @@ export async function runHandoff({
   launchToken,
   signal,
   onCreated,
+  onTerminal,
   onCancelUnconfirmed,
   api = DEFAULT_API,
   wait = waitForNextPoll,
@@ -159,6 +169,8 @@ export async function runHandoff({
   const expiredError = () =>
     new Error(`The question expired before ${label} submitted an answer. Ask it again.`);
 
+  const ended = new AbortController();
+  let isTerminalShared = false;
   let credentials = null;
   let cancellation = null;
   // Runs as soon as the signal aborts, not after the current request, so that
@@ -208,6 +220,7 @@ export async function runHandoff({
   let rejectAborted;
   const aborted = new Promise((_, reject) => {
     rejectAborted = () => {
+      ended.abort();
       cancel();
       reject(signal.reason);
     };
@@ -248,13 +261,25 @@ export async function runHandoff({
       if (result && result.status !== "pending") {
         throw new Error("The question is no longer open. Ask it again.");
       }
+      if (result && onTerminal && !isTerminalShared) {
+        isTerminalShared = true;
+        onTerminal({
+          signal: ended.signal,
+          exchange: async (request, options) => {
+            ended.signal.throwIfAborted();
+            return api.terminal(credentials, request, options);
+          },
+        });
+      }
       await wait(signal);
       signal.throwIfAborted();
     }
   } catch (error) {
+    ended.abort();
     if (!(await endQuestion())) onCancelUnconfirmed();
     throw error;
   } finally {
+    ended.abort();
     signal.removeEventListener("abort", rejectAborted);
   }
 }

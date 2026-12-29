@@ -328,6 +328,34 @@ export async function pollHandoff({ questionId, pollToken }, options) {
   return response.json();
 }
 
+const MAX_TERMINAL_OUTPUT = 1024 * 1024;
+
+// Sends typed bytes to the terminal of a question that the desktop app runs, and
+// returns the bytes it printed since the last call. Both can be empty.
+export async function exchangeTerminal(
+  { questionId, pollToken },
+  { cols, rows, input },
+  options,
+) {
+  const response = await requestHandoff(
+    "/terminal",
+    {
+      question_id: questionId,
+      poll_token: pollToken,
+      cols,
+      rows,
+      input: btoa(String.fromCharCode(...input)),
+    },
+    "Could not reach the terminal",
+    options,
+  );
+  const output = (await response.json())?.output;
+  if (typeof output !== "string" || output.length > (MAX_TERMINAL_OUTPUT * 4) / 3 + 4) {
+    throw new Error("The terminal returned unusable output");
+  }
+  return Uint8Array.from(atob(output), (character) => character.charCodeAt(0));
+}
+
 // Kept alive so that closing the page can still cancel the question.
 export async function cancelHandoff({ questionId, pollToken }, options) {
   await requestHandoff(

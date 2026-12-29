@@ -112,6 +112,57 @@ test("stopping cancels the question once and polls no more", async () => {
   assert.deepEqual(run.cancelled, [CREDENTIALS]);
 });
 
+test("the terminal is shared once after the first pending poll, until the end", async () => {
+  for (const [replies, stop] of [
+    [[httpError(503), PENDING, PENDING, ANSWERED], false],
+    [[PENDING, PENDING, httpError(409)], false],
+    [[PENDING], true],
+  ]) {
+    const controller = new AbortController();
+    const terminals = [];
+    const requests = [];
+    let polls = 0;
+    const result = runHandoff({
+      client: "claude",
+      signal: controller.signal,
+      onCreated: () => assert.equal(terminals.length, 0),
+      onTerminal: (terminal) => {
+        assert.equal(replies[polls - 1], PENDING);
+        assert.deepEqual(Object.keys(terminal), ["signal", "exchange"]);
+        terminals.push(terminal);
+      },
+      wait: async () => {
+        if (!terminals.length) return;
+        assert.equal(await terminals[0].exchange("input", "options"), "output");
+        if (stop) {
+          controller.abort();
+          assert.equal(terminals[0].signal.aborted, true);
+        }
+      },
+      api: {
+        create: async () => QUESTION,
+        poll: async () => {
+          const reply = replies[Math.min(polls++, replies.length - 1)];
+          if (reply instanceof Error) throw reply;
+          return reply;
+        },
+        cancel: async () => {},
+        terminal: async (...args) => {
+          requests.push(args);
+          return "output";
+        },
+      },
+    });
+    await result.catch(() => {});
+    assert.equal(terminals.length, 1);
+    assert.equal(terminals[0].signal.aborted, true);
+    assert.deepEqual(requests[0], [CREDENTIALS, "input", "options"]);
+    const sent = requests.length;
+    await assert.rejects(terminals[0].exchange("late"), { name: "AbortError" });
+    assert.equal(requests.length, sent);
+  }
+});
+
 test("the first poll does not wait, because it opens the client", async () => {
   const run = start([ANSWERED], { onWait: () => assert.fail("waited first") });
   assert.equal((await run.result).response, "Because.");
