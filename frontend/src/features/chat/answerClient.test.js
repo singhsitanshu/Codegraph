@@ -77,8 +77,9 @@ test("the desktop panel says what a client that is not ready needs", () => {
     ["missing", "codex", /href="https:\/\/developers\.openai\.com\/codex\/cli".*Install Codex/],
     ["missing", "claude", /href="https:\/\/code\.claude\.com\/docs\/en\/setup".*Install Claude Code/],
     ["signed_out", "codex", /<code>codex login<\/code>.*ChatGPT account/],
-    ["signed_out", "claude", /<code>claude<\/code>.*Claude account/],
-    ["unsupported", "codex", /does not work with CodeGraph.*Update it/],
+    ["signed_out", "claude", /<code>claude auth login<\/code>.*Claude Pro, Max/],
+    ["unsupported", "codex", /subscription sign-in or an update.*API keys.*<code>codex login<\/code>.*ChatGPT account.*too old.*developers\.openai/],
+    ["unsupported", "claude", /API keys.*<code>claude auth login<\/code>.*Claude Pro, Max, Team or Enterprise plan.*too old.*code\.claude/],
     ["unknown", "claude", /Could not check Claude Code.*Check again/],
   ]) {
     const html = panel(desktopStatus(state, state), { choice });

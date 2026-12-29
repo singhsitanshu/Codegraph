@@ -4,6 +4,8 @@ import { connectCompanion, fetchHandoffStatus } from "../../shared/api.js";
 import { isDesktop } from "../../shared/desktop.js";
 import { readyClient, resolveAnswerClient } from "./handoff.js";
 
+// The desktop backend keeps what it found for ten seconds.
+const RECHECK_MS = 10_500;
 const NOT_CONNECTED = { codex: false, claude: false };
 
 // Owns who answers questions, which clients the server says can, and the
@@ -14,6 +16,7 @@ export default function useAnswerClient() {
   const [status, setStatus] = useState(null);
   const [statusError, setStatusError] = useState("");
   const [isChecking, setIsChecking] = useState(true);
+  const [isRecheckDue, setIsRecheckDue] = useState(false);
   const requestRef = useRef(null);
   const launchTokensRef = useRef({});
   const [connected, setConnected] = useState(NOT_CONNECTED);
@@ -57,15 +60,37 @@ export default function useAnswerClient() {
     return () => requestRef.current?.abort();
   }, [refresh]);
 
+  // A check the user asked for, by button or by coming back to the window. The
+  // client may have become ready since the backend last looked, so if it still is
+  // not, one more check follows. That one calls `refresh`, so it is the last.
+  const checkAgain = useCallback(() => {
+    setIsRecheckDue(isDesktop());
+    refresh();
+  }, [refresh]);
+
   const resolved = resolveAnswerClient(choice, status, connected);
 
+  const { canAsk } = resolved;
+  useEffect(() => {
+    if (!isRecheckDue || isChecking) return undefined;
+    if (canAsk) {
+      setIsRecheckDue(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setIsRecheckDue(false);
+      refresh();
+    }, RECHECK_MS);
+    return () => clearTimeout(timer);
+  }, [isRecheckDue, isChecking, canAsk, refresh]);
+
   // Installing or signing in happens in another app, so coming back checks again.
-  const isWaitingForClient = isDesktop() && !resolved.canAsk && !isChecking;
+  const isWaitingForClient = isDesktop() && !canAsk && !isChecking;
   useEffect(() => {
     if (!isWaitingForClient) return undefined;
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [isWaitingForClient, refresh]);
+    window.addEventListener("focus", checkAgain);
+    return () => window.removeEventListener("focus", checkAgain);
+  }, [isWaitingForClient, checkAgain]);
 
   return {
     ...resolved,
@@ -74,6 +99,8 @@ export default function useAnswerClient() {
     statusError,
     isChecking,
     refresh,
+    checkAgain,
+    willCheckAgain: isRecheckDue && !isChecking && !canAsk,
     connected,
     connect,
     disconnect,
