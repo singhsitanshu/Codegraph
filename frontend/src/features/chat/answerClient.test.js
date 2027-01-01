@@ -67,7 +67,11 @@ test("the desktop panel needs no setup for a ready client", () => {
 
   const claude = panel(desktopStatus("missing", "ready"));
   assert.match(claude, /Claude Code is ready/);
-  assert.match(claude, /terminal inside CodeGraph, where you approve.*to Anthropic/);
+  assert.match(
+    claude,
+    /terminal inside CodeGraph\. It uses CodeGraph's tools for that question without asking you, and sends .*to Anthropic/,
+  );
+  assert.doesNotMatch(claude, /you approve/);
   assert.doesNotMatch(claude, SETUP);
 });
 
@@ -117,6 +121,9 @@ test("waiting and stopping describe where the desktop client runs", () => {
     render("HandoffPending", { handoff: { client, expiresAt: Date.now() } });
   assert.match(pending("codex"), /working inside CodeGraph/);
   assert.match(pending("claude"), /Claude Code runs in a terminal below/);
+  assert.match(pending("claude"), /CodeGraph's tools for this question without asking/);
+  assert.match(pending("claude"), /trust its folder the first time.*answer there/);
+  assert.doesNotMatch(pending("codex"), /without asking|trust/);
   assert.doesNotMatch(pending("claude"), /role="group"/);
   for (const client of ["codex", "claude"]) {
     assert.match(cancelWarning(client), /may still be running in CodeGraph/);
@@ -145,4 +152,13 @@ test("outside the desktop app a client is still connected with a setup code", ()
   assert.match(html, /Refresh pairing/);
   assert.match(composer(status), /Connect Codex above to ask questions/);
   assert.match(cancelWarning("codex"), /companion's terminal/);
+
+  // A client there still asks before it uses CodeGraph's tools.
+  const claude = panel(status, { choice: "claude" });
+  assert.match(claude, /check what you approve in the terminal/);
+  const pending = render("HandoffPending", {
+    handoff: { client: "claude", expiresAt: Date.now() },
+  });
+  assert.match(pending, /sign in or approve its CodeGraph tools there/);
+  assert.doesNotMatch(claude + pending, /without asking/);
 });

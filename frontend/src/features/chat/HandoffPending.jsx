@@ -26,7 +26,7 @@ function instructions(client) {
     return `${label} opens in the terminal where the companion runs. If it asks, sign in or approve its CodeGraph tools there. The answer appears here.`;
   }
   return client === "claude"
-    ? `${label} runs in a terminal below, under your own account. Read what it asks and answer it there. Its answer to your question then appears here.`
+    ? `${label} runs in a terminal below, under your own account. It uses CodeGraph's tools for this question without asking. If it asks anything else, such as whether to trust its folder the first time, read it and answer there. Its answer to your question then appears here.`
     : `${label} is working inside CodeGraph. The answer appears here.`;
 }
 

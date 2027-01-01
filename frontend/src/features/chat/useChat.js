@@ -146,7 +146,8 @@ export default function useChat() {
             handoff = created;
             updateAnswer({ handoff });
           },
-          // The client asks for approvals there. Codex needs none.
+          // The user watches the client there and answers what it still asks. Codex
+          // asks nothing.
           onTerminal:
             isDesktop() && selected === "claude"
               ? (terminal) => updateAnswer({ handoff: { ...handoff, terminal } })

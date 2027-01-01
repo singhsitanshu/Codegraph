@@ -9,8 +9,9 @@ const HEIGHT_STEP = 120;
 const SIZE_BUTTON =
   "rounded-lg border border-[#d7ded8] bg-white px-2 py-1 text-[10px] font-bold text-[#52645d] transition hover:border-[#bfcac2] disabled:cursor-not-allowed disabled:opacity-50";
 
-// The client's own terminal, where the user signs in and approves its tools. It
-// never takes the focus by itself, so a stray key cannot approve anything.
+// The client's own terminal. CodeGraph's tools need no approval there, but the
+// client may still ask about other things, such as trusting its folder. It never
+// takes the focus by itself, so a stray key cannot approve anything.
 export default function ClientTerminal({ client, terminal }) {
   const label = clientLabel(client);
   const [height, setHeight] = useState(360);
