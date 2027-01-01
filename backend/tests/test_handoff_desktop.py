@@ -43,7 +43,7 @@ from urllib.request import Request, urlopen
 
 name, args, home = Path(sys.argv[0]).name, sys.argv[1:], Path(os.environ["HOME"])
 OPTIONS = """--ignore-user-config --ignore-rules --ephemeral --json --web-search --no-subagents
-    --disable --restricted --strict-mcp-config --tools --permission-mode"""
+    --disable --restricted --strict-mcp-config --tools --allowedTools --permission-mode"""
 if "--help" in args:
     sys.exit(print(OPTIONS))
 if (home / "slow-status").exists() and "status" in args:
