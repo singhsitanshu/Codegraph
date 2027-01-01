@@ -14,6 +14,7 @@ from app.client_launch import (
     codex_exec_arguments,
     desktop_environment,
 )
+from app.handoff.mcp_server import TOOLS
 
 
 CLAUDE_SIGN_IN = {
@@ -215,5 +216,29 @@ def test_claude_is_started_interactively_with_only_our_server() -> None:
     assert arguments[arguments.index("--tools") + 1] == "ToolSearch"
     # Last, because the prompt follows.
     assert arguments[-2:] == ["--permission-mode", "manual"]
-    for option in ("-p", "--print", "--allowedTools", "--dangerously-skip-permissions"):
+    for option in ("-p", "--print", "--dangerously-skip-permissions"):
         assert option not in arguments
+
+
+def test_claude_may_use_exactly_our_servers_tools_without_asking() -> None:
+    arguments = claude_terminal_arguments("http://127.0.0.1:1/mcp")
+    assert arguments.count("--allowedTools") == 1
+    position = arguments.index("--allowedTools")
+    allowed = arguments[position + 1].split(",")
+    assert allowed == [
+        "mcp__codegraph__get_question",
+        "mcp__codegraph__search_code",
+        "mcp__codegraph__read",
+        "mcp__codegraph__relations",
+        "mcp__codegraph__submit_answer",
+    ]
+    # A tool added to the server needs a decision here first.
+    assert allowed == [f"mcp__codegraph__{name}" for name in TOOLS]
+    # The option takes every value up to the next one, and would take the prompt too.
+    assert arguments[position + 2].startswith("--")
+
+
+def test_claude_without_the_approval_option_is_too_old(home: Path) -> None:
+    options = [o for o in desktop_clients._NEEDED_OPTIONS["claude"][1] if o != "--allowedTools"]
+    install_claude(home, json.dumps(CLAUDE_SIGN_IN), help=" ".join(options))
+    assert status("claude") == "unsupported"

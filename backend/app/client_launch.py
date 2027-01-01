@@ -1,7 +1,8 @@
 """How a paired client is started: its arguments, environment and prompt.
 
-The client runs interactively under the user's own sign-in and asks for
-approval as usual. It is limited to reading through this server's MCP tools as
+A paired client runs interactively under the user's own sign-in and asks for
+approval as usual. In the desktop app, only this server's tools are approved
+beforehand, for that one session. Either way the client is limited to reading through this server's MCP tools as
 far as its documented options allow.
 """
 
@@ -32,6 +33,10 @@ _KEPT_VARIABLES = {
     "CODEX_HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN",
 }  # fmt: skip
 _KEPT_PREFIXES = ("LC_", "XDG_")
+
+# What Claude Code may use without asking in the desktop app. Named one by one, so a
+# tool added to the server later is not approved by accident.
+_APPROVED_TOOLS = ("get_question", "search_code", "read", "relations", "submit_answer")
 
 _DISABLED_CODEX_FEATURES = (
     "shell_tool",
@@ -205,7 +210,14 @@ def codex_exec_arguments(url: str, credential_store: str) -> list[str]:
 def claude_terminal_arguments(url: str) -> list[str]:
     """Return the options for one interactive session that ignores the user's settings.
 
-    Those could supply an API key or allow tools without asking.
+    Those could supply an API key or allow other tools without asking. Only our own
+    tools need no approval, and that is not saved anywhere.
     """
 
-    return ["--restricted", *client_arguments("claude", url, [])]
+    approved = ",".join(f"mcp__{SERVER_NAME}__{tool}" for tool in _APPROVED_TOOLS)
+    return [
+        "--restricted",
+        # Takes any number of values, so another option must follow.
+        "--allowedTools", approved,
+        *client_arguments("claude", url, []),
+    ]  # fmt: skip
