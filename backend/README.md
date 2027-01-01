@@ -81,8 +81,9 @@ answer only requests from this computer. Never log setup codes or tokens.
 
 Provider plan limits and charges apply to the client's work, and the source it reads
 goes to its provider. The client starts with shell access
-off and approval prompts on, but these are its own options, not a sandbox that the
-backend enforces. See
+off and approval prompts on, though the macOS app
+[allows Codegraph's tools in advance](#in-the-macos-app). These are its own options, not a
+sandbox that the backend enforces. See
 [limits, privacy, hosting terms, and the reasons for this design](../README.md#asking-questions-with-codex-or-claude-code).
 
 ### In the macOS app
@@ -107,12 +108,14 @@ nothing starts:
 - **Codex** runs `codex exec` in the background with a read-only sandbox, without a shell,
   web search, or subagents. It ignores the user's Codex settings, including the chosen
   model and other MCP servers, and may use only Codegraph's tools.
-- **Claude Code** runs as itself in a pseudo-terminal that the page shows. The user answers
-  its trust prompt there, and any other prompt; nothing answers for them. `--restricted`
+- **Claude Code** runs as itself in a pseudo-terminal that the page shows. `--restricted`
   removes its tools that run commands and ignores the user's settings files, and `--tools`
-  leaves only tool search besides Codegraph's tools. `--allowedTools` names those five
-  tools, so they run without asking. That holds for this session only and is not saved.
-  Anything else still asks (`--permission-mode manual`).
+  leaves only tool search besides Codegraph's tools. Its own per-launch permission options
+  allow exactly `get_question`, `search_code`, `read`, `relations`, and `submit_answer` on
+  the `codegraph` server, so these do not prompt. Codegraph saves no permission rule and
+  allows no other tool in advance. Claude Code can still ask whether to trust the workspace folder on
+  first use, or show prompts that managed settings require. The user answers those in the
+  terminal; nothing answers for them.
 
 `POST /api/handoff/terminal` takes `question_id`, `poll_token`, `cols` (2 to 500), `rows`
 (2 to 200), and `input` (Base64, up to 64 KiB decoded). It returns at once with `output`,
