@@ -146,7 +146,7 @@ case "$*" in
     echo '{"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty", "subscriptionType": "pro"}'
     exit 0 ;;
 "--help")
-    echo "--restricted --strict-mcp-config --mcp-config --tools --permission-mode"
+    echo "--restricted --strict-mcp-config --mcp-config --tools --allowedTools --permission-mode"
     echo "--disable-slash-commands --no-chrome"
     exit 0 ;;
 "--version")

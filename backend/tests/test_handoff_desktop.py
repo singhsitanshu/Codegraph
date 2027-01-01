@@ -21,7 +21,7 @@ import pytest
 import uvicorn
 import uvloop
 
-from app import desktop_clients, main
+from app import client_launch, desktop_clients, main
 from app.handoff import desktop as desktop_module
 from app.handoff import questions as questions_module
 from app.handoff import terminal as terminal_module
@@ -43,7 +43,7 @@ from urllib.request import Request, urlopen
 
 name, args, home = Path(sys.argv[0]).name, sys.argv[1:], Path(os.environ["HOME"])
 OPTIONS = """--ignore-user-config --ignore-rules --ephemeral --json --web-search --no-subagents
-    --disable --restricted --strict-mcp-config --tools --permission-mode"""
+    --disable --restricted --strict-mcp-config --tools --allowedTools --permission-mode"""
 if "--help" in args:
     sys.exit(print(OPTIONS))
 if (home / "slow-status").exists() and "status" in args:
@@ -71,7 +71,12 @@ else:
     url = json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]["codegraph"]["url"]
 question = re.search("Question ID: (\\\\w+)", prompt)[1]
 
+allowed = args[args.index("--allowedTools") + 1].split(",") if name == "claude" else []
+
 def call(tool, **arguments):
+    if name == "claude" and f"mcp__codegraph__{tool}" not in allowed:
+        if input(f"Allow {tool}? ") != "yes":
+            sys.exit("denied")
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
         "name": tool, "arguments": {"question_id": question} | arguments}}
     token = os.environ[f"CODEGRAPH_{name.upper()}_TOKEN"]
@@ -91,7 +96,7 @@ if mode == "flood":
     while True:
         print("x" * 1000, flush=True)
 if name == "claude":
-    reply = input("Allow get_question? ")
+    reply = input("Trust this folder? ")
     print("size", *os.get_terminal_size(), flush=True)
     if reply != "yes":
         sys.exit("denied")
@@ -284,14 +289,32 @@ def test_codex_answers_after_the_first_poll(home: Path, run: Callable) -> None:
     assert [path.name for path in (home / ".config/codegraph").iterdir()] == ["workspace"]
 
 
+def test_claude_asks_for_each_tool_that_is_not_approved(
+    home: Path, run: Callable, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Show that the stand-in would ask, so that its silence elsewhere means something."""
+
+    monkeypatch.setattr(client_launch, "_APPROVED_TOOLS", ("get_question",))
+
+    async def scenario(window: httpx2.AsyncClient) -> None:
+        question = await asked(window, "claude")
+        await printed(window, question, b"Trust this folder?")
+        await exchange(window, question, b"yes\r")
+        await printed(window, question, b"Allow submit_answer?")
+        assert (await post(window, "poll", question)).json() == {"status": "pending"}
+
+    run(scenario)
+
+
 def test_the_user_answers_claude_in_the_terminal(home: Path, run: Callable) -> None:
     async def scenario(window: httpx2.AsyncClient) -> None:
         question = await asked(window, "claude")
-        await printed(window, question, b"Allow get_question?")
+        await printed(window, question, b"Trust this folder?")
         # Nothing answers for the user.
         await asyncio.sleep(0.3)
         assert (await post(window, "poll", question)).json() == {"status": "pending"}
         await exchange(window, question, b"yes\r", cols=101, rows=37)
+        # After that one prompt, our own tools run without another.
         response = await answer(window, question)
         assert response.json()["response"] == "answer of claude"
         [session] = sessions(home)
@@ -310,7 +333,7 @@ def test_the_user_answers_claude_in_the_terminal(home: Path, run: Callable) -> N
 def test_the_terminal_takes_the_size_of_the_page(run: Callable) -> None:
     async def scenario(window: httpx2.AsyncClient) -> None:
         question = await asked(window, "claude")
-        await printed(window, question, b"Allow")
+        await printed(window, question, b"Trust this folder?")
         await exchange(window, question, cols=101, rows=37)
         body = question | {"cols": 101, "rows": 37, "input": base64.b64encode(b"no\r").decode()}
         output = b""

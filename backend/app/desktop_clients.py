@@ -65,7 +65,13 @@ _NEEDED_OPTIONS = {
     ),
     "claude": (
         ("--help",),
-        ("--restricted", "--strict-mcp-config", "--tools", "--permission-mode"),
+        (
+            "--restricted",
+            "--strict-mcp-config",
+            "--tools",
+            "--allowedTools",
+            "--permission-mode",
+        ),
     ),
 }
 

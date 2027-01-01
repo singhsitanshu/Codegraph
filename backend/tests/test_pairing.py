@@ -340,6 +340,8 @@ def test_run_restricts_claude_to_our_server(home: Path) -> None:
     assert arguments[arguments.index("--tools") + 1] == "ToolSearch"
     assert arguments[-2:] == ["--permission-mode", "manual"]
     assert "--strict-mcp-config" in arguments
+    # Only the desktop app approves our tools beforehand.
+    assert not {"--allowedTools", "--allowed-tools"} & set(arguments)
     assert json.loads(arguments[arguments.index("--mcp-config") + 1])["mcpServers"] == {
         "codegraph": {
             "type": "http",
