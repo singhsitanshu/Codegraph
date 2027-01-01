@@ -108,9 +108,11 @@ nothing starts:
   web search, or subagents. It ignores the user's Codex settings, including the chosen
   model and other MCP servers, and may use only Codegraph's tools.
 - **Claude Code** runs as itself in a pseudo-terminal that the page shows. The user answers
-  its trust and permission prompts there; nothing answers for them. `--restricted` removes
-  its tools that run commands and ignores the user's settings files, and `--tools` leaves
-  only tool search besides Codegraph's tools.
+  its trust prompt there, and any other prompt; nothing answers for them. `--restricted`
+  removes its tools that run commands and ignores the user's settings files, and `--tools`
+  leaves only tool search besides Codegraph's tools. `--allowedTools` names those five
+  tools, so they run without asking. That holds for this session only and is not saved.
+  Anything else still asks (`--permission-mode manual`).
 
 `POST /api/handoff/terminal` takes `question_id`, `poll_token`, `cols` (2 to 500), `rows`
 (2 to 200), and `input` (Base64, up to 64 KiB decoded). It returns at once with `output`,
