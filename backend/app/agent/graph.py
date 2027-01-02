@@ -30,6 +30,7 @@ from app.agent.file_reads import (
     read_source,
     validate_request,
 )
+from app.agent.investigation import MAX_CALL_DEPTH, trace_callees
 from app.agent.relations import RelationKind, describe_relations
 from app.agent.search_text import MAX_QUERIES
 from app.agent.source_reading import (
@@ -52,6 +53,7 @@ logger = logging.getLogger(__name__)
 # failure back to the model as a tool error instead of running the query.
 SearchQueries = Annotated[list[ToolText], Field(min_length=1, max_length=MAX_QUERIES)]
 SearchResultLimit = Annotated[int, Field(ge=1, le=20)]
+CallDepth = Annotated[int, Field(strict=True, ge=1, le=MAX_CALL_DEPTH)]
 
 
 class DefinitionRequest(BaseModel):
@@ -94,6 +96,7 @@ Find evidence:
 - Start with `search_code`, with every useful phrasing and identifier in one call. It returns code.
 - Use `read` only for what is still missing: a definition by exact name, or lines of a file to expand a search result. Batch requests.
 - Use `relations` for callers, callees, file contents, names and architecture. Such questions can be answered from it alone.
+- For flow and dependency questions, find the entry function and use `relations` with kind `callees` and a depth, then read the definitions needed to verify behavior.
 - Stop as soon as the evidence covers every part of the question. Do not reopen code already shown as `[ref N]`.
 
 Ground the answer:
@@ -538,15 +541,36 @@ def build_agent_tools(
         return await read_source(repo_name, requests, source_reading)
 
     @tool
-    async def relations(kind: RelationKind, target: ToolText | None = None) -> str:
+    async def relations(
+        kind: RelationKind,
+        target: ToolText | None = None,
+        depth: CallDepth | None = None,
+        path: ToolText | None = None,
+        start_line: LineNumber | None = None,
+        start_column: LineNumber | None = None,
+        include_tests: bool = False,
+    ) -> str:
         """List structure without code.
 
         callers, callees: of the function target. file: definitions in the file
         target. names: definitions whose name contains target. files, external:
         all paths, or external functions called, optionally containing target.
         architecture: labeled modules with descriptions.
+
+        For callees, set depth (1-6) to trace indexed calls from one definition.
+        Resolve an ambiguous target with exact path, start_line and start_column
+        (one-based line and byte column). Tests are excluded unless include_tests is true.
         """
 
+        if depth is not None:
+            if kind != "callees" or target is None:
+                return "Call tracing needs kind callees and an exact function name as target."
+            return await trace_callees(
+                repo_name, target, depth=depth, path=path, start_line=start_line,
+                start_column=start_column, include_tests=include_tests,
+            )
+        if path is not None or start_line is not None or start_column is not None or include_tests:
+            return "The location and test filters require kind callees with a depth."
         return await describe_relations(repo_name, kind, target)
 
     return [search_code, read, relations]
