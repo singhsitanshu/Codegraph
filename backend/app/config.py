@@ -6,6 +6,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_SOURCE_TOKEN_LIMIT = 16_000
+MAX_SOURCE_TOKEN_LIMIT = 32_000
 
 
 def is_desktop() -> bool:
@@ -28,6 +30,10 @@ class Settings(BaseSettings):
     ENABLE_PAID_API: bool = False
     # Uses an embedding model already installed in Ollama on this machine, if any.
     ENABLE_LOCAL_EMBEDDINGS: bool = True
+    # Higher ceilings are available only for questions exploring across files.
+    SOURCE_TOKEN_LIMIT: int = Field(
+        default=DEFAULT_SOURCE_TOKEN_LIMIT, ge=DEFAULT_SOURCE_TOKEN_LIMIT, le=MAX_SOURCE_TOKEN_LIMIT
+    )
     ANTHROPIC_API_KEY: str = Field(default="", repr=False)
     OPENAI_API_KEY: str = Field(default="", repr=False)
     EMBEDDING_CACHE_PATH: str = str(BACKEND_DIR / ".cache" / "embeddings.sqlite3")

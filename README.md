@@ -213,7 +213,21 @@ Codegraph never switches modes for you. A failed launch does not become a manual
 | `relations` | Lists structure without code, such as callers, callees, file contents, and modules |
 | `submit_answer` | Sends the final answer back to the dashboard, once per question |
 
-The repository tools are bound to the question's repository. A question allows at most 40 calls to them, and the [source limit](#source-limit) of the legacy agent applies to what they open.
+The repository tools are bound to the question's repository. A question allows at most 40 calls to them, and the [source limit](#source-limit) applies to what they open.
+
+### Source limit
+
+Each question starts with a budget of 4,000 source tokens. The budget grows by half the estimated source in the files read so far, including the candidate file when deciding whether a read fits. A file counts as its stored definitions or, once lines are read by path, as its whole text. Each file contributes up to 24,000 tokens to the estimate. The default ceiling is 16,000 source tokens per question.
+
+To try a higher ceiling, set `SOURCE_TOKEN_LIMIT=24000` or `SOURCE_TOKEN_LIMIT=32000` in `backend/.env` and restart the API. The setting accepts integers from 16,000 through 32,000. For a desktop build, quit the app and start its executable from a terminal with the variable set.
+
+```sh
+SOURCE_TOKEN_LIMIT=24000 desktop/dist/CodeGraph.app/Contents/MacOS/CodeGraph
+```
+
+The higher ceiling applies when the question asks for broad coverage or an execution flow, using wording such as “explain the architecture” or “trace the path.” Focused questions keep the 16,000 ceiling. A single file can grow the budget to 16,000, and additional scope across files can grow it further. A refused read adds no file scope. Code already contained in a reference is neither sent nor charged again.
+
+From `backend/`, run `python -m pytest tests/test_source_reading.py -k 'source_budget_sweep or wide_question'` to compare the ceilings locally. The sweep tries nine 4,000-token reads from distinct 8,000-token files and checks delivered tokens, refusals, and duplicate references. It uses fixed reads without a model or a database.
 
 ### Limits and billing
 
@@ -316,17 +330,7 @@ Every Cypher query includes a repository predicate. The agent's tools are built 
 
 Line ranges give the agent code outside any definition, such as imports, and can cover a whole file if it fits the limit. If a name matches several definitions, the agent gets their locations and must choose one. A definition or excerpt that exceeds the remaining budget is refused in full. Smaller reads may still fit.
 
-#### Source limit
-
-The backend sets the limit on source tokens per question:
-
-```text
-limit = min(16,000, 4,000 + W / 2)
-```
-
-`W` is the stored code of the files already read from plus the file being read. A file counts as its definitions when only definitions are read, and as its whole text once lines of it are read by path. A fixed limit is too generous for a question about one small file and too tight for one that spans many. This one grows as the question reaches more code, but never past 16,000. If all the stored code in those files is 8,000 tokens or less, it can be read in full. A refused read does not add its file to `W`, and code inside a definition or excerpt already opened is not sent or charged again.
-
-Each question gets at most 15 model calls. The first must use a tool, so no answer is given before looking at the repository. The last gets no tools and must answer from what was found.
+The [source limit](#source-limit) also applies to this agent. Each question gets at most 15 model calls. The first must use a tool, so no answer is given before looking at the repository. The last gets no tools and must answer from what was found.
 
 For Anthropic requests, the agent caches the tools and system prompt together and marks the growing conversation for reuse on intermediate calls. The backend logs uncached input, cache writes, cache reads, and output tokens per question.
 

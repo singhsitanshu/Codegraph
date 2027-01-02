@@ -250,7 +250,7 @@ final class Server {
 
     /// Only what the server needs, so no API key set for the whole login reaches it.
     private static func environment() -> [String: String] {
-        let kept = ["HOME", "USER", "LOGNAME", "TMPDIR", "LANG"]
+        let kept = ["HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "SOURCE_TOKEN_LIMIT"]
         var environment = ProcessInfo.processInfo.environment.filter { kept.contains($0.key) }
         environment["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
         // Empty, so no .env file is read.

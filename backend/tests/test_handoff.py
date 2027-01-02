@@ -188,6 +188,32 @@ def test_agent_answers_a_question(use_search: Callable, mode: str) -> None:
     _run(scenario)
 
 
+def test_question_creation_picks_a_source_ceiling_once(
+    monkeypatch: pytest.MonkeyPatch, use_search: Callable
+) -> None:
+    async def scenario(browser: httpx2.AsyncClient) -> None:
+        async def ask(message: str) -> SourceReading:
+            response = await browser.post(
+                "/api/handoff", json={"client": "codex", "repo_name": REPO, "message": message}
+            )
+            assert response.status_code == 200
+            body = response.json()
+            return questions.find_open(body["question_id"], body["poll_token"]).source
+
+        monkeypatch.setattr(settings, "SOURCE_TOKEN_LIMIT", 32_000)
+        broad = await ask("Describe the architecture of the job scheduler.")
+        focused = await ask("What calls `schedule_job`?")
+        monkeypatch.setattr(settings, "SOURCE_TOKEN_LIMIT", 24_000)
+        flow = await ask("Trace how jobs reach an available worker.")
+
+        assert [source.max_token_limit for source in (broad, focused, flow)] == [
+            32_000, 16_000, 24_000,
+        ]  # fmt: skip
+        assert all(source.token_limit == 4_000 for source in (broad, focused, flow))
+
+    _run(scenario)
+
+
 def test_status_reports_pairing(pairs: dict[str, str]) -> None:
     del pairs["claude"]
 

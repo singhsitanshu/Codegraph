@@ -61,6 +61,19 @@ def test_tests_configure_no_env_file() -> None:
     assert Settings.model_config["env_file"] is None
 
 
+@pytest.mark.parametrize("value", ["16000", "24000", "32000"])
+def test_source_token_limit_from_environment(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("SOURCE_TOKEN_LIMIT", value)
+    assert Settings().SOURCE_TOKEN_LIMIT == int(value)
+
+
+@pytest.mark.parametrize("value", ["15999", "32001", "unlimited"])
+def test_invalid_source_token_limit(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("SOURCE_TOKEN_LIMIT", value)
+    with pytest.raises(ValidationError, match="SOURCE_TOKEN_LIMIT"):
+        Settings()
+
+
 @pytest.mark.parametrize(
     ("environment", "expected"),
     [({}, "dummy-password"), ({"SETTINGS_ENV_FILE": ""}, "")],
