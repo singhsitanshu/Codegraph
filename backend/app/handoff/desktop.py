@@ -20,6 +20,7 @@ from app import pairing
 from app.client_launch import (
     CLIENT_NAMES,
     TOKEN_VARIABLES,
+    claude_question_prompt,
     claude_terminal_arguments,
     codex_exec_arguments,
     question_prompt,
@@ -246,8 +247,10 @@ class DesktopLauncher:
         command = [
             installed.binary,
             *claude_terminal_arguments(url),
-            question_prompt(question.id),
+            claude_question_prompt(question.id),
         ]
+        # Claude Code otherwise records context and tool results in its transcript.
+        environment = {**environment, "CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1"}
         terminal = await Terminal.start(command, environment, pairing.workspace())
         self._terminals[question.id] = terminal
         try:
