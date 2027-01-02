@@ -19,9 +19,11 @@ from app.agent.graph import (
     MAX_MODEL_CALLS,
     CodeAgentAnswer,
     ask_code_agent,
+    build_agent_tools,
     build_repository_tools,
 )
 from app.agent.source_reading import SourceReading, Span, estimate_file_tokens
+from app.config import settings
 
 
 REPO = "owner/repository"
@@ -274,6 +276,57 @@ def test_limit_grows_across_files_up_to_the_maximum(repository) -> None:
     assert reading.tokens_used == 16_000
     assert "Source limit reached" in _read(reading, "e")[0]
     assert reading.token_limit == 16_000
+
+
+@pytest.mark.parametrize("ceiling", [16_000, 24_000, 32_000])
+@pytest.mark.parametrize(
+    ("message", "wide"),
+    [
+        ("Explain the architecture of the indexing subsystem.", True),
+        ("Trace the path from an upload to its searchable record.", True),
+        ("Which functions call `index_file`?", False),
+        ("What happens if `index_file` raises an exception?", False),
+    ],
+    ids=["broad", "flow", "impact", "behaviour"],
+)
+def test_source_budget_sweep(repository, ceiling: int, message: str, wide: bool) -> None:
+    # Each request opens half of a different 8k-token file. The ninth request
+    # exceeds every ceiling, so the same workload tests each inclusive boundary.
+    names = [f"f{index}" for index in range(9)]
+    for name in names:
+        path = f"src/{name}.py"
+        repository += [_sized(name, 4_000, path, 1), _sized(f"rest_{name}", 4_000, path, 2)]
+
+    reading = SourceReading.for_question(message, ceiling)
+    assert reading.token_limit == 4_000
+    read = next(tool for tool in build_agent_tools(REPO, reading) if tool.name == "read")
+
+    async def run() -> list[str]:
+        return [
+            await read.ainvoke({"requests": [{"name": name}]}) for name in [*names, names[0]]
+        ]
+
+    *reports, duplicate = asyncio.run(run())
+    expected = ceiling if wide else 16_000
+    accepted = expected // 4_000
+
+    assert sum("Source limit reached" in report for report in reports) == 9 - accepted
+    assert _opened(reading) == names[:accepted]
+    assert set(reading.file_tokens) == {f"src/{name}.py" for name in names[:accepted]}
+    assert reading.tokens_used == reading.token_limit == expected
+    assert "already shown in [ref 1]" in duplicate
+
+
+def test_wide_question_cannot_use_headroom_in_one_file(repository) -> None:
+    repository += [
+        _sized(name, 4_000, "src/a.py", line) for line, name in enumerate("abcdefghi", 1)
+    ]
+    reading = SourceReading.for_question("Explain the system architecture.", 32_000)
+
+    _read(reading, *"abcdefghi")
+
+    assert _opened(reading) == list("abcd")
+    assert reading.tokens_used == reading.token_limit == 16_000
 
 
 def test_refused_function_does_not_count_its_file(repository) -> None:
@@ -561,6 +614,23 @@ def test_concurrent_questions_do_not_share_the_limit(repository) -> None:
 
     assert [_opened(answer.source) for answer in answers] == [["one"], ["two"]]
     assert [answer.source.token_limit for answer in answers] == [6_500, 6_500]
+
+
+def test_concurrent_tools_share_wide_question_budget(repository, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "SOURCE_TOKEN_LIMIT", 24_000)
+    names = list("abcdefgh")
+    repository += [_sized(name, 4_000, f"src/{name}.py", 1) for name in names]
+    # Each tool call can see a file large enough to contribute scope immediately.
+    repository += [_sized(f"rest_{name}", 4_000, f"src/{name}.py", 2) for name in names]
+    batches = [names[index : index + 2] for index in range(0, len(names), 2)]
+    model = _script(_reading_turn(*batches, ["a"]), AIMessage("Answer"))
+
+    with patch("app.agent.graph._get_code_model", return_value=model):
+        answer = asyncio.run(ask_code_agent("Trace how a job moves through the system.", REPO))
+
+    assert len(set(_opened(answer.source))) == len(answer.source.definitions) == 6
+    assert answer.source.tokens_used == answer.source.token_limit == 24_000
+    assert answer.source.limit_reached
 
 
 @pytest.mark.parametrize(("found", "more"), [(0, False), (20, False), (21, True)])

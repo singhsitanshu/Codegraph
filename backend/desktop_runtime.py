@@ -33,8 +33,10 @@ _SESSION = re.compile(rb"[0-9a-f]{64}")
 _BEARER_PATHS = re.compile(r"/mcp|/api/handoff/companion/[a-z]+")
 
 # Everything else is dropped, so nothing in the user's shell can supply an API
-# key, turn on a paid provider or tracing, or replace a setting.
-_KEPT_VARIABLES = {"HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "TZ", "LANG"}
+# key or turn on a paid provider or tracing.
+_KEPT_VARIABLES = {
+    "HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "TZ", "LANG", "SOURCE_TOKEN_LIMIT",
+}  # fmt: skip
 
 
 class StartupError(Exception):

@@ -699,7 +699,7 @@ async def ask_code_agent(
 ) -> CodeAgentAnswer:
     """Answer a question about one repository and report the source it opened."""
 
-    source_reading = SourceReading()
+    source_reading = SourceReading.for_question(user_message, settings.SOURCE_TOKEN_LIMIT)
     model = _get_code_model()
     tools = build_agent_tools(repo_name, source_reading)
     code_agent = create_react_agent(

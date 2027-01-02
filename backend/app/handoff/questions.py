@@ -222,6 +222,7 @@ class HandoffQuestions:
             # The page may be gone before it learns of a launched question.
             expires_at=time.monotonic()
             + (CONFIRM_SECONDS if is_connected or launch else QUESTION_SECONDS),
+            source=SourceReading.for_question(message, settings.SOURCE_TOKEN_LIMIT),
             is_connected=is_connected,
             launch=launch,
         )

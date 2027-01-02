@@ -138,7 +138,7 @@ The app has no GitHub token setting. It can therefore ingest **only public repos
 | Codex runs | In the background | In your terminal |
 | Claude Code runs | In a terminal inside the app | In your terminal |
 | Repositories | Kept until deleted | Cleared at each API start and when the page closes |
-| Settings | None; `.env` is not read | `backend/.env` |
+| Settings | [Source token ceiling](../README.md#source-limit) from the launch environment | `backend/.env` |
 | Private repositories, webhooks, paid API mode | Not available | Available |
 | Direct API access | Blocked | From this computer |
 

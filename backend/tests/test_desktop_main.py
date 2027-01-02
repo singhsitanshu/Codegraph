@@ -324,6 +324,7 @@ def test_environment_holds_only_the_desktop_settings(backend: Backend) -> None:
     backend.start(
         OPENAI_API_KEY="stale", github_token="stale", ENABLE_PAID_API="true",
         LANGSMITH_TRACING="true", SETTINGS_ENV_FILE="/stale", HTTP_PROXY="http://stale",
+        SOURCE_TOKEN_LIMIT="24000",
     )  # fmt: skip
     backend.ready()
 
@@ -337,6 +338,7 @@ def test_environment_holds_only_the_desktop_settings(backend: Backend) -> None:
         "CODEGRAPH_PORT": str(backend.port),
         "SETTINGS_ENV_FILE": "",
         "ENABLE_PAID_API": "false",
+        "SOURCE_TOKEN_LIMIT": "24000",
         "CORS_ORIGINS": json.dumps([backend.url]),
         "EMBEDDING_CACHE_PATH": str(backend.data / "cache" / "embeddings.sqlite3"),
         "TIKTOKEN_CACHE_DIR": str(backend.resources / "tiktoken"),

@@ -3,7 +3,10 @@
 The limit grows with the files a question has read from, so a question about
 one small file stays cheap and a wide one can read more:
 
-    limit = min(16,000, 4,000 + stored tokens in those files / 2)
+    limit = min(question ceiling, 4,000 + stored tokens in those files / 2)
+
+Broad and flow questions can use a configured ceiling above 16,000. A single
+file can contribute at most enough scope to reach the default ceiling.
 
 A definition is a function, a constant or a class attribute. An excerpt is a
 range of whole lines from a file, and is charged in the same way.
@@ -11,16 +14,29 @@ Token counts come from app.tokens, whose encoding only approximates Claude's
 tokenizer.
 """
 
+import re
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any, NamedTuple
 
+from app.config import DEFAULT_SOURCE_TOKEN_LIMIT, MAX_SOURCE_TOKEN_LIMIT
 from app.tokens import count_tokens
 
 
 BASE_TOKEN_LIMIT = 4_000
-MAX_TOKEN_LIMIT = 16_000
+MAX_TOKEN_LIMIT = DEFAULT_SOURCE_TOKEN_LIMIT
 CHARACTERS_PER_TOKEN = 4
+_MAX_FILE_SCOPE = 2 * (MAX_TOKEN_LIMIT - BASE_TOKEN_LIMIT)
+
+_WIDE_QUESTION = re.compile(
+    r"\b(?:trace (?:how|what happens|the (?:path|flow|lifecycle))|"
+    r"step[- ]by[- ]step|end[- ]to[- ]end|"
+    r"(?:explain|describe) (?:the )?(?:overall )?architecture|"
+    r"(?:system|repository|codebase) architecture|architecture overview|"
+    r"across (?:multiple|several|the) (?:files|modules|components)|cover both)\b"
+    r"|(?:^|[.!?]\s+)how\b[^.!?]+\band how\b",
+    re.IGNORECASE,
+)
 
 
 class Span(NamedTuple):
@@ -101,6 +117,19 @@ class SourceReading:
     turn_limit_reached: bool = False
     file_tokens: dict[str, int] = field(default_factory=dict)
     """Estimated stored tokens of each file that was read from."""
+    max_token_limit: int = field(default=MAX_TOKEN_LIMIT, kw_only=True)
+
+    def __post_init__(self) -> None:
+        if not MAX_TOKEN_LIMIT <= self.max_token_limit <= MAX_SOURCE_TOKEN_LIMIT:
+            raise ValueError("Source token ceiling is outside the supported range")
+
+    @classmethod
+    def for_question(cls, message: str, max_token_limit: int) -> "SourceReading":
+        """Pick the ceiling once, from the question the user submitted."""
+
+        if max_token_limit > MAX_TOKEN_LIMIT and not _WIDE_QUESTION.search(message.strip()):
+            max_token_limit = MAX_TOKEN_LIMIT
+        return cls(max_token_limit=max_token_limit)
 
     @property
     def tokens_used(self) -> int:
@@ -108,7 +137,7 @@ class SourceReading:
 
     @property
     def token_limit(self) -> int:
-        return _token_limit(self.definitions, self.file_tokens)
+        return _token_limit(self.definitions, self.file_tokens, self.max_token_limit)
 
     def find_containing(self, definition: OpenedDefinition) -> OpenedDefinition | None:
         """Return the opened definition that already shows this one's code."""
@@ -129,6 +158,7 @@ class SourceReading:
             [*self.definitions, definition],
             self.file_tokens
             | {definition.file_path: self._largest_estimate(definition, file_tokens)},
+            self.max_token_limit,
         )
 
     def _largest_estimate(self, definition: OpenedDefinition, file_tokens: int) -> int:
@@ -248,11 +278,13 @@ class SourceReading:
         }
 
 
-def _token_limit(definitions: list[OpenedDefinition], file_tokens: dict[str, int]) -> int:
+def _token_limit(
+    definitions: list[OpenedDefinition], file_tokens: dict[str, int], max_token_limit: int
+) -> int:
     """Apply the limit rule to the files of ``definitions``.
 
-    A file counts for at least the tokens read from it. The character estimate
-    can be too low for dense code, and a small scope must stay fully readable.
+    The tokens already read from a file can raise its estimate up to the file
+    scope cap. The character estimate alone can be too low for dense code.
     """
 
     read_tokens = dict.fromkeys(file_tokens, 0)
@@ -262,5 +294,8 @@ def _token_limit(definitions: list[OpenedDefinition], file_tokens: dict[str, int
             for other in definitions
         ):
             read_tokens[definition.file_path] += definition.tokens
-    scope = sum(max(file_tokens[path], read_tokens[path]) for path in file_tokens)
-    return min(MAX_TOKEN_LIMIT, BASE_TOKEN_LIMIT + scope // 2)
+    scope = sum(
+        min(_MAX_FILE_SCOPE, max(estimate, read_tokens[path]))
+        for path, estimate in file_tokens.items()
+    )
+    return min(max_token_limit, BASE_TOKEN_LIMIT + scope // 2)
