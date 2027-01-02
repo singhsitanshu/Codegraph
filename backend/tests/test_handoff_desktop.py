@@ -23,6 +23,7 @@ import uvloop
 
 from app import client_launch, desktop_clients, main
 from app.handoff import desktop as desktop_module
+from app.handoff import mcp_server
 from app.handoff import questions as questions_module
 from app.handoff import terminal as terminal_module
 from app.handoff.questions import questions
@@ -35,9 +36,11 @@ from tests.test_handoff import (
 
 
 SESSION = "ab" * 32
+QUESTION = "How {does} it work?"
 
 CLIENT = '''#!/usr/bin/env node
 import json, os, re, subprocess, sys, time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -73,18 +76,31 @@ question = re.search("Question ID: (\\\\w+)", prompt)[1]
 
 allowed = args[args.index("--allowedTools") + 1].split(",") if name == "claude" else []
 
-def call(tool, **arguments):
-    if name == "claude" and f"mcp__codegraph__{tool}" not in allowed:
-        if input(f"Allow {tool}? ") != "yes":
-            sys.exit("denied")
-    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
-        "name": tool, "arguments": {"question_id": question} | arguments}}
+def rpc(method, params=None):
+    body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
     token = os.environ[f"CODEGRAPH_{name.upper()}_TOKEN"]
     request = Request(url, json.dumps(body).encode(), {
         "Authorization": f"Bearer {token}", "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18"})
     with urlopen(request) as response:
-        return json.load(response)["result"]["content"][0]["text"]
+        return json.load(response)["result"]
+
+def call(tool, **arguments):
+    if name == "claude" and f"mcp__codegraph__{tool}" not in allowed:
+        if input(f"Allow {tool}? ") != "yes":
+            sys.exit("denied")
+    return rpc("tools/call", {"name": tool, "arguments": {"question_id": question} | arguments})["content"][0]["text"]
+
+def startup():
+    config = json.loads(args[args.index("--settings") + 1])
+    hook = config["hooks"]["UserPromptSubmit"][0]["hooks"][0]
+    headers = hook["headers"] | {"Content-Type": "application/json"}
+    for name in hook["allowedEnvVars"]:
+        headers["Authorization"] = headers["Authorization"].replace("${" + name + "}", os.environ[name])
+    body = {"hook_event_name": "UserPromptSubmit", "prompt": prompt}
+    with urlopen(Request(hook["url"], json.dumps(body).encode(), headers)) as response:
+        assert response.headers["Cache-Control"] == "no-store"
+        return json.load(response).get("hookSpecificOutput", {}).get("additionalContext")
 
 mode = (home / "mode").read_text() if (home / "mode").exists() else "answer"
 if mode == "exit":
@@ -100,7 +116,22 @@ if name == "claude":
     print("size", *os.get_terminal_size(), flush=True)
     if reply != "yes":
         sys.exit("denied")
-assert "How {does} it work?" in call("get_question")
+if name == "claude" and mode != "no-hook":
+    with ThreadPoolExecutor() as pool:
+        context = pool.submit(startup)
+        if mode != "slow-mcp":
+            assert "search_code" in {tool["name"] for tool in rpc("tools/list")["tools"]}
+        context = context.result()
+    if mode == "long-question":
+        assert context is None
+        assert call("get_question").endswith("é 😺\\n" * 2000 + "End of long question.")
+    else:
+        assert "How {does} it work?" in context
+    if mode == "slow-mcp":
+        assert "use ToolSearch" in prompt
+        rpc("tools/list")
+else:
+    assert "How {does} it work?" in call("get_question")
 call("submit_answer", answer=f"answer of {name}")
 time.sleep(600)
 '''
@@ -168,15 +199,17 @@ def run(
     return start
 
 
-async def ask(window: httpx2.AsyncClient, client: str) -> httpx2.Response:
+async def ask(window: httpx2.AsyncClient, client: str, message: str = QUESTION) -> httpx2.Response:
     return await window.post(
         "/api/handoff",
-        json={"client": client, "repo_name": REPO, "message": "How {does} it work?"},
+        json={"client": client, "repo_name": REPO, "message": message},
     )
 
 
-async def asked(window: httpx2.AsyncClient, client: str, poll: bool = True) -> dict[str, str]:
-    response = await ask(window, client)
+async def asked(
+    window: httpx2.AsyncClient, client: str, poll: bool = True, message: str = QUESTION
+) -> dict[str, str]:
+    response = await ask(window, client, message)
     assert response.status_code == 200, response.text
     assert response.json().keys() == {"question_id", "poll_token", "expires_in"}
     question = {key: response.json()[key] for key in ("question_id", "poll_token")}
@@ -324,10 +357,81 @@ def test_the_user_answers_claude_in_the_terminal(home: Path, run: Callable) -> N
         assert not {"-p", "--print", "--dangerously-skip-permissions"} & set(session["args"])
         assert session["args"][session["args"].index("--permission-mode") + 1] == "manual"
         assert session["env"]["CODEGRAPH_CLAUDE_TOKEN"] not in json.dumps(session["args"])
+        assert session["env"]["CLAUDE_CODE_SKIP_PROMPT_HISTORY"] == "1"
+        assert "How {does} it work?" not in json.dumps(session)
         body = question | {"cols": 80, "rows": 24, "input": ""}
         assert (await post(window, "terminal", body)).status_code == 404
 
     run(scenario)
+
+
+@pytest.mark.parametrize("mode", ["no-hook", "slow-mcp", "long-question"])
+def test_claude_startup_fallbacks(
+    home: Path, run: Callable, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    (home / "mode").write_text(mode)
+    monkeypatch.setattr(mcp_server, "_STARTUP_WAIT_SECONDS", 0.025)
+    message = (
+        "é 😺\n" * 2000 + "End of long question." if mode == "long-question" else QUESTION
+    )
+
+    async def scenario(window: httpx2.AsyncClient) -> None:
+        question = await asked(window, "claude", message=message)
+        await printed(window, question, b"Trust this folder?")
+        await exchange(window, question, b"yes\r")
+        assert (await answer(window, question)).json()["response"] == "answer of claude"
+        [session] = sessions(home)
+        await stopped(session)
+        assert all(message not in value for value in [*session["args"], *session["env"].values()])
+
+    run(scenario)
+
+
+def test_claude_startup_requires_its_own_open_question(
+    home: Path, run: Callable, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    (home / "mode").write_text("hang")
+
+    async def scenario(window: httpx2.AsyncClient) -> None:
+        codex = await asked(window, "codex")
+        claude = await asked(window, "claude")
+        launched = {session["name"]: session for session in await started(home, 2)}
+        codex_token = launched["codex"]["env"]["CODEGRAPH_CODEX_TOKEN"]
+        claude_token = launched["claude"]["env"]["CODEGRAPH_CLAUDE_TOKEN"]
+        headers = {client_launch.CLAUDE_STARTUP_HEADER: "1"}
+
+        async def startup(question: dict[str, str], token: str) -> httpx2.Response:
+            return await window.post(
+                "/mcp",
+                headers={**headers, "Authorization": f"Bearer {token}"},
+                json={
+                    "hook_event_name": "UserPromptSubmit",
+                    "prompt": client_launch.claude_question_prompt(question["question_id"]),
+                },
+            )
+
+        assert (await startup(claude, "invalid")).status_code == 401
+        assert (await startup(claude, codex_token)).status_code == 401
+        assert (await startup(codex, claude_token)).json() == {}
+
+        waiting = asyncio.Event()
+        handle_startup = mcp_server._claude_startup
+
+        async def observed_startup(*args: Any) -> None:
+            waiting.set()
+            await handle_startup(*args)
+
+        monkeypatch.setattr(mcp_server, "_claude_startup", observed_startup)
+        monkeypatch.setattr(mcp_server, "_STARTUP_WAIT_SECONDS", 20)
+        pending = asyncio.create_task(startup(claude, claude_token))
+        await asyncio.wait_for(waiting.wait(), 2)
+        assert not pending.done()
+        assert (await post(window, "cancel", claude)).status_code == 200
+        assert (await asyncio.wait_for(pending, 2)).status_code == 401
+        assert (await startup(claude, claude_token)).status_code == 401
+
+    run(scenario)
+    assert "How {does} it work?" not in caplog.text
 
 
 def test_the_terminal_takes_the_size_of_the_page(run: Callable) -> None:

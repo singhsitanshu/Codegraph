@@ -206,12 +206,18 @@ def test_claude_is_started_interactively_with_only_our_server() -> None:
     server = {
         "type": "http",
         "url": "http://127.0.0.1:1/mcp",
+        "alwaysLoad": True,
         # Claude Code itself fills in the token from its environment.
         "headers": {"Authorization": "Bearer ${CODEGRAPH_CLAUDE_TOKEN}"},
     }
     assert json.loads(arguments[arguments.index("--mcp-config") + 1]) == {
         "mcpServers": {"codegraph": server}
     }
+    settings = json.loads(arguments[arguments.index("--settings") + 1])
+    [hook] = settings["hooks"]["UserPromptSubmit"][0]["hooks"]
+    assert hook["type"] == "http" and hook["url"] == server["url"]
+    assert hook["headers"]["Authorization"] == server["headers"]["Authorization"]
+    assert hook["allowedEnvVars"] == ["CODEGRAPH_CLAUDE_TOKEN"]
     assert {"--restricted", "--strict-mcp-config", "--disable-slash-commands"} <= set(arguments)
     assert arguments[arguments.index("--tools") + 1] == "ToolSearch"
     # Last, because the prompt follows.

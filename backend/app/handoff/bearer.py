@@ -2,7 +2,7 @@
 
 from app import pairing
 from app.handoff.local_only import Scope, header_values
-from app.handoff.questions import Agent, questions
+from app.handoff.questions import Agent, Question, questions
 
 
 MAX_TOKEN_CHARACTERS = 512
@@ -27,8 +27,8 @@ def authenticate_request(scope: Scope) -> Agent | None:
     return Agent(*paired) if paired else None
 
 
-def authenticate_question(scope: Scope) -> Agent | None:
-    """Return the client that the desktop app gave this token for one question."""
+def authenticate_question(scope: Scope) -> Question | None:
+    """Return the question the desktop app gave this token for."""
 
     token = _bearer_token(scope)
     return questions.authenticate(token) if token else None

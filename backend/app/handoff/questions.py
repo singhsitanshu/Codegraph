@@ -99,7 +99,7 @@ class Question:
     id: str
     agent: Agent
     repo_name: str
-    message: str
+    message: str = field(repr=False)
     poll_token_hash: bytes
     expires_at: float
     source: SourceReading = field(default_factory=SourceReading)
@@ -113,6 +113,8 @@ class Question:
     launch: Callable[["Question"], None] | None = field(default=None, repr=False)
     """For a question of the desktop app, starts its client, which has no pairing."""
     ended: asyncio.Event = field(default_factory=asyncio.Event)
+    tools_listed: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
+    """Wakes the desktop Claude startup hook after MCP discovery or cancellation."""
     confirmed: bool = False
     """Whether the page that asked polled, which shows that it is still there."""
     answer: dict[str, Any] | None = None
@@ -146,6 +148,7 @@ class Question:
         """Cancel running and waiting tool calls and free what they used."""
 
         self.ended.set()
+        self.tools_listed.set()
         for scope in self.running:
             scope.cancel()
         self.tools = {}
@@ -261,8 +264,8 @@ class HandoffQuestions:
             raise QuestionUnavailable
         return question
 
-    def authenticate(self, token: str) -> Agent | None:
-        """Return the agent whose only question, still open, this token was made for."""
+    def authenticate(self, token: str) -> Question | None:
+        """Return the only open question this desktop token was made for."""
 
         self.remove_expired()
         token_hash = hash_token(token).hex()
@@ -273,7 +276,7 @@ class HandoffQuestions:
                 and question.is_open
                 and hmac.compare_digest(question.agent.pairing_hash, token_hash)
             ):
-                return question.agent
+                return question
         return None
 
     def cancel(self, question_id: str, poll_token: str) -> None:
