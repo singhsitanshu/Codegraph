@@ -856,3 +856,91 @@ async def fetch_called_functions(
     return await _read_records(
         CALLED_FUNCTIONS_QUERY, repo_name=repo_name, node_ids=node_ids, limit=limit
     )
+
+
+CALL_PATH_ROOTS_QUERY = """
+MATCH (fn:Function {repo_name: $repo_name})
+WHERE (fn.name = $name OR fn.qualified_name = $name)
+  AND NOT (fn:ExternalFunction OR coalesce(fn.is_external, fn.external, false))
+  AND ($include_tests OR NOT coalesce(fn.file_path, '') =~ $test_paths)
+  AND ($path IS NULL OR fn.file_path = $path)
+  AND ($start_line IS NULL OR fn.start_line = $start_line)
+  AND ($start_column IS NULL OR coalesce(fn.start_column, 0) + 1 = $start_column)
+RETURN coalesce(fn.entity_id, elementId(fn)) AS id, coalesce(fn.qualified_name, fn.name) AS name,
+       fn.file_path AS path, fn.start_line AS line, fn.start_column AS column
+ORDER BY path, line, column, name, id
+LIMIT $limit
+"""
+
+# Use persistent definition IDs between batches. Older graphs can still supply
+# local evidence via element IDs for nodes that predate definition identities.
+CALL_PATH_FRONTIER_QUERY = """
+CALL () {
+    MATCH (caller:Function {repo_name: $repo_name})
+    WHERE caller.entity_id IN $caller_ids
+    RETURN caller
+    UNION ALL
+    MATCH (caller:Function {repo_name: $repo_name})
+    WHERE elementId(caller) IN $caller_ids AND caller.entity_id IS NULL
+    RETURN caller
+}
+RETURN coalesce(caller.entity_id, elementId(caller)) AS id,
+       coalesce(caller.ambiguous_calls, [])[..$ambiguity_limit] AS ambiguous,
+       COLLECT {
+           MATCH (caller)-[call:CALLS]->(target {repo_name: $repo_name})
+           WHERE (target:Function OR target:ExternalFunction)
+             AND ($include_tests OR NOT coalesce(target.file_path, '') =~ $test_paths)
+           WITH target, call,
+                target:ExternalFunction OR coalesce(target.is_external, target.external, false)
+                    AS external,
+                coalesce(call.inferred_from_file_scope, false) AS inferred
+           ORDER BY external, inferred, target.file_path, target.start_line, target.start_column,
+                    target.name, elementId(target)
+           LIMIT $call_limit
+           RETURN {
+               id: coalesce(target.entity_id, elementId(target)),
+               name: coalesce(target.qualified_name, target.name),
+               path: target.file_path, line: target.start_line, column: target.start_column,
+               external: external, inferred: inferred,
+               resolution: call.resolution, count: call.call_count
+           } AS step
+       } AS calls
+"""
+
+
+async def fetch_call_path_roots(
+    repo_name: str,
+    name: str,
+    *,
+    path: str | None,
+    start_line: int | None,
+    start_column: int | None,
+    include_tests: bool,
+    test_paths: str,
+    limit: int,
+) -> list[dict[str, Any]]:
+    """Find exact in-scope definitions before choosing a root."""
+
+    return await _read_records(
+        CALL_PATH_ROOTS_QUERY, repo_name=repo_name, name=name, path=path,
+        start_line=start_line, start_column=start_column, include_tests=include_tests,
+        test_paths=test_paths, limit=limit,
+    )
+
+
+async def fetch_call_path_frontier(
+    repo_name: str,
+    caller_ids: list[str],
+    *,
+    include_tests: bool,
+    test_paths: str,
+    ambiguity_limit: int,
+    call_limit: int,
+) -> list[dict[str, Any]]:
+    """Fetch bounded outgoing evidence for a batch of already resolved definitions."""
+
+    return await _read_records(
+        CALL_PATH_FRONTIER_QUERY, repo_name=repo_name, caller_ids=caller_ids,
+        include_tests=include_tests, test_paths=test_paths,
+        ambiguity_limit=ambiguity_limit, call_limit=call_limit,
+    )
