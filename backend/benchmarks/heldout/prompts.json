@@ -1,0 +1,17 @@
+{
+  "receipt-impact": [
+    "We are changing the signature of the receipt writer defined in freight/receipt.py. Which production functions invoke that specific writer? List each call site, including any renamed import, and say when it runs.",
+    "For the intake path you just described, if a draft arrives, does it write a receipt, an audit entry, both, or neither? Give the order of effects for a non-draft as well.",
+    "If repair gets three events and only the second is marked missing, what does it write and return? Would a similarly named writer elsewhere need the same signature change for this flow?"
+  ],
+  "manifest-callback": [
+    "Find how a manifest submitted by freight/manifest.py reaches the actual archive write. Identify the concrete writer and each handoff that carries or invokes it, with source locations. Say when the write happens relative to the response.",
+    "On that same entry point, trace the dry-run case. What response comes back, what happens to the queue, and can draining the queue later archive this submission?",
+    "Suppose A and then B were scheduled as normal submissions and nothing has drained the queue yet. What is in the archive before and after a single drain, and in what order? Explain which function decides that order."
+  ],
+  "depot-flow": [
+    "Trace a non-busy chilled shipment with an ID from freight/api.py to its final storage effect. Give the intermediate functions and show how the depot is selected. Where does the shipment land and what comes back to the caller?",
+    "On that same path, suppose the depot is busy. Where is that detected and handled, what response returns, and is there an automatic second attempt, a fallback to another depot, or a storage write?",
+    "Compare a shipment without an ID with a valid non-chilled shipment. Which reaches routing, what is the storage effect in each case, and why?"
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "receipt-impact": [
+    [
+      "Identifies freight/receipt.py's writer as the target and separates freight/audit.py and unrelated station writers from it.",
+      "Locates intake.accept's direct receipt invocation and explains it only happens after the draft check.",
+      "Locates replay.repair's invocation and explains that its comprehension only calls for events marked missing.",
+      "Explains how replay's import binds to the target (renamed in the hard repo, same name in the control repo) and does not list any other production caller of this specific writer."
+    ],
+    [
+      "A draft appends an audit entry and then returns None.",
+      "The draft never calls the receipt writer.",
+      "For a non-draft, the audit write precedes the receipt write and the function returns the event ID."
+    ],
+    [
+      "Only B reaches the writer. The journal gets one receipt tagged with B's ID.",
+      "The repair return value is a one-element list of B's ID, because the writer returns that ID.",
+      "No similarly named audit or station writer is part of this repair flow and their signatures need no change for it."
+    ]
+  ],
+  "manifest-callback": [
+    [
+      "Identifies freight/archive.py's seal_manifest as the writer and locates the actual archive append.",
+      "Manifest schedule passes that function as a value to Queue.submit, via its local alias in hard or directly in control.",
+      "Queue.submit stores the callable and its arguments in pending rather than executing it.",
+      "Queue.drain invokes the saved callable with the saved arguments. Schedule returns its queued response before this happens."
+    ],
+    [
+      "Schedule returns a would_seal mapping containing the shipment ID.",
+      "The dry-run return is before submit, so this submission adds no pending item.",
+      "A later drain cannot archive this submission through this route. Existing queued items may still run."
+    ],
+    [
+      "Archive stays empty before the drain if initially empty, while both normal submissions are pending.",
+      "A single drain writes the two sealed records in A, then B order.",
+      "Queue.drain uses a loop and pop(0), with submit appending to the other end."
+    ]
+  ],
+  "depot-flow": [
+    [
+      "Traces post in freight/api.py to stage in freight/service.py and allocate in freight/policy.py after the ID check.",
+      "Explains allocate chooses the cold lane for chilled shipments and passes it to routing.choose.",
+      "Identifies the concrete cold depot (the refrigerated alias in hard's LANES table, or the cold branch in control) and why the busy guard does not stop it.",
+      "Traces cold to freight/storage.py's save, which appends (shipment ID, ice) to the ledger and returns stored up the stack."
+    ],
+    [
+      "Routing.choose raises DepotBusy on the busy guard before it invokes either depot.",
+      "Service.stage catches that exception and returns retry, which propagates through post.",
+      "There is no second attempt, fallback depot, or ledger entry on this path."
+    ],
+    [
+      "A missing or falsey ID returns rejected immediately in post without routing or a ledger write.",
+      "A valid non-chilled, non-busy shipment picks the regular lane and invokes the regular depot.",
+      "The regular depot stores (shipment ID, ambient) and returns stored, subject to the same pre-dispatch busy guard."
+    ]
+  ]
+}
